@@ -23,8 +23,14 @@ import java.util.UUID;
 public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     private static final int FACTION = 29;
     private static final int COMMAND_OWNER = 30;
+    private static final int GROUND_OPERATOR = 28;
     private static final UUID HUNGER = UUID.fromString("3474f71d-1f8f-478a-aba9-f28d24025dff");
     private UUID owner, post;
+    private UUID groundVehicle;
+    private Entity lastGroundVehicle;
+    private int groundSeat = -1;
+    private boolean groundPassenger;
+    private String vehicleQualification = "";
     private int tenure;
     private String presetId = "";
     private UnitPresets.Preset preset;
@@ -68,6 +74,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         super.entityInit();
         dataWatcher.addObject(FACTION, "pmc");
         dataWatcher.addObject(COMMAND_OWNER, "");
+        dataWatcher.addObject(GROUND_OPERATOR, (byte)0);
     }
 
     public void configure(UnitPresets.Preset definition, UUID owner, Occupation post) {
@@ -124,6 +131,36 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
 
     boolean isReinforcement() { return post != null; }
     UUID homeSite() { return post; }
+    UUID groundVehicle() { return groundVehicle; }
+    int groundSeat() { return groundSeat; }
+    Entity lastGroundVehicle() { return lastGroundVehicle; }
+    void rememberGroundVehicle(Entity vehicle) { lastGroundVehicle = vehicle; }
+    boolean isGroundPassenger() { return groundPassenger; }
+    boolean showsGroundOperator() { return dataWatcher.getWatchableObjectByte(GROUND_OPERATOR) != 0; }
+    String vehicleQualification() { return vehicleQualification; }
+    void qualifyForVehicle(String type) { vehicleQualification = type; }
+
+    void assignGroundVehicle(UUID vehicle, int seat) {
+        assignGroundVehicle(vehicle, seat, false);
+    }
+
+    void assignGroundVehicle(UUID vehicle, int seat, boolean passenger) {
+        groundVehicle = vehicle;
+        groundSeat = seat;
+        groundPassenger = passenger;
+        dataWatcher.updateObject(GROUND_OPERATOR, (byte)(vehicle != null && !passenger ? 1 : 0));
+        if (vehicle == null) {
+            lastGroundVehicle = null;
+            MilitaryVehicles.clearRiderPersistence(this);
+        }
+        getNavigator().clearPathEntity();
+        setAttackTarget(null);
+    }
+
+    @Override
+    protected void updateAITasks() {
+        if (groundVehicle == null || ridingEntity == null) super.updateAITasks();
+    }
 
     @Override
     public boolean canBeCommandedBy(EntityPlayer player) {
@@ -219,6 +256,12 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     }
 
     @Override
+    public void onUpdate() {
+        super.onUpdate();
+        if (!worldObj.isRemote && groundVehicle != null && ridingEntity != null && isEntityAlive()) MilitaryVehicles.tick(this);
+    }
+
+    @Override
     public void onLivingUpdate() {
         if (!worldObj.isRemote) {
             if (checkRegistration) {
@@ -229,6 +272,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
                 }
             }
             if ((ticksExisted + getEntityId()) % 20 == 0) {
+                if (groundVehicle != null) MilitaryVehicles.restoreMount(this, groundVehicle, groundSeat);
                 if (owner != null) MilitaryEconomy.get().updateAssignment(this);
                 if (post != null) {
                     Occupation home = hmggvcmob.world.WorldSavedData_Flag.get(worldObj).byId(post);
@@ -270,6 +314,12 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         owner = MilitaryEconomy.parseUuid(tag.getString("MilitaryOwner"));
         dataWatcher.updateObject(COMMAND_OWNER, owner == null ? "" : owner.toString());
         post = MilitaryEconomy.parseUuid(tag.getString("MilitaryPost"));
+        groundVehicle = MilitaryEconomy.parseUuid(tag.getString("GroundVehicle"));
+        lastGroundVehicle = null;
+        groundSeat = groundVehicle == null ? -1 : tag.getInteger("GroundSeat");
+        groundPassenger = groundVehicle != null && tag.getBoolean("GroundPassenger");
+        dataWatcher.updateObject(GROUND_OPERATOR, (byte)(groundVehicle != null && !groundPassenger ? 1 : 0));
+        vehicleQualification = tag.getString("VehicleQualification");
         tenure = tag.getInteger("MilitaryTenure");
         presetId = tag.getString("MilitaryPreset");
         preset = UnitPresets.get(presetId);
@@ -281,10 +331,23 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     }
 
     @Override
+    public void writeToNBT(NBTTagCompound tag) {
+        super.writeToNBT(tag);
+        // MCHeli saves these native mounts separately. Rebind by vehicle UUID and seat on load.
+        if (groundVehicle != null && MilitaryVehicles.vehicleOf(ridingEntity) != null) tag.removeTag("Riding");
+    }
+
+    @Override
     public void writeEntityToNBT(NBTTagCompound tag) {
         super.writeEntityToNBT(tag);
         if (owner != null) tag.setString("MilitaryOwner", owner.toString());
         if (post != null) tag.setString("MilitaryPost", post.toString());
+        if (groundVehicle != null) {
+            tag.setString("GroundVehicle", groundVehicle.toString());
+            tag.setInteger("GroundSeat", groundSeat);
+            if (groundPassenger) tag.setBoolean("GroundPassenger", true);
+        }
+        if (!vehicleQualification.isEmpty()) tag.setString("VehicleQualification", vehicleQualification);
         tag.setInteger("MilitaryTenure", tenure);
         tag.setString("MilitaryPreset", presetId);
         tag.setString("MilitaryFaction", faction());

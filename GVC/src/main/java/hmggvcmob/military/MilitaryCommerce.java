@@ -127,7 +127,19 @@ final class MilitaryCommerce {
             rule.category = item instanceof ItemFood ? "supplies" : "equipment";
             rule.buy = item instanceof ItemFood ? 6 : 40;
             rule.sell = item instanceof ItemFood ? 1 : 8;
-        } else return null;
+        } else {
+            String vehicle = MilitaryVehicles.saleCategory(item);
+            if (vehicle == null) return null;
+            rule.category = "equipment";
+            rule.stock = 1;
+            switch (vehicle) {
+                case "civilian": rule.buy = 180; rule.reputation = 0; break;
+                case "military_transport": case "truck": rule.buy = 400; rule.reputation = 100; break;
+                case "technical": case "armored_car": case "emplacement": rule.buy = 700; rule.reputation = 300; break;
+                case "apc": case "ifv": case "light_tank": case "static_artillery": rule.buy = 1200; rule.reputation = 600; break;
+                default: rule.buy = 2200; rule.reputation = 1000; break;
+            }
+        }
         return new Listing(id, stack, rule);
     }
 
@@ -155,6 +167,8 @@ final class MilitaryCommerce {
         if (sell && !settings.vanillaResources && listing.id.startsWith("minecraft:") && "resources".equals(listing.rule.category)) return false;
         boolean explicit = Arrays.asList(role.items).contains(listing.id);
         if (!explicit && !Arrays.asList(role.categories).contains(listing.rule.category)) return false;
+        String vehicle = MilitaryVehicles.saleCategory(listing.stack.getItem());
+        if (vehicle != null && !MilitaryVehicles.offersVehicle(faction, listing.stack.getItem(), vehicle)) return false;
         if (sell || "resources".equals(listing.rule.category) || "supplies".equals(listing.rule.category)) return true;
         MilitaryRelations.Faction profile = MilitaryRelations.definition(faction);
         String[] equipment = post.equipment.length > 0 ? post.equipment : profile.equipment;

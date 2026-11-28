@@ -74,7 +74,7 @@ Spawn weights, beacon reinforcement strength, and encounter frequency control ho
 
 GVC's native camps use its own world generator. Existing camps, flag blocks, equipment IDs, and vanilla block data remain readable. Generate new chunks to see ordinary generation changes. The optional [Dungeon Generator Base](dungeon-generator.md) adds separate structure-pack generation and should remain installed in worlds with saved dungeon components.
 
-MCHeli is optional for current infantry play. Vehicle operation and spawning, the full MCHeli adapter, and the unfinished factory and large-trench generators remain deferred. The mod retains legacy vehicle-related item IDs for saved inventories. Older vehicle-configured spawners remain dormant. See [compatibility notes](../compatibility.md#gvc-infantry-and-structure-modules).
+MCHeli Overdrive is optional. With its ground vehicle API installed, selected faction sites can generate native ground vehicles and GVCO crews. See [ground vehicles and crews](military.md#ground-vehicles-and-crews) and the [compatibility notes](../compatibility.md#gvc-infantry-and-structure-modules).
 
 ## Troubleshooting
 
@@ -87,5 +87,3 @@ MCHeli is optional for current infantry play. Vehicle operation and spawning, th
 ## Development and roadmap
 
 Build the gameplay addon with `:GVC:build`. `hmggvcmob` owns factions, infantry AI, camp state, and the squad command item. `hmggvcutil` owns GVC equipment and saves compatibility. GVC routes firearms through HMG's `HMGItem_Unified_Guns`, `IFF`, and `IMGGunner` interfaces. The client bridge uses the already posed biped arm and HMG model placement metadata. See the [shared build guide](../building.md).
-
-Planned work includes further encounters and a dedicated MCHeli adapter. The adapter will need server-owned vehicle creation and seating, checks at spawn and support markers, and production validation with and without MCHeli.

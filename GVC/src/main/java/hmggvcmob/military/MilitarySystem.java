@@ -81,6 +81,7 @@ public final class MilitarySystem implements IGuiHandler {
         WeaponCatalog.load(directory);
         UnitPresets.load(directory);
         MilitarySites.load(directory);
+        MilitaryVehicles.load(directory);
         MilitaryCommerce.load(directory);
         MilitaryQuests.load(directory);
     }
@@ -96,6 +97,7 @@ public final class MilitarySystem implements IGuiHandler {
     }
 
     public static void stop() {
+        MilitaryVehicles.stop();
         MilitaryReputation.stop();
         MilitaryNetwork.clear();
         serverThread = null;

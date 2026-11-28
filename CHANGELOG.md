@@ -492,3 +492,8 @@ Developer/backend
 - Generate joined flat, gabled, hipped, shed, barrel, and clerestory roofs. Add building variants with different proportions, entrances, bay layouts, and occupied floor counts.
 - Furnish barracks, aid rooms, service kitchens, administrative offices, and workshops. Correct elevated access in observation towers and stair facing in command buildings.
 - Use a low occupation marker at sites without a reinforcement beacon. Give barbed wire a three-dimensional coil that follows adjacent blocks while keeping existing placed wire and recipes.
+
+2026-11-28 05:54 — Add faction ground vehicles and crew placement
+
+- Give each faction a configurable roster with one MCHeli Overdrive vehicle per ground category. Selected sites park a vehicle from their roster, and equipment traders can sell native deployment items.
+- Generate vehicle crew squads from native operating stations. Hire, reassign, and dismount crews, board infantry as passengers, and claim intact unassigned vehicles. Operators can staff Creative vehicles with generic hostile, friendly, or hired personnel.

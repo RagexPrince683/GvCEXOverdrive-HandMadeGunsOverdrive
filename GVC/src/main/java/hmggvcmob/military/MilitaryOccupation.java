@@ -311,7 +311,7 @@ public final class MilitaryOccupation {
                 int sy = y + dy;
                 if (sy < 1 || sy > 253 || !world.isSideSolid(sx, sy - 1, sz, ForgeDirection.UP)) continue;
                 entity.setLocationAndAngles(sx + .5, sy, sz + .5, entity.rotationYaw, 0);
-                if (!world.checkNoEntityCollision(entity.boundingBox) || !world.getCollidingBoundingBoxes(entity, entity.boundingBox).isEmpty()
+                if (!world.checkNoEntityCollision(entity.boundingBox, entity) || !world.getCollidingBoundingBoxes(entity, entity.boundingBox).isEmpty()
                         || world.isAnyLiquid(entity.boundingBox)) continue;
                 return new ChunkCoordinates(sx, sy, sz);
             }

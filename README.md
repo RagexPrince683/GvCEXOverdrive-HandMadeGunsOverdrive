@@ -39,7 +39,7 @@ Run the native Gradle wrapper with a Java 8 JDK. Use `gradlew.bat` on Windows or
 
 ## Development status
 
-The supported build targets are `HMG`, `GVC`, and `GVCDangeonsBase`. `HMP`, `WW2`, `DCreator`, and `Linker` remain in the repository outside the supported release set. `Depend` provides build-time compatibility classes, and `Guide-API-1.7.10` and the reference trees are upstream sources. Factory and large-trench generation in `GVCDangeons` is incomplete and excluded from the supported build. Vehicle spawning, vehicle operation, and full MCHeli integration are deferred. MCHeli is optional for the current GVC release scope. See the [documentation index](docs/README.md), [compatibility notes](docs/compatibility.md), and [changelog](CHANGELOG.md).
+The supported build targets are `HMG`, `GVC`, and `GVCDangeonsBase`. `HMP`, `WW2`, `DCreator`, and `Linker` remain in the repository outside the supported release set. `Depend` provides build-time compatibility classes, and `Guide-API-1.7.10` and the reference trees are upstream sources. Factory and large-trench generation in `GVCDangeons` is incomplete and excluded from the supported build. Optional MCHeli Overdrive integration adds faction ground vehicles and crew generation. See the [documentation index](docs/README.md), [compatibility notes](docs/compatibility.md), and [changelog](CHANGELOG.md).
 
 ## Credits and contributing
 

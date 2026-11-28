@@ -41,6 +41,8 @@ public final class MilitaryConfig {
     public static boolean regionalSites, abandonedSites, traderMarkers, legacySurfaceCamps;
     public static int regionSize, siteSpacing, siteDensity, influenceStrength, spawnBuffer, reinforcementPercent;
     public static boolean fieldworks, borderWorks, factionRoads;
+    public static boolean groundVehicles, autoCrewAtSites, operateGroundVehicles, captureGroundVehicles, infantryTransport;
+    public static int crewDecisionInterval, crewReplacementTicks;
     public static int borderPercent, roadLength, roadsPerHub;
     public static int weaponLoot, ammunitionLoot, supplyLoot, reinforcementLootCooldown;
 
@@ -100,6 +102,13 @@ public final class MilitaryConfig {
         occupation = config.getBoolean("enabled", OCCUPATION, true, "Enable faction occupation and preset-based garrisons and patrols.");
         String regions = "Military.Regions";
         regionalSites = config.getBoolean("proceduralSites", regions, true, "Generate regional sites in newly populated Overworld chunks.");
+        groundVehicles = config.getBoolean("enabled", "Military.GroundVehicles", true, "Enable the optional MCHeli Overdrive ground vehicle integration.");
+        autoCrewAtSites = config.getBoolean("siteCrews", "Military.GroundVehicles", true, "Staff eligible new faction site vehicles with real faction personnel.");
+        operateGroundVehicles = config.getBoolean("crewControls", "Military.GroundVehicles", true, "Allow GVCO crews to steer and operate compatible direct-fire weapons.");
+        captureGroundVehicles = config.getBoolean("capture", "Military.GroundVehicles", true, "Allow players to claim intact unassigned vehicles.");
+        infantryTransport = config.getBoolean("infantryTransport", "Military.GroundVehicles", true, "Allow owned groups to fill vacant transport passenger seats.");
+        crewDecisionInterval = config.getInt("decisionInterval", "Military.GroundVehicles", 24, 10, 100, "Ticks between local vehicle crew decisions.");
+        crewReplacementTicks = config.getInt("seatReplacementTicks", "Military.GroundVehicles", 60, 20, 600, "Minimum ticks between automatic seat changes.");
         legacySurfaceCamps = config.getBoolean("legacySurfaceCamps", regions, false, "Also generate the previous Overworld flag camps while regional sites are enabled.");
         abandonedSites = config.getBoolean("abandonedSites", regions, true, "Include unoccupied ruins and abandoned industrial sites.");
         regionSize = config.getInt("regionSizeChunks", regions, 48, 12, 512, "Width of a deterministic faction influence region.");

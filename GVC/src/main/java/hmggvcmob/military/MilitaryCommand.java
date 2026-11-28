@@ -5,6 +5,7 @@ import hmggvcmob.tile.TileEntityFlag;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.command.WrongUsageException;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.util.ChatComponentTranslation;
 import java.util.List;
@@ -50,6 +51,35 @@ public final class MilitaryCommand extends CommandBase {
                     return;
                 }
                 break;
+            case "crew":
+                if (arguments.length == 3 && ("board".equals(arguments[1]) || "assign".equals(arguments[1]))) {
+                    Entity vehicle = MilitaryVehicles.lookedAt(player);
+                    if (vehicle == null) reply(player, "crew_target");
+                    else if ("assign".equals(arguments[1])) reply(player,
+                            MilitaryVehicles.assign(vehicle, player, uuid(arguments[2])) ? "crew_assigned_ok" : "crew_unavailable");
+                    else reply(player, MilitaryVehicles.board(player, vehicle, uuid(arguments[2])) > 0 ? "crew_boarded" : "crew_unavailable");
+                    return;
+                }
+                if (arguments.length == 2) {
+                    if ("dismount".equals(arguments[1]) || "unload".equals(arguments[1])) {
+                        Entity vehicle = MilitaryVehicles.lookedAt(player);
+                        boolean passengers = "unload".equals(arguments[1]);
+                        reply(player, vehicle == null ? "crew_target" : MilitaryVehicles.dismount(vehicle,
+                                player.getUniqueID(), false, passengers) > 0
+                                ? (passengers ? "crew_unloaded" : "crew_dismounted") : "crew_unavailable");
+                    } else if ("capture".equals(arguments[1]) || "release".equals(arguments[1])) {
+                        Entity vehicle = MilitaryVehicles.lookedAt(player);
+                        reply(player, vehicle == null ? "crew_target" : MilitaryVehicles.capture(vehicle, player, "release".equals(arguments[1])));
+                    } else reply(player, MilitaryVehicles.hire(player, arguments[1]));
+                    return;
+                }
+                if (arguments.length == 1) {
+                    Entity vehicle = MilitaryVehicles.lookedAt(player);
+                    if (vehicle == null) reply(player, "crew_target");
+                    else player.addChatComponentMessage(new ChatComponentTranslation("gvc.military.crew.category", MilitaryVehicles.inspect(vehicle)));
+                    return;
+                }
+                break;
             case "assign":
                 if (arguments.length == 3) {
                     reply(player, MilitaryRecruitment.assign(player, uuid(arguments[1]), uuid(arguments[2])) ? "assigned" : "assign_failed");
@@ -76,6 +106,29 @@ public final class MilitaryCommand extends CommandBase {
     }
 
     private void administer(ICommandSender sender, String[] arguments) {
+        if (arguments[0].equals("crew") && (arguments.length == 2 || arguments.length == 3 && "hired".equals(arguments[1]))) {
+            EntityPlayerMP player = getCommandSenderAsPlayer(sender);
+            Entity vehicle = MilitaryVehicles.lookedAt(player);
+            if (vehicle == null) {
+                reply(player, "crew_target");
+                return;
+            }
+            int count;
+            switch (arguments[1]) {
+                case "hostile": count = MilitaryVehicles.staff(vehicle, "allies", null); break;
+                case "friendly": count = MilitaryVehicles.staff(vehicle, "union", null); break;
+                case "hired": count = MilitaryVehicles.staff(vehicle, "pmc", arguments.length == 3
+                        ? playerId(sender, arguments[2]) : player.getUniqueID()); break;
+                case "dismount":
+                    reply(player, MilitaryVehicles.dismount(vehicle, player.getUniqueID(), true, false) > 0
+                            ? "crew_dismounted" : "crew_unavailable");
+                    return;
+                default: throw new WrongUsageException("gvc.military.crew.admin");
+            }
+            if (count == 0) reply(player, "crew_unavailable");
+            else player.addChatComponentMessage(new ChatComponentTranslation("gvc.military.crew.staffed", count));
+            return;
+        }
         if (arguments[0].equals("structure")) {
             structure(sender, arguments);
             return;
@@ -175,7 +228,13 @@ public final class MilitaryCommand extends CommandBase {
     @Override
     public List addTabCompletionOptions(ICommandSender sender, String[] args) {
         if (args.length == 1) return getListOfStringsMatchingLastWord(args, admin
-                ? new String[]{"balance", "relation", "occupy", "structure"} : new String[]{"hire", "assign", "roster", "order", "relation", "manual"});
+                ? new String[]{"balance", "relation", "occupy", "structure", "crew"} : new String[]{"hire", "assign", "roster", "order", "relation", "manual", "crew"});
+        if (args.length == 2 && "crew".equals(args[0])) {
+            if (admin) return getListOfStringsMatchingLastWord(args, "hostile", "friendly", "hired", "dismount");
+            List<String> options = new java.util.ArrayList<>(java.util.Arrays.asList(MilitaryVehicles.CREW_TYPES));
+            java.util.Collections.addAll(options, "assign", "board", "unload", "dismount", "capture", "release");
+            return getListOfStringsMatchingLastWord(args, options.toArray(new String[0]));
+        }
         if (admin && args[0].equals("structure")) {
             if (args.length == 2) return getListOfStringsMatchingLastWord(args, "preview", "live", "showcase");
             if (args.length == 3) return getListOfStringsMatchingLastWord(args, MilitarySites.ids().toArray(new String[0]));

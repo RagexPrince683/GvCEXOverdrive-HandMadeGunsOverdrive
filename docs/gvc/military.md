@@ -65,6 +65,30 @@ Villagers within an occupied village can refuse trade based on each player’s r
 
 A bound beacon must remain friendly, secure, and have a safe standing position nearby. The settings apply to the logical server in singleplayer and multiplayer.
 
+## Ground vehicles and crews
+
+Install matching MCHeli Overdrive builds with the Ground Vehicle API, UniMixins, and the same vehicle content on the client and server. Each of the seven faction rosters includes one default vehicle in each of fourteen categories. Selected new land sites draw one vehicle from the starting faction's roster. A live Creative Structure Plan or `/militaryadmin structure live` uses the same placement path. Geometry previews show the site alone. A blocked bay is skipped. A parked vehicle belongs to the Minecraft world and persists with it.
+
+| Faction | Example MCHeli ID | Example site |
+| --- | --- | --- |
+| Defense Corps | `strykericv` | Corps Regional Fortress |
+| Insurgents | `toyota_dshk` | Irregular Supply Camp |
+| Free Company | `humveewithm240` | Company Contract Yard |
+| Cinder Raiders | `uaz_kpvt` | Cinder Scrapyard |
+| Crossroads Cooperative | `toyota_unarmed` | Crossroads Market |
+| Dunewatch | `m151a2` | Dunewatch Water Stop |
+| Northline Rangers | `tigr` | Northline Lodge |
+
+GVCO uses actual MCHeli category, driver, and weapon definitions to generate one squad for vacant operating stations. Passenger seats stay available. Civilian vehicles such as the Crossroads Hilux arrive empty. The crew categories are `apc`, `ifv`, `tank`, `light`, `transport`, `artillery`, `emplacement`, and `anti_air`. Crews use GVCO orders with MCHeli steering and compatible direct-fire weapons. Movement is intended for open routes. Weapon operation uses native ammunition, firing limits, and reloads. Guided weapons and indirect fire have no crew AI. Player occupants retain their seats.
+
+- Look at a ground vehicle within eight blocks and run `/military crew` to see its category, staffing, squad UUID, and owner. Near a faction recruitment trader, use `/military crew <category>` to hire the needed personnel and fill their stations in one transaction. The trader's normal standing and recruitment rules, personnel limit, and per-member price and upkeep apply. Traders that carry Equipment can sell their faction's configured vehicles as standard MCHeli deployment items. Higher-price vehicles require higher standing.
+- Use `/military crew dismount` to release your crew from their stations. Move a qualified crew near another vehicle you own and use `/military crew assign <squad UUID>` to reassign it. Capture an intact unassigned vehicle with `/military crew capture`. Use `/military crew release` to relinquish ownership of an empty vehicle.
+- Bring an owned military group next to your transport and use `/military crew board <group UUID>`. Available passenger seats fill first and additional personnel stay outside. `/military crew unload` dismounts your passengers without changing their group membership or releasing the vehicle crew.
+- Operators can look at a placed vehicle and run `/militaryadmin crew hostile`, `/militaryadmin crew friendly`, or `/militaryadmin crew hired [player|UUID]`. These use Insurgents, Defense Corps, or Free Company personnel respectively. The hired option defaults to the operator and uses the selected player's personnel capacity and upkeep. Use `/militaryadmin crew dismount` to remove assigned GVCO personnel from their stations.
+- `Military.GroundVehicles` enables integration, `siteCrews` for automatic staffing, `crewControls` for native NPC operation, `capture`, and `infantryTransport`. These default to `true`. `decisionInterval` defaults to 24 ticks and `seatReplacementTicks` defaults to 60. When the compatible MCHeli build is present, `config/gvc-military/ground-vehicles.json` defines one bare MCHeli content ID per faction and category. Leave a category empty to skip it. A site defines weights in `categories` and site-local parking `x`, `z`, and `turn`. Turn 0 faces the front gate and 1–3 rotate clockwise in quarter turns. Invalid or mismatched IDs are logged and excluded. Existing sites and vehicles keep their saved state.
+
+Mod and map integrations can query `MilitaryVehicles.vehicleId(String faction, String category)` and `MilitaryVehicles.crewType(Entity)`. Call `MilitaryVehicles.staff(Entity, String faction, UUID owner)` on the logical server thread with a loaded MCHeli vehicle and a known GVCO faction. It returns the number of soldiers mounted. Pass a null owner for faction personnel or a player UUID for hired personnel that enter the military roster.
+
 ## Currency and food
 
 Currency is stored per player UUID as an integer, with a maximum balance of 9 quadrillion. The four coin items have stable registry names GVCMob:MilitaryCoin0 through GVCMob:MilitaryCoin3. Their default values are 1, 10, 100 and 1,000. Server deposits and withdrawals validate the amount, the balance and inventory space before committing. Withdrawals use the fewest possible coins for the configured denominations. The default mixes are six 100-value coins for 600 and 1, 6, 3, and 7 coins of the descending denominations for 1,637. A withdrawal that cannot fit in the inventory leaves the balance intact.
