@@ -128,13 +128,13 @@ public final class MilitarySystem implements IGuiHandler {
         if (event.phase != TickEvent.Phase.END || Thread.currentThread() != serverThread) return;
         MilitaryNetwork.drain();
         long now = MilitaryEconomy.now();
+        if (now % 20 == 0) MilitaryReputation.sendNotices(now);
         for (Object entry : MinecraftServer.getServer().getConfigurationManager().playerEntityList) {
             EntityPlayerMP player = (EntityPlayerMP)entry;
             MilitaryQuests.visit(player);
             if (now % 20 == 0) MilitaryNetwork.updateReputationHud(player, false);
         }
         if (now % MilitaryConfig.tradeInterval == 0) closeHostileTrade();
-        if (now % 20 == 0) MilitaryReputation.sendNotices(now);
         if (now % MilitaryConfig.upkeepProcessing == 0) MilitaryEconomy.get().processUpkeep(now);
     }
 

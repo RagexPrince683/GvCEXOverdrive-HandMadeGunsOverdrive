@@ -6,6 +6,8 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.DamageSource;
@@ -178,6 +180,7 @@ final class MilitaryReputation {
             for (Object entry : MinecraftServer.getServer().getConfigurationManager().playerEntityList) {
                 EntityPlayerMP player = (EntityPlayerMP) entry;
                 if (!id.equals(player.getUniqueID())) continue;
+                NBTTagList changes = new NBTTagList();
                 for (Map.Entry<String, Integer> notice : account.notices.entrySet()) {
                     int delta = notice.getValue();
                     if (delta == 0) continue;
@@ -185,8 +188,10 @@ final class MilitaryReputation {
                     MilitaryRelations.Faction definition = MilitaryRelations.definition(faction);
                     int current = MilitaryRelations.reputation(id, faction);
                     int previous = current - delta;
-                    player.addChatComponentMessage(new ChatComponentTranslation(delta > 0 ? "gvc.faction.gain" : "gvc.faction.loss",
-                            definition.name, Math.abs(delta), current));
+                    NBTTagCompound change = new NBTTagCompound();
+                    change.setString("Name", definition.name);
+                    change.setInteger("Delta", delta);
+                    changes.appendTag(change);
                     int currentTier = MilitaryRelations.recruitmentTier(faction, current);
                     if (MilitaryRelations.recruitmentTier(faction, previous) < currentTier) {
                         player.addChatComponentMessage(new ChatComponentTranslation("gvc.faction.unlock",
@@ -197,6 +202,7 @@ final class MilitaryReputation {
                         player.addChatComponentMessage(new ChatComponentTranslation("gvc.faction.pledge_available", definition.name));
                     }
                 }
+                if (changes.tagCount() > 0) MilitaryNetwork.updateReputationHud(player, false, changes);
                 break;
             }
             account.notices.clear();

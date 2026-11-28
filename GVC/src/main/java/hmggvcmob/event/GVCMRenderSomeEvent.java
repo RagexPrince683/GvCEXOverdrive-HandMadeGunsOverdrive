@@ -53,7 +53,7 @@ public class GVCMRenderSomeEvent {
         String text = net.minecraft.util.StatCollector.translateToLocalFormatted(
                 nearestCamp.isMilitarySiteMarker() ? "gvc.military.hud.site" : "gvc.military.hud.beacon", faction, distance);
         net.minecraft.client.gui.FontRenderer font = Minecraft.getMinecraft().fontRenderer;
-        int y = hmggvcmob.military.client.MilitaryReputationHud.nearestSiteY(event.resolution.getScaledWidth(), font.getStringWidth(text));
+        int y = hmggvcmob.military.client.MilitaryReputationHud.nearestSiteY(event.resolution, font.getStringWidth(text));
         font.drawStringWithShadow(text, 5, y, 0xEEEBDD);
     }
 }

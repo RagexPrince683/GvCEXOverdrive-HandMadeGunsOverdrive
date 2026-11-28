@@ -104,7 +104,7 @@ Use `/militaryadmin structure showcase` in a flat test world to disable automati
 
 ## Reputation on the HUD
 
-Use Left and Right to cycle available factions, Up to select your pledged faction, and Down to toggle the card. All four bindings are in the GVCO controls category. Orders are visible on units you command and troops of your pledged faction. Traders display their current faction and station role.
+Use Left and Right to cycle available factions, Up to select your pledged faction, and Down to toggle the card. All four bindings are in the GVCO controls category. Reputation gains and losses briefly appear as signed totals by faction below the meter. Orders are visible on units you command and troops of your pledged faction. Traders display their current faction and station role.
 
 ## Authored worlds and existing saves
 

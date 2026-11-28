@@ -841,7 +841,7 @@ Slot2,HandmadeGuns:launcherFiringAssembly
 Slot3,HandmadeGuns:launcherGripFrame
 Slot4,HandmadeGuns:machinedParts
 Slot5,HandmadeGuns:precisionComponents
-CraftItem,HandmadeGuns:H&K169:0:1
+CraftItem,HandmadeGuns:HK169:0:1
 
 AddRecipe
 Slot1,HandmadeGuns:launcherTube

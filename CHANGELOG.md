@@ -497,3 +497,8 @@ Developer/backend
 
 - Give each faction a configurable roster with one MCHeli Overdrive vehicle per ground category. Selected sites park a vehicle from their roster, and equipment traders can sell native deployment items.
 - Generate vehicle crew squads from native operating stations. Hire, reassign, and dismount crews, board infantry as passengers, and claim intact unassigned vehicles. Operators can staff Creative vehicles with generic hostile, friendly, or hired personnel.
+
+2026-11-28 14:13 — Show reputation changes in the HUD and correct HK gun names
+
+- Display signed faction reputation changes below the existing HUD meter. Recruitment and pledge unlocks still appear in chat.
+- Use HK in affected gun names and point the HK169 crafting recipe at the registered launcher.

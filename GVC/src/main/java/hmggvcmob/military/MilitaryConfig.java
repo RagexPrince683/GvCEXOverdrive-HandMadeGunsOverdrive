@@ -87,7 +87,7 @@ public final class MilitaryConfig {
         reputationKillLimit = config.getInt("rewardedKillsPerWindow", reputation, 16, 0, 1024, "Number of eligible deaths that can grant positive reputation per window. Zero removes the limit.");
         assistTicks = config.getInt("attributionWindowTicks", reputation, 200, 20, 1200, "How far back to consider actual damage participation.");
         retaliationTicks = config.getInt("retaliationTicks", reputation, 160, 0, 1200, "How long a directly attacked soldier remembers a local attacker.");
-        reputationNotices = config.getBoolean("notifications", reputation, true, "Show aggregated reputation and unlock notifications.");
+        reputationNotices = config.getBoolean("notifications", reputation, true, "Show aggregated reputation changes on the HUD and unlock notifications in chat.");
         noticeTicks = config.getInt("notificationInterval", reputation, 80, 20, 1200, "Ticks between reputation notice batches.");
         allegianceCooldown = config.getInt("allegianceCooldownTicks", reputation, 1200, 0, 72000, "Cooldown on pledge, switch or renunciation.");
         allegiancePenalty = config.getInt("allegianceLeavingPenalty", reputation, 25, 0, 10000, "Reputation lost with the departing faction when renouncing or switching.");

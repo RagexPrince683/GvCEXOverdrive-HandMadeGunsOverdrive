@@ -56,6 +56,10 @@ public final class MilitaryNetwork {
     }
 
     static void updateReputationHud(EntityPlayerMP player, boolean force) {
+        updateReputationHud(player, force, null);
+    }
+
+    static void updateReputationHud(EntityPlayerMP player, boolean force, NBTTagList changes) {
         UUID id = player.getUniqueID();
         NBTTagCompound tag = new NBTTagCompound();
         tag.setString("Allegiance", MilitaryRelations.allegiance(id));
@@ -73,8 +77,12 @@ public final class MilitaryNetwork {
             factions.appendTag(entry);
         }
         tag.setTag("Factions", factions);
-        if (force || !tag.equals(HUD_SNAPSHOTS.get(id))) {
+        if (force || changes != null || !tag.equals(HUD_SNAPSHOTS.get(id))) {
             HUD_SNAPSHOTS.put(id, tag);
+            if (changes != null) {
+                tag = (NBTTagCompound) tag.copy();
+                tag.setTag("Changes", changes);
+            }
             send(player, ALLEGIANCE_WINDOW, tag);
         }
     }
