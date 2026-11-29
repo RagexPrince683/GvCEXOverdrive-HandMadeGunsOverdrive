@@ -112,10 +112,10 @@ public final class MilitaryConfig {
         crewIndirectFire = config.getBoolean("indirectFire", "Military.GroundVehicles", true, "Permit native artillery fire using a clear ballistic arc.");
         crewGuidedFire = config.getBoolean("guidedFire", "Military.GroundVehicles", true, "Permit native AA/AT seekers after a server-validated lock.");
         crewReassignment = config.getBoolean("seatReplacement", "Military.GroundVehicles", true, "Allow surviving crew to change operating positions.");
-        crewTargetRange = config.getInt("targetRange", "Military.GroundVehicles", 72, 16, 128, "Maximum distance for local contact acquisition in blocks.");
+        crewTargetRange = config.getInt("targetRange", "Military.GroundVehicles", 72, 16, 128, "Upper limit for ground vehicle awareness in blocks. The native vehicle definition can give a shorter range.");
         crewRouteInterval = config.getInt("routeInterval", "Military.GroundVehicles", 28, 10, 200, "Minimum ticks between route searches per vehicle.");
         crewRouteNodes = config.getInt("routeNodes", "Military.GroundVehicles", 48, 16, 128, "Maximum route nodes expanded per search.");
-        crewRoutesPerTick = config.getInt("routesPerTick", "Military.GroundVehicles", 2, 1, 8, "Maximum route searches per dimension per tick.");
+        crewRoutesPerTick = config.getInt("routesPerTick", "Military.GroundVehicles", 2, 1, 8, "Maximum route search updates per dimension per tick.");
         crewDecisionInterval = config.getInt("decisionInterval", "Military.GroundVehicles", 24, 10, 100, "Ticks between local vehicle crew decisions.");
         crewReplacementTicks = config.getInt("seatReplacementTicks", "Military.GroundVehicles", 60, 20, 600, "Minimum ticks between automatic seat changes.");
         legacySurfaceCamps = config.getBoolean("legacySurfaceCamps", regions, false, "Also generate the previous Overworld flag camps while regional sites are enabled.");

@@ -527,3 +527,9 @@ Developer/backend
 - Give existing crews a new station without replacing their personnel. Mobile crews patrol from the new station and static crews hold position.
 - Offer complete vehicles and their crews on the Recruit tab according to the trader's faction roster. The hire parks the vehicle on clear ground, staffs its native stations, and charges for both together.
 - Apply the native brakes on approach to a destination so a rolling vehicle can stop within the arrival area.
+
+2026-11-29 04:35 — Refine MCHeli Overdrive ground crew operation
+
+- Give ground crews vehicle-dependent awareness, clear sight past vegetation and glass, and native turret tracking and idle scans. Operators keep their infantry equipment stowed while mounted.
+- Let Attack orders reposition vehicles when terrain or weapon angles block an engagement. Respect Move and Hold orders and keep emplacements stationary.
+- Sample native wheel support and hull clearance when routing over uneven ground. Account for elevation at waypoints and retry from a different approach after a stall.

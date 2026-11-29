@@ -16,16 +16,18 @@ import java.util.WeakHashMap;
 final class MilitaryGroundNavigation {
     private static final int[] DX = {0, -1, -1, -1, 0, 1, 1, 1};
     private static final int[] DZ = {1, 1, 0, -1, -1, -1, 0, 1};
-    private static final int GRID = 2, HORIZON = 28;
+    private static final int GRID = 2, HORIZON = 28, EXPANSIONS_PER_TICK = 12;
     static final double STATION_RADIUS = 13;
-    private static final double STATION_HEIGHT = 3;
+    private static final double STATION_HEIGHT = 8;
     private static final Map<World, Budget> BUDGETS = new WeakHashMap<>();
 
     private final ArrayDeque<Node> route = new ArrayDeque<>();
     private final Vector3d lastGoal = new Vector3d(Double.NaN, 0, 0);
     private long nextPlan, nextProbe, lastProgress, lastRecovery, reverseUntil;
-    private double progressX, progressZ, reverseX, reverseZ;
+    private double progressX, progressZ, reverseX, reverseZ, blockedX, blockedZ;
+    private long avoidUntil;
     private boolean initialized, reverse;
+    private Search search;
 
     String tick(Entity vehicle, Vector3d goal, double arrival, Vector3d station) {
         long now = vehicle.worldObj.getTotalWorldTime();
@@ -61,11 +63,18 @@ final class MilitaryGroundNavigation {
             }
             reverse = false;
             route.clear();
+            search = null;
             nextPlan = now;
             markProgress(vehicle, now);
         }
-        if (!route.isEmpty() && now - lastProgress > 55 && now - lastRecovery > 85) {
+        if (now - lastProgress > 55 && now - lastRecovery > 85) {
             lastRecovery = now;
+            Node blocked = route.peekFirst();
+            if (blocked != null) {
+                blockedX = blocked.x();
+                blockedZ = blocked.z();
+                avoidUntil = now + 120;
+            }
             double radians = Math.toRadians(vehicle.rotationYaw);
             reverseX = vehicle.posX + Math.sin(radians) * 2.5;
             reverseZ = vehicle.posZ - Math.cos(radians) * 2.5;
@@ -79,12 +88,14 @@ final class MilitaryGroundNavigation {
                 return "reversing";
             }
             route.clear();
+            search = null;
             nextPlan = now;
             markProgress(vehicle, now);
         }
 
         Node point = route.peekFirst();
-        while (point != null && horizontalSquared(vehicle, point.x(), point.z()) < .85) {
+        while (point != null && horizontalSquared(vehicle, point.x(), point.z()) < .85
+                && Math.abs(vehicle.boundingBox.minY - point.y) <= 1.4) {
             route.removeFirst();
             point = route.peekFirst();
         }
@@ -96,16 +107,26 @@ final class MilitaryGroundNavigation {
             double z = vehicle.posZ + (point.z() - vehicle.posZ) * fraction;
             float yaw = bearing(vehicle.posX, vehicle.posZ, x, z);
             if (!Double.isFinite(MilitaryVehicles.sampleGround(vehicle, x, vehicle.boundingBox.minY, z, yaw))) {
+                blockedX = point.x();
+                blockedZ = point.z();
+                avoidUntil = now + 100;
                 route.clear();
                 point = null;
             }
         }
-        if ((point == null || goalChanged) && now >= nextPlan && reservePlan(vehicle.worldObj, now)) {
+        if (goalChanged && search != null) search = null;
+        if (search == null && (point == null || goalChanged) && now >= nextPlan) {
             lastGoal.set(goal);
             route.clear();
-            plan(vehicle, goal, arrival, station);
-            point = route.peekFirst();
+            point = null;
+            search = new Search(vehicle, goal, arrival, station);
             nextPlan = now + MilitaryConfig.crewRouteInterval + (vehicle.getEntityId() & 7);
+        }
+        if (search != null && reservePlan(vehicle.worldObj, now) && search.advance(vehicle, now)) {
+            search.buildRoute(route);
+            point = route.peekFirst();
+            search = null;
+            nextProbe = now;
         }
         if (point == null) {
             MilitaryVehicles.steer(vehicle, vehicle.posX, vehicle.posZ, true, false);
@@ -141,6 +162,7 @@ final class MilitaryGroundNavigation {
         initialized = false;
         reverse = false;
         route.clear();
+        search = null;
     }
 
     private void markProgress(Entity vehicle, long now) {
@@ -149,46 +171,75 @@ final class MilitaryGroundNavigation {
         lastProgress = now;
     }
 
-    private void plan(Entity vehicle, Vector3d goal, double arrival, Vector3d station) {
-        int x = MathHelper.floor_double(vehicle.posX);
-        int z = MathHelper.floor_double(vehicle.posZ);
-        int heading = (MathHelper.floor_double(vehicle.rotationYaw / 45.0 + .5) & 7);
-        Node start = new Node(x, vehicle.boundingBox.minY, z, heading, 0, goal, null);
-        Node best = start;
-        PriorityQueue<Node> open = new PriorityQueue<>(Comparator.comparingDouble(node -> node.cost + node.remaining * 1.25));
-        Map<Long, Node> visited = new HashMap<>();
-        open.add(start);
-        visited.put(start.key(), start);
-        for (int expanded = 0; expanded < MilitaryConfig.crewRouteNodes && !open.isEmpty();) {
-            Node current = open.poll();
-            if (visited.get(current.key()) != current) continue;
-            expanded++;
-            if (current.remaining <= Math.max(1.25, arrival) && Math.abs(current.y - goal.y) < 3) {
-                best = current;
-                break;
-            }
-            if (current.remaining < best.remaining) best = current;
-            for (int d = 0; d < 8; d++) {
-                int nx = current.x + DX[d] * GRID;
-                int nz = current.z + DZ[d] * GRID;
-                if (Math.abs(nx - x) > HORIZON || Math.abs(nz - z) > HORIZON) continue;
-                int turn = Math.min((d - current.heading) & 7, (current.heading - d) & 7);
-                double cost = current.cost + (d % 2 == 0 ? GRID : GRID * Math.sqrt(2)) + turn * .7;
-                long key = Node.key(nx, nz, d);
-                Node seen = visited.get(key);
-                if (seen != null && seen.cost <= cost) continue;
+    private final class Search {
+        final Node start;
+        final Vector3d goal, station;
+        final double arrival;
+        final PriorityQueue<Node> open = new PriorityQueue<>(Comparator.comparingDouble(node -> node.cost + node.remaining * 1.25));
+        final Map<Long, Node> visited = new HashMap<>();
+        final Map<Long, Double> poses = new HashMap<>();
+        Node best;
+        int expanded;
+
+        Search(Entity vehicle, Vector3d goal, double arrival, Vector3d station) {
+            int x = MathHelper.floor_double(vehicle.posX), z = MathHelper.floor_double(vehicle.posZ);
+            int heading = MathHelper.floor_double(vehicle.rotationYaw / 45.0 + .5) & 7;
+            this.goal = new Vector3d(goal);
+            this.station = station == null ? null : new Vector3d(station);
+            this.arrival = Math.max(1.25, arrival);
+            start = new Node(x, vehicle.boundingBox.minY, z, heading, 0, goal, null);
+            best = start;
+            open.add(start);
+            visited.put(start.key(), start);
+        }
+
+        boolean advance(Entity vehicle, long now) {
+            int limit = Math.min(MilitaryConfig.crewRouteNodes, expanded + EXPANSIONS_PER_TICK);
+            while (expanded < limit && !open.isEmpty()) {
+                Node current = open.poll();
+                if (visited.get(current.key()) != current) continue;
+                expanded++;
+                if (Math.hypot(current.x() - goal.x, current.z() - goal.z) <= arrival && Math.abs(current.y - goal.y) < 2) {
+                    best = current;
+                    return true;
+                }
+                if (current.remaining < best.remaining) best = current;
                 double cx = current.from == null ? vehicle.posX : current.x();
                 double cz = current.from == null ? vehicle.posZ : current.z();
-                float yaw = d * 45;
-                double floor = segment(vehicle, cx, current.y, cz, nx + .5, nz + .5, yaw);
-                if (!Double.isFinite(floor) || !insideStation(station, cx, current.y, cz, nx + .5, floor, nz + .5)) continue;
-                Node next = new Node(nx, floor, nz, d, cost, goal, current);
-                visited.put(key, next);
-                open.add(next);
+                for (int d = 0; d < 8; d++) {
+                    int nx = current.x + DX[d] * GRID, nz = current.z + DZ[d] * GRID;
+                    if (Math.abs(nx - start.x) > HORIZON || Math.abs(nz - start.z) > HORIZON) continue;
+                    int turn = Math.min((d - current.heading) & 7, (current.heading - d) & 7);
+                    double cost = current.cost + (d % 2 == 0 ? GRID : GRID * Math.sqrt(2)) + turn * .7;
+                    if (now < avoidUntil && Math.hypot(nx + .5 - blockedX, nz + .5 - blockedZ) < 2) cost += 7;
+                    float yaw = d * 45;
+                    double middle = sample(vehicle, poses, (cx + nx + .5) * .5, current.y, (cz + nz + .5) * .5, yaw);
+                    if (!Double.isFinite(middle)) continue;
+                    double floor = sample(vehicle, poses, nx + .5, middle, nz + .5, yaw);
+                    if (!Double.isFinite(floor) || !insideStation(station, cx, current.y, cz, nx + .5, floor, nz + .5)) continue;
+                    Node next = new Node(nx, floor, nz, d, cost + Math.abs(floor - current.y) * .35, goal, current);
+                    Node seen = visited.get(next.key());
+                    if (seen != null && seen.cost <= next.cost) continue;
+                    visited.put(next.key(), next);
+                    open.add(next);
+                }
             }
+            return expanded >= MilitaryConfig.crewRouteNodes || open.isEmpty();
         }
-        if (best == start || best.remaining + .75 >= start.remaining) return;
-        for (Node node = best; node.from != null; node = node.from) route.addFirst(node);
+
+        void buildRoute(ArrayDeque<Node> route) {
+            if (best == start || best.remaining + .75 >= start.remaining) return;
+            for (Node node = best; node.from != null; node = node.from) route.addFirst(node);
+        }
+    }
+
+    private static double sample(Entity vehicle, Map<Long, Double> poses, double x, double y, double z, float yaw) {
+        // Search coordinates are local to a 28-block window. Lookup includes approach heading and elevation.
+        long key = (MathHelper.floor_double(x * 4) & 255L) << 21
+                | (MathHelper.floor_double(z * 4) & 255L) << 13
+                | (MathHelper.floor_double(y * 8) & 2047L) << 3
+                | ((int)(yaw / 45) & 7);
+        return poses.computeIfAbsent(key, ignored -> MilitaryVehicles.sampleGround(vehicle, x, y, z, yaw));
     }
 
     private static boolean insideStation(Vector3d station, double x, double y, double z, double nextX, double nextY, double nextZ) {
@@ -242,17 +293,15 @@ final class MilitaryGroundNavigation {
             this.y = y;
             this.z = z;
             this.heading = heading;
-            this.remaining = Math.hypot(x() - goal.x, z() - goal.z);
+            this.remaining = Math.hypot(x() - goal.x, z() - goal.z) + .7 * Math.abs(y - goal.y);
             this.cost = cost;
             this.from = from;
         }
 
         double x() { return x + .5; }
         double z() { return z + .5; }
-        long key() { return key(x, z, heading); }
-
-        static long key(int x, int z, int heading) {
-            return ((long)x & 0x7fffffffL) << 33 | ((long)z & 0x3fffffffL) << 3 | heading;
+        long key() {
+            return (x & 63L) << 19 | (z & 63L) << 13 | (MathHelper.floor_double(y * 4) & 1023L) << 3 | heading;
         }
     }
 }

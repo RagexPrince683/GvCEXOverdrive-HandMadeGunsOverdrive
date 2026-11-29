@@ -23,7 +23,8 @@ import java.util.UUID;
 public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     private static final int FACTION = 29;
     private static final int COMMAND_OWNER = 30;
-    private static final int GROUND_OPERATOR = 28;
+    private static final int GROUND_OPERATOR = 28, GROUND_AIM = 31;
+    static final int NO_GROUND_AIM = Integer.MIN_VALUE;
     private static final UUID HUNGER = UUID.fromString("3474f71d-1f8f-478a-aba9-f28d24025dff");
     private UUID owner, post;
     private UUID groundVehicle;
@@ -75,6 +76,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         dataWatcher.addObject(FACTION, "pmc");
         dataWatcher.addObject(COMMAND_OWNER, "");
         dataWatcher.addObject(GROUND_OPERATOR, (byte)0);
+        dataWatcher.addObject(GROUND_AIM, NO_GROUND_AIM);
     }
 
     public void configure(UnitPresets.Preset definition, UUID owner, Occupation post) {
@@ -138,6 +140,16 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     boolean isGroundPassenger() { return groundPassenger; }
     boolean isAssignedGroundCrew() { return groundVehicle != null && !groundPassenger; }
     boolean showsGroundOperator() { return dataWatcher.getWatchableObjectByte(GROUND_OPERATOR) != 0; }
+    int groundAim() { return dataWatcher.getWatchableObjectInt(GROUND_AIM); }
+    void setGroundAim(int packed) { dataWatcher.updateObject(GROUND_AIM, packed); }
+
+    @Override
+    public ItemStack getHeldItem() {
+        // Keep the equipment in its original slot for inventory, death drops, saves and dismount.
+        return ridingEntity != null && showsGroundOperator() && MilitaryVehicles.vehicleOf(ridingEntity) != null
+                ? null : super.getHeldItem();
+    }
+
     String vehicleQualification() { return vehicleQualification; }
     void qualifyForVehicle(String type) { vehicleQualification = type; }
 
@@ -150,6 +162,13 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         groundSeat = seat;
         groundPassenger = passenger;
         dataWatcher.updateObject(GROUND_OPERATOR, (byte)(vehicle != null && !passenger ? 1 : 0));
+        setGroundAim(NO_GROUND_AIM);
+        if (vehicle != null && !passenger) {
+            setSneaking(false);
+            setSprinting(false);
+            isSwingInProgress = false;
+            swingProgress = prevSwingProgress = 0;
+        }
         if (vehicle == null) {
             lastGroundVehicle = null;
             MilitaryVehicles.clearRiderPersistence(this);
