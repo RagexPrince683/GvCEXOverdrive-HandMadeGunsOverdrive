@@ -44,7 +44,8 @@ public class AIInfantryWander extends EntityAIBase {
     }
 
     private boolean isIdle() {
-        return soldier.ridingEntity == null && soldier.getAttackTarget() == null && ((IPlatoonable)soldier).isFree();
+        return soldier.ridingEntity == null && soldier.getAttackTarget() == null && ((IPlatoonable)soldier).isFree()
+                && !movement.withdrawal().movingOffOrder();
     }
 
     @Override

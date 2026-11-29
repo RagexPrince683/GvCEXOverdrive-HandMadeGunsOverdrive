@@ -508,3 +508,15 @@ Developer/backend
 - Register the military server thread before spawn terrain generation, so generated vehicle crews can initialize during world creation.
 - Run one crew controller per occupied vehicle. Use faction contacts, GVCO orders, bounded vehicle routing, and native MCHeli steering and weapons. Keep operating positions, crew groups, and infantry passengers separate.
 - Let site transports carry nearby patrol squads. Add crew controls for artillery and seeker weapons, routing and reassignment limits, and an operator-only crew diagnostic command.
+
+2026-11-29 01:57 — Recover ground crews and transports during active orders
+
+- Keep route searches bounded as contacts move. Check the terrain behind a vehicle before recovery and close in on corners before steering to the next waypoint.
+- Recheck vacant stations promptly after a casualty and allow saved personnel to remount before switching stations. Deploy stranded passengers when a vehicle loses its crew, and clear transport destinations when the passengers leave.
+- Add a separate control for native direct fire and stagger initial contact searches.
+- Hold an explicit attack order when the crew has no effective weapon for its designated target.
+
+2026-11-29 02:52 — Add battlefield withdrawal and station patrols
+
+- Infantry and vehicle crews seek block cover when attacked and regroup with nearby sheltered allies. Critical health and heavy recent squad losses can trigger a temporary rout.
+- Keep infantry near their assigned defensive positions and prevent non-attack orders from chasing contacts. Mobile vehicles patrol near their defensive station. Static weapons and player Hold orders remain stationary.

@@ -6,6 +6,7 @@ import handmadeguns.entity.PlacedGunEntity;
 import handmadeguns.items.WeaponClass;
 import handmadeguns.items.guns.HMGItem_Unified_Guns;
 import hmggvcmob.entity.IGVCmob;
+import hmggvcmob.ai.AIPlatoonMovement;
 import hmggvcmob.entity.IPlatoonable;
 import hmggvcmob.entity.guerrilla.GVCEntityGuerrillaMG;
 import hmggvcmob.entity.guerrilla.GVCEntityGuerrillaSG;
@@ -317,6 +318,10 @@ public class AIAttackEntityByGun extends AIAttackToEntity {
     public void movePosition() {
         if (shooter.ridingEntity != null) {
             movementState = MovementState.MOUNTED;
+            return;
+        }
+        if (AIPlatoonMovement.followOrderInCombat(shooter, movement)) {
+            movementState = MovementState.HOLD;
             return;
         }
         int tick = shooter.ticksExisted;

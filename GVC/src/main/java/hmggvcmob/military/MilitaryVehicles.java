@@ -3,6 +3,7 @@ package hmggvcmob.military;
 import cpw.mods.fml.common.FMLLog;
 import cpw.mods.fml.common.Loader;
 import hmggvcmob.ai.AIInfantryTarget;
+import hmggvcmob.ai.BattlefieldWithdrawal;
 import hmggvcmob.entity.util.PlatoonOBJ;
 import hmggvcmob.entity.util.PlatoonOrder;
 import net.minecraft.entity.Entity;
@@ -38,6 +39,7 @@ public final class MilitaryVehicles {
     private static final String CREW_SQUAD = "GvcoGroundCrewSquad";
     private static final String CREW_OWNER = "GvcoGroundCrewOwner";
     private static final String CREW_FACTION = "GvcoGroundCrewFaction";
+    private static final int DIRECT_FIRE = 1, INDIRECT_FIRE = 2, GUIDED_FIRE = 4;
     static final String[] CREW_TYPES = {"apc", "ifv", "tank", "light", "transport", "artillery", "emplacement", "anti_air"};
     static final String[] VEHICLE_TYPES = {"civilian", "military_transport", "truck", "technical", "armored_car",
             "apc", "ifv", "light_tank", "main_battle_tank", "tank_destroyer", "self_propelled_artillery",
@@ -50,6 +52,7 @@ public final class MilitaryVehicles {
     private static final java.util.function.Predicate<Entity> OPERATOR_PRESENTATION = entity ->
             entity instanceof EntityMilitaryUnit && ((EntityMilitaryUnit)entity).showsGroundOperator();
     private static final java.util.function.Consumer<Entity> CONTROLLER = MilitaryVehicles::tick;
+    private static final java.util.function.BiConsumer<Entity, Entity> ATTACK_LISTENER = MilitaryVehicles::onNativeAttack;
     private static final Set<Method> loggedFailures = new HashSet<>();
     private static Bridge bridge;
 
@@ -76,6 +79,7 @@ public final class MilitaryVehicles {
         call(bridge.registerOperatorPresentation, null, OPERATOR_PRESENTATION);
         if (bridge.registerController != null) call(bridge.registerController, null, CONTROLLER);
         else FMLLog.warning("[GVC military] Native ground crew AI needs the matching MCHeli Overdrive build");
+        call(bridge.registerAttackListener, null, ATTACK_LISTENER);
         Settings settings = MilitarySites.read(directory, "ground-vehicles.json", Settings.class, new Settings(), true);
         int loaded = 0;
         if (settings.factions != null) for (Map.Entry<String, Map<String, String>> entry : settings.factions.entrySet()) {
@@ -223,7 +227,7 @@ public final class MilitaryVehicles {
         }
         if (squad == null) {
             squad = PlatoonOBJ.create(crew.get(0));
-            boolean localDefense = owner == null && !"artillery".equals(qualification) && !"anti_air".equals(qualification);
+            boolean localDefense = owner == null && !"static".equals(movementStatus(vehicle));
             squad.order(localDefense ? PlatoonOrder.Defend : PlatoonOrder.Hold, vehicle.posX, vehicle.boundingBox.minY, vehicle.posZ);
         }
         bindSquad(vehicle, squad, preset.faction, owner);
@@ -333,7 +337,18 @@ public final class MilitaryVehicles {
         for (Object nearby : unit.worldObj.getEntitiesWithinAABBExcludingEntity(unit, unit.boundingBox.expand(6, 4, 6))) {
             Entity vehicle = (Entity)nearby;
             if (id.equals(vehicle.getUniqueID())) {
-                mount(vehicle, unit, seat);
+                if (mount(vehicle, unit, seat) || unit.isGroundPassenger()) return;
+                Entity[] occupants = call(bridge.occupants, new Entity[0], vehicle);
+                // An earlier crew recovery or a player can occupy the saved station.
+                // Wait for native seats to initialize before trying a spare station.
+                if (seat >= 0 && seat < occupants.length && occupants[seat] != null) {
+                    for (int vacant : call(bridge.vacant, new int[0], vehicle)) {
+                        if (mount(vehicle, unit, vacant)) {
+                            unit.assignGroundVehicle(id, vacant);
+                            break;
+                        }
+                    }
+                }
                 return;
             }
         }
@@ -410,6 +425,24 @@ public final class MilitaryVehicles {
         return true;
     }
 
+    private static void onNativeAttack(Entity vehicle, Entity source) {
+        if (bridge == null || !MilitaryConfig.operateGroundVehicles) return;
+        EntityLivingBase attacker = MilitarySystem.combatAttacker(source);
+        if (attacker == null || !attacker.isEntityAlive() || vehicleOf(attacker.ridingEntity) == vehicle) return;
+        PlatoonOBJ squad = assignedSquad(vehicle);
+        if (squad == null) return;
+        for (Entity occupant : call(bridge.occupants, new Entity[0], vehicle)) {
+            EntityMilitaryUnit crew = assignedOperator(vehicle, occupant);
+            if (crew == null) continue;
+            if (crew.isOnSameTeam(attacker) || (attacker instanceof EntityPlayer
+                    ? attacker.getUniqueID().equals(crew.owner()) : crew.is_this_entity_friend(attacker))) return;
+            long now = vehicle.worldObj.getTotalWorldTime();
+            squad.reportThreat(attacker, now);
+            controls.computeIfAbsent(vehicle, ignored -> new Control()).withdrawal.hit(attacker, now);
+            return;
+        }
+    }
+
     private static void tick(Entity vehicle) {
         if (bridge == null || !MilitaryConfig.operateGroundVehicles) return;
         String faction = vehicle.getEntityData().getString(CREW_FACTION);
@@ -440,24 +473,39 @@ public final class MilitaryVehicles {
             }
             if (crew.getPlatoon() != squad) crew.setPlatoon(squad);
         }
-        if (member == null) return;
-
         Control control = controls.computeIfAbsent(vehicle, ignored -> new Control());
         long now = vehicle.worldObj.getTotalWorldTime();
+        if (member == null) {
+            // Independent riders may restore before their crew on world load.
+            if (control.unstaffedSince < 0) control.unstaffedSince = now;
+            if (MilitaryConfig.infantryTransport && !(occupants.length > 0 && occupants[0] instanceof EntityPlayer
+                    && occupants[0].isEntityAlive()) && now - control.unstaffedSince >= 40 && now >= control.nextTransport) {
+                control.nextTransport = now + 20;
+                dismount(vehicle, owner, false, true);
+            }
+            control.navigation = "no crew";
+            control.weapons = "no NPC operator";
+            return;
+        }
+        control.unstaffedSince = -1;
         if (control.tick == now) return;
+        if (control.tick == Long.MIN_VALUE) {
+            control.nextDecision = now + (vehicle.getEntityId() & 7);
+            control.nextSeatChange = now + 40;
+        }
         control.tick = now;
         if (control.category.isEmpty()) control.category = call(bridge.vehicleCategory, "", vehicle);
         PlatoonOrder order = squad.getOrder();
         boolean site = !vehicle.getEntityData().getString(SITE_FACTION).isEmpty();
-        boolean defend = member.owner() == null && (order == PlatoonOrder.Defend || site && order == PlatoonOrder.Hold);
-        int modes = 1 | (MilitaryConfig.crewIndirectFire ? 2 : 0) | (MilitaryConfig.crewGuidedFire ? 4 : 0);
+        boolean stationed = order == PlatoonOrder.Defend || site && member.owner() == null && order == PlatoonOrder.Hold;
+        int modes = fireModes();
         EntityLivingBase target = living(vehicle.worldObj, control.targetId);
         EntityLivingBase previous = target;
         if (!validContact(vehicle, member, target) || squad.ceasesFire()) target = null;
-        if (now >= control.nextDecision || order != control.lastOrder) {
+        if (now >= control.nextDecision || control.lastOrder != null && order != control.lastOrder) {
             control.nextDecision = now + MilitaryConfig.crewDecisionInterval + (vehicle.getEntityId() & 7);
             control.lastOrder = order;
-            if (!squad.ceasesFire()) {
+            if (modes != 0 && !squad.ceasesFire()) {
                 if (target != null && now - control.lastEngagement > 150) {
                     control.rejectedId = target.getEntityId();
                     control.rejectedUntil = now + 75;
@@ -472,21 +520,33 @@ public final class MilitaryVehicles {
                     }
                 }
                 target = acquire(vehicle, squad, member, available, modes, target, control, now);
-            }
+            } else target = null;
         }
         if (target != previous) control.lastEngagement = now;
         control.targetId = target == null ? -1 : target.getEntityId();
         if (target != previous) control.needsTraverse = false;
 
-        Vector3d goal = destination(vehicle, squad, control, order, target, defend);
-        if (MilitaryConfig.infantryTransport) goal = transport(vehicle, control, member, occupants, goal, order, target, now);
+        Vector3d anchor = squad.groundOrderPosition(vehicle.worldObj);
+        boolean takingCover = withdraw(vehicle, squad, member, occupants, control, anchor, order, stationed, now);
+        if (takingCover != control.takingCover) {
+            control.route.reset();
+            control.takingCover = takingCover;
+        }
+        if (takingCover && control.withdrawal.fleeing(now)) target = null;
+        Vector3d goal = takingCover ? control.withdrawal.goal() : stationed
+                ? stationPatrol(vehicle, control, anchor, now) : destination(vehicle, squad, control, order, target, anchor);
+        if (!takingCover && MilitaryConfig.infantryTransport) goal = transport(vehicle, control, member, occupants, goal, order, target, now);
         if (MilitaryConfig.crewReassignment && now >= control.nextSeatChange) {
-            control.nextSeatChange = now + MilitaryConfig.crewReplacementTicks;
-            if (replaceSeat(vehicle, occupants, goal != null, target)) occupants = call(bridge.occupants, new Entity[0], vehicle);
+            if (replaceSeat(vehicle, occupants, goal != null, target, modes)) {
+                control.nextSeatChange = now + MilitaryConfig.crewReplacementTicks;
+                occupants = call(bridge.occupants, new Entity[0], vehicle);
+            } else control.nextSeatChange = now + 10;
         }
 
         double arrival = order == PlatoonOrder.Follow ? Math.max(6, call(bridge.clearanceRadius, 1.0, vehicle) + 3) : 2.6;
-        control.navigation = control.route.tick(vehicle, goal, arrival);
+        Vector3d leash = stationed && !control.withdrawal.fleeing(now) ? anchor : null;
+        control.navigation = control.route.tick(vehicle, goal, arrival, leash);
+        if (takingCover) control.navigation = control.withdrawal.state(now) + " (" + control.navigation + ")";
         control.weapons = squad.ceasesFire() ? "cease fire" : "no eligible contact";
         if (target == null) return;
         boolean needsTraverse = false, usingWeapon = false;
@@ -509,6 +569,66 @@ public final class MilitaryVehicles {
         control.needsTraverse = needsTraverse && !usingWeapon;
     }
 
+    private static boolean withdraw(Entity vehicle, PlatoonOBJ squad, EntityMilitaryUnit member, Entity[] occupants,
+                                    Control control, Vector3d anchor, PlatoonOrder order, boolean stationed, long now) {
+        EntityLivingBase shared = squad.recentThreat(vehicle.worldObj);
+        BattlefieldWithdrawal withdrawal = control.withdrawal;
+        if (shared == null && withdrawal.recentAttacker(vehicle.worldObj) == null && !withdrawal.movingOffOrder()) return false;
+        if (shared != null && withdrawal.recentAttacker(vehicle.worldObj) == null && !withdrawal.fleeing(now)) {
+            withdrawal.hit(shared, now);
+        }
+        boolean routed = squad.isRouting(now) || member.getHealth() <= member.getMaxHealth() * .22F
+                || call(bridge.healthFraction, 1F, vehicle) <= .18F;
+        String movement = movementStatus(vehicle);
+        if ("static".equals(movement) && !routed) return false;
+        withdrawal.update(vehicle, member, shared, routed, order.holdsPosition() ? anchor : null,
+                stationed ? MilitaryGroundNavigation.STATION_RADIUS : 4.5, 2.6,
+                control.navigation.contains("waiting for clear route"), (x, y, z, yaw) -> sampleGround(vehicle, x, y, z, yaw));
+        if (withdrawal.fleeing(now) && !"ready".equals(movement) && !"no NPC driver".equals(movement)) {
+            for (Entity occupant : occupants) {
+                if (!(occupant instanceof EntityMilitaryUnit) || shared == null) continue;
+                ((EntityMilitaryUnit)occupant).getMoveToPositionMng().withdrawal().hit(shared, now);
+            }
+            dismount(vehicle, member.owner(), false, true);
+            dismount(vehicle, member.owner(), false, false);
+        }
+        return withdrawal.movingOffOrder();
+    }
+
+    private static Vector3d stationPatrol(Entity vehicle, Control control, Vector3d anchor, long now) {
+        if ("static".equals(movementStatus(vehicle))) return null;
+        if (Math.hypot(control.stationAnchor.x - anchor.x, control.stationAnchor.z - anchor.z) > 1
+                || Math.abs(control.stationAnchor.y - anchor.y) > 1) {
+            control.stationAnchor.set(anchor);
+            control.stationGoal = null;
+            control.nextStation = now;
+        }
+        if (Math.hypot(anchor.x - vehicle.posX, anchor.z - vehicle.posZ) > MilitaryGroundNavigation.STATION_RADIUS
+                || Math.abs(anchor.y - vehicle.boundingBox.minY) > 3) return anchor;
+        if (control.stationGoal != null) {
+            if (now < control.stationDeadline && !"arrived".equals(control.navigation)
+                    && !"station boundary".equals(control.navigation)) return control.stationGoal;
+            control.stationGoal = null;
+            control.nextStation = now + 32;
+        }
+        if (now < control.nextStation) return null;
+        control.nextStation = now + 48;
+        double radius = Math.min(10, Math.max(6, call(bridge.clearanceRadius, 1.0, vehicle) + 2.5));
+        for (int attempt = 0; attempt < 8; attempt++) {
+            int heading = control.stationBearing++ & 7;
+            double angle = heading * Math.PI / 4;
+            double x = anchor.x + radius * Math.cos(angle), z = anchor.z + radius * Math.sin(angle);
+            if (Math.hypot(x - vehicle.posX, z - vehicle.posZ) <= 3.4) continue;
+            float yaw = (float)Math.toDegrees(Math.atan2(vehicle.posX - x, z - vehicle.posZ));
+            double y = sampleGround(vehicle, x, anchor.y, z, yaw);
+            if (!Double.isFinite(y) || Math.abs(y - anchor.y) > 2) continue;
+            control.stationGoal = new Vector3d(x, y, z);
+            control.stationDeadline = now + 125;
+            return control.stationGoal;
+        }
+        return null;
+    }
+
     private static EntityMilitaryUnit assignedOperator(Entity vehicle, Entity occupant) {
         if (!(occupant instanceof EntityMilitaryUnit) || !occupant.isEntityAlive()) return null;
         EntityMilitaryUnit member = (EntityMilitaryUnit)occupant;
@@ -526,17 +646,23 @@ public final class MilitaryVehicles {
                 && vehicleOf(target.ridingEntity) != vehicle;
     }
 
+    private static int fireModes() {
+        return (MilitaryConfig.crewDirectFire ? DIRECT_FIRE : 0)
+                | (MilitaryConfig.crewIndirectFire ? INDIRECT_FIRE : 0) | (MilitaryConfig.crewGuidedFire ? GUIDED_FIRE : 0);
+    }
+
     private static boolean supportedContact(Entity vehicle, Entity[] occupants, EntityMilitaryUnit member,
                                             EntityLivingBase contact, int modes) {
         if (!validContact(vehicle, member, contact)) return false;
-        if (!visibleFromVehicle(vehicle, contact)) modes &= 2;
+        if (!visibleFromVehicle(vehicle, contact)) modes &= INDIRECT_FIRE;
         return modes != 0 && call(bridge.canEngage, false, vehicle, occupants, contact, modes);
     }
 
     private static EntityLivingBase acquire(Entity vehicle, PlatoonOBJ squad, EntityMilitaryUnit member, Entity[] occupants,
                                             int modes, EntityLivingBase current, Control control, long now) {
         EntityLivingBase marked = squad.designatedContact(vehicle.worldObj);
-        if (!excluded(marked, control, now) && supportedContact(vehicle, occupants, member, marked, modes)) return marked;
+        if (!excluded(marked, control, now) && validContact(vehicle, member, marked)
+                && call(bridge.canEngage, false, vehicle, occupants, marked, modes)) return marked;
         if (current != null && supportedContact(vehicle, occupants, member, current, modes)) return current;
         EntityLivingBase revenge = member.getAITarget();
         if (!excluded(revenge, control, now) && supportedContact(vehicle, occupants, member, revenge, modes)) return revenge;
@@ -578,15 +704,11 @@ public final class MilitaryVehicles {
     }
 
     private static Vector3d destination(Entity vehicle, PlatoonOBJ squad, Control control, PlatoonOrder order,
-                                        EntityLivingBase target, boolean defend) {
-        Vector3d anchor = squad.groundOrderPosition(vehicle.worldObj);
-        if (order == PlatoonOrder.Follow || order == PlatoonOrder.Go || order == PlatoonOrder.Rally
-                || order == PlatoonOrder.Patrol || order == PlatoonOrder.Defend && !defend) return anchor;
-        if (order != PlatoonOrder.Attack && !defend) return null;
-        if (target == null) return anchor;
+                                        EntityLivingBase target, Vector3d anchor) {
+        if (order.holdsPosition()) return null;
+        if (order != PlatoonOrder.Attack) return anchor;
+        if (target == null) return squad.hasDesignatedContact() ? null : anchor;
         if ("static_artillery".equals(control.category) || "emplacement".equals(control.category)) return null;
-        if (defend && ("self_propelled_artillery".equals(control.category) || "anti_air".equals(control.category)
-                || "truck".equals(control.category) || "military_transport".equals(control.category))) return anchor;
         Entity contact = call(bridge.combatTarget, target, target);
         double dx = contact.posX - vehicle.posX, dz = contact.posZ - vehicle.posZ;
         double range = Math.hypot(dx, dz);
@@ -598,7 +720,6 @@ public final class MilitaryVehicles {
             case "truck": case "military_transport": case "apc": standoff = 19; break;
             default: standoff = 12;
         }
-        if (defend) standoff = Math.min(standoff, 16);
         boolean traverse = control.needsTraverse && range > 4;
         if (!traverse && range <= standoff + 3) {
             if (range <= 8 || control.tick - control.lastEngagement < 55 || !"ready".equals(movementStatus(vehicle))) return null;
@@ -607,13 +728,6 @@ public final class MilitaryVehicles {
         }
         double fraction = traverse ? Math.min(7, range - 1) / range : (range - standoff) / range;
         double x = vehicle.posX + dx * fraction, z = vehicle.posZ + dz * fraction;
-        if (defend && anchor != null) {
-            double offset = Math.hypot(x - anchor.x, z - anchor.z);
-            if (offset > 24) {
-                x = anchor.x + (x - anchor.x) * 24 / offset;
-                z = anchor.z + (z - anchor.z) * 24 / offset;
-            }
-        }
         return new Vector3d(x, vehicle.boundingBox.minY, z);
     }
 
@@ -629,7 +743,7 @@ public final class MilitaryVehicles {
         return call(bridge.sampleGround, Double.NaN, vehicle, x, y, z, yaw);
     }
 
-    private static boolean replaceSeat(Entity vehicle, Entity[] occupants, boolean moving, EntityLivingBase target) {
+    private static boolean replaceSeat(Entity vehicle, Entity[] occupants, boolean moving, EntityLivingBase target, int modes) {
         if (occupants.length < 2) return false;
         int[] vacancies = call(bridge.vacant, new int[0], vehicle);
         if (moving && occupants[0] == null) {
@@ -644,7 +758,6 @@ public final class MilitaryVehicles {
         if (target == null) return false;
         int count = 0;
         for (Entity occupant : occupants) if (assignedOperator(vehicle, occupant) != null) count++;
-        int modes = 1 | (MilitaryConfig.crewIndirectFire ? 2 : 0) | (MilitaryConfig.crewGuidedFire ? 4 : 0);
         if (call(bridge.canEngage, false, vehicle, occupants, target, modes)) return false;
         for (int seat : vacancies) {
             if (seat == 0) continue;
@@ -702,6 +815,7 @@ public final class MilitaryVehicles {
             }
         }
         boolean stationed = owner == null && (order == PlatoonOrder.Defend || order == PlatoonOrder.Hold);
+        if (passenger == null || !stationed) control.transportGoal = null;
         if (now >= control.nextTransport) {
             control.nextTransport = now + 20 + (vehicle.getEntityId() & 7);
             if (passenger != null) {
@@ -846,12 +960,18 @@ public final class MilitaryVehicles {
 
     private static final class Control {
         final MilitaryGroundNavigation route = new MilitaryGroundNavigation();
-        long tick = Long.MIN_VALUE, nextDecision, nextSeatChange, rejectedUntil, lastEngagement, nextTransport, lastShot = -1;
+        final BattlefieldWithdrawal withdrawal = new BattlefieldWithdrawal();
+        final Vector3d stationAnchor = new Vector3d(Double.POSITIVE_INFINITY, 0, 0);
+        long tick = Long.MIN_VALUE, nextDecision, nextSeatChange, rejectedUntil, lastEngagement, nextTransport;
+        long lastShot = -1, unstaffedSince = -1;
         int targetId = -1, rejectedId = -1;
         PlatoonOrder lastOrder;
-        boolean needsTraverse;
+        boolean needsTraverse, takingCover;
         String category = "", navigation = "-", weapons = "-";
         Vector3d transportGoal;
+        Vector3d stationGoal;
+        long nextStation, stationDeadline;
+        int stationBearing;
     }
 
     private static final class Bay {
@@ -863,7 +983,7 @@ public final class MilitaryVehicles {
         final Method category, item, place, crewType, isGroundVehicle, vacant, occupants, mount, vehicleOf, owner, setOwner,
                 passengers, clearRiderPersistence, destroyed, registerOperatorPresentation;
         final Method registerController, vehicleCategory, movementStatus, steer, sampleGround, clearanceRadius,
-                combatTarget, canEngage, operate;
+                combatTarget, canEngage, operate, registerAttackListener, healthFraction;
 
         Bridge() throws ReflectiveOperationException {
             Class<?> api = Class.forName("mcheli.compat.MCH_GroundVehicleApi");
@@ -879,6 +999,8 @@ public final class MilitaryVehicles {
             owner = api.getMethod("owner", Entity.class);
             setOwner = api.getMethod("setOwner", Entity.class, UUID.class);
             registerController = optional(api, "registerCrewController", java.util.function.Consumer.class);
+            registerAttackListener = optional(api, "registerGroundAttackListener", java.util.function.BiConsumer.class);
+            healthFraction = optional(api, "groundHealthFraction", Entity.class);
             vehicleCategory = optional(api, "vehicleCategory", Entity.class);
             movementStatus = optional(api, "movementStatus", Entity.class);
             steer = optional(api, "steer", Entity.class, double.class, double.class, boolean.class, boolean.class);

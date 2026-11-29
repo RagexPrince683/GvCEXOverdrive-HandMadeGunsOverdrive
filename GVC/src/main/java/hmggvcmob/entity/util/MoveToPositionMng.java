@@ -1,5 +1,6 @@
 package hmggvcmob.entity.util;
 
+import hmggvcmob.ai.BattlefieldWithdrawal;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.pathfinding.PathEntity;
@@ -26,6 +27,7 @@ public class MoveToPositionMng {
     private long searches;
     private int ignoredTargetId;
     private int ignoreTargetUntil;
+    private final BattlefieldWithdrawal withdrawal = new BattlefieldWithdrawal();
 
 
     public MoveToPositionMng(EntityLiving entity) {
@@ -36,6 +38,8 @@ public class MoveToPositionMng {
     public Vector3d getMoveToPos() {
         return destination;
     }
+
+    public BattlefieldWithdrawal withdrawal() { return withdrawal; }
 
     public void setMovingSpeed(double speed) {
         if (speed == 0) stop();

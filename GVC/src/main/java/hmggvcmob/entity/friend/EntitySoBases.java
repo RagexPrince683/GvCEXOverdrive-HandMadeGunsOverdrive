@@ -84,6 +84,7 @@ public abstract class EntitySoBases extends EntityCreature implements INpc ,  IF
 		this.getNavigator().setBreakDoors(true);
 		this.getNavigator().setAvoidsWater(true);
 		this.tasks.addTask(0, aiSwimming = new EntityAISwimming(this));
+		this.tasks.addTask(1, new hmggvcmob.ai.AIInfantryWithdrawal(this));
 		this.tasks.addTask(2, new AIAttackManager(this));
 		if (!(this instanceof hmggvcmob.entity.IIRVING)) this.tasks.addTask(3, new AIattackOnCollide(this));
 		this.tasks.addTask(4, new AIPlatoonMovement(this));

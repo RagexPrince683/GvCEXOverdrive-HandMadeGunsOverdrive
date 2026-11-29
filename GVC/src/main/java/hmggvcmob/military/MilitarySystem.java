@@ -12,8 +12,16 @@ import cpw.mods.fml.common.network.NetworkRegistry;
 import cpw.mods.fml.common.registry.EntityRegistry;
 import cpw.mods.fml.relauncher.ReflectionHelper;
 import hmggvcmob.GVCMobPlus;
+import hmggvcmob.entity.IGVCmob;
+import hmggvcmob.entity.IPlatoonable;
+import hmggvcmob.entity.util.PlatoonOBJ;
+import handmadeguns.entity.IFF;
+import handmadeguns.entity.bullets.HMGEntityBulletBase;
 import handmadeguns.guide.FieldManualItem;
 import hmggvcmob.world.WorldSavedData_Flag;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.IMerchant;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.passive.EntityVillager;
@@ -22,6 +30,7 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.ContainerMerchant;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.DamageSource;
 import net.minecraft.world.World;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.player.EntityInteractEvent;
@@ -197,12 +206,38 @@ public final class MilitarySystem implements IGuiHandler {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void militaryReputation(LivingDeathEvent event) {
-        if (!event.entityLiving.worldObj.isRemote) MilitaryReputation.death(event.entityLiving, event.source);
+        if (event.entityLiving.worldObj.isRemote) return;
+        MilitaryReputation.death(event.entityLiving, event.source);
+        recordCombatThreat(event.entityLiving, event.source, true);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void militaryDamage(LivingHurtEvent event) {
-        if (!event.entityLiving.worldObj.isRemote && event.ammount > 0) MilitaryReputation.hurt(event.entityLiving, event.source);
+        if (event.entityLiving.worldObj.isRemote || event.ammount <= 0) return;
+        MilitaryReputation.hurt(event.entityLiving, event.source);
+        recordCombatThreat(event.entityLiving, event.source, false);
+    }
+
+    private static void recordCombatThreat(EntityLivingBase victim, DamageSource damage, boolean casualty) {
+        if (!(victim instanceof EntityLiving) || !(victim instanceof IGVCmob)
+                || !(victim instanceof IPlatoonable) || !(victim instanceof IFF)) return;
+        EntityLivingBase attacker = combatAttacker(damage.getEntity());
+        if (attacker == null || attacker == victim || victim.isOnSameTeam(attacker)
+                || ((IFF)victim).is_this_entity_friend(attacker)) return;
+        long now = victim.worldObj.getTotalWorldTime();
+        ((IGVCmob)victim).getMoveToPositionMng().withdrawal().hit(attacker, now);
+        PlatoonOBJ squad = ((IPlatoonable)victim).getPlatoon();
+        if (squad != null) {
+            squad.reportThreat(attacker, now);
+            if (casualty) squad.reportCasualty((EntityLiving)victim);
+        }
+    }
+
+    static EntityLivingBase combatAttacker(Entity source) {
+        if (source instanceof HMGEntityBulletBase) {
+            source = ((HMGEntityBulletBase)source).thrower;
+        }
+        return source instanceof EntityLivingBase ? (EntityLivingBase)source : null;
     }
 
     static void closeHostileTrade() {

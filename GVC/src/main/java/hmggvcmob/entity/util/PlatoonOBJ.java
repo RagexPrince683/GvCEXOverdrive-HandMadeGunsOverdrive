@@ -51,6 +51,10 @@ public class PlatoonOBJ {
     private boolean currentCamp;
     private final Vector3d heading = new Vector3d();
     private boolean hasHeading;
+    private long routingUntil, recentLossUntil;
+    private int recentLosses;
+    private int threatId = -1;
+    private long threatUntil;
 
     @Deprecated public Modes platoonMode = Modes.Wait;
     private PlatoonOrder currentOrder = PlatoonOrder.Wait;
@@ -267,6 +271,7 @@ public class PlatoonOBJ {
         platoonMode = order.legacyMode;
         if (currentOrder == order) return;
         currentOrder = order;
+        for (EntityAndPos member : loadedMembers) member.defending = false;
         scheduled = false;
         data.markDirty();
     }
@@ -291,6 +296,9 @@ public class PlatoonOBJ {
         designatedTarget = target;
         designatedEntityId = -1;
         nextTargetLookup = 0;
+        if (mode == PlatoonOrder.Defend && currentOrder == mode) {
+            for (EntityAndPos member : loadedMembers) member.defending = false;
+        }
         PlatoonTargetPos.set(x, y, z);
         setOrder(mode);
         scheduled = false;
@@ -320,7 +328,7 @@ public class PlatoonOBJ {
     }
 
     public boolean allowsEngagement(EntityLivingBase target) {
-        if (ceaseFire) return false;
+        if (ceaseFire || isRouting(target.worldObj.getTotalWorldTime())) return false;
         if (getOrder() == PlatoonOrder.Defend) {
             return target.getDistanceSq(PlatoonTargetPos.x, PlatoonTargetPos.y, PlatoonTargetPos.z) <= 24 * 24;
         }
@@ -328,6 +336,61 @@ public class PlatoonOBJ {
     }
 
     public boolean ceasesFire() { return ceaseFire; }
+
+    public void reportThreat(EntityLivingBase attacker, long now) {
+        threatId = attacker.getEntityId();
+        threatUntil = now + 140;
+    }
+
+    public EntityLivingBase recentThreat(World world) {
+        if (world.getTotalWorldTime() >= threatUntil) return null;
+        net.minecraft.entity.Entity entity = world.getEntityByID(threatId);
+        return entity instanceof EntityLivingBase && entity.isEntityAlive() ? (EntityLivingBase)entity : null;
+    }
+
+    public void reportCasualty(EntityLiving member) {
+        if (!members.contains(member.getUniqueID())) return;
+        long now = member.worldObj.getTotalWorldTime();
+        if (now >= recentLossUntil) recentLosses = 0;
+        recentLossUntil = now + 240;
+        recentLosses++;
+        scheduled = false;
+    }
+
+    public boolean isRouting(long now) { return now < routingUntil; }
+
+    private void updateMorale(World world, long now) {
+        if (recentThreat(world) == null || isRouting(now)) return;
+        int living = 0;
+        double health = 0;
+        for (EntityAndPos member : loadedMembers) {
+            if (!member.entity.isEntityAlive()) continue;
+            living++;
+            health += member.entity.getHealth() / Math.max(1F, member.entity.getMaxHealth());
+        }
+        int losses = now < recentLossUntil ? recentLosses : 0;
+        int survivors = Math.max(living, members.size() - (loadedMembers.size() - living));
+        if (losses >= 2 && survivors * 2 <= losses || living > 0 && living == survivors && health / living <= .25) {
+            routingUntil = now + 180;
+        }
+    }
+
+    private void holdDefensePositions() {
+        for (EntityAndPos member : loadedMembers) {
+            EntityLiving soldier = member.entity;
+            double height = Math.abs(soldier.boundingBox.minY - PlatoonTargetPos.y);
+            boolean close = horizontalDistance(soldier, PlatoonTargetPos) <= 64 && height <= 7;
+            boolean arrived = horizontalDistance(soldier, PlatoonTargetPos) <= 6.25 && height < 1.1;
+            if (!member.defending && close || member.defending && !member.defensePositionReached && arrived) {
+                member.set(soldier.posX, soldier.boundingBox.minY, soldier.posZ);
+                member.defensePositionReached = true;
+            } else if (!member.defending) {
+                member.set(PlatoonTargetPos.x, PlatoonTargetPos.y, PlatoonTargetPos.z);
+                member.defensePositionReached = false;
+            }
+            member.defending = true;
+        }
+    }
 
     public void setCeaseFire(boolean value) {
         ceaseFire = value;
@@ -360,6 +423,8 @@ public class PlatoonOBJ {
         return entry instanceof EntityLivingBase && designatedTarget.equals(entry.getUniqueID()) ? (EntityLivingBase)entry : null;
     }
 
+    public boolean hasDesignatedContact() { return designatedTarget != null; }
+
     public void update(EntityLiving caller) {
         PlatoonOrder order = getOrder();
         long tick = caller.worldObj.getTotalWorldTime();
@@ -373,6 +438,12 @@ public class PlatoonOBJ {
         if (leader == null) return;
 
         EntityLiving captain = leader.entity;
+        updateMorale(captain.worldObj, tick);
+        if (order == PlatoonOrder.Defend) {
+            holdDefensePositions();
+            shareContact();
+            return;
+        }
         boolean hold = order == PlatoonOrder.Wait || order == PlatoonOrder.Land || order == PlatoonOrder.Pause;
         Vector3d anchor = order == PlatoonOrder.Patrol && !patrolOutbound ? patrolOrigin : PlatoonTargetPos;
         if (order == PlatoonOrder.Attack && designatedTarget != null) {
@@ -471,6 +542,10 @@ public class PlatoonOBJ {
             member.set(x, captain.boundingBox.minY, z);
         }
 
+        shareContact();
+    }
+
+    private void shareContact() {
         EntityLivingBase contact = null;
         for (EntityAndPos member : loadedMembers) {
             EntityLivingBase target = member.entity.getAttackTarget();

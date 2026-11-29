@@ -51,7 +51,7 @@ public class AIattackOnCollide extends EntityAIBase {
                 attacker.attackEntityAsMob(target);
                 nextAttack = attacker.ticksExisted + 20;
             }
-        } else {
+        } else if (!AIPlatoonMovement.followOrderInCombat(attacker, movement)) {
             movement.moveTo(target.posX, target.boundingBox.minY, target.posZ, 1);
             if (movement.isBlocked()) {
                 movement.disengage(target);

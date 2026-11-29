@@ -17,6 +17,8 @@ final class MilitaryGroundNavigation {
     private static final int[] DX = {0, -1, -1, -1, 0, 1, 1, 1};
     private static final int[] DZ = {1, 1, 0, -1, -1, -1, 0, 1};
     private static final int GRID = 2, HORIZON = 28;
+    static final double STATION_RADIUS = 13;
+    private static final double STATION_HEIGHT = 3;
     private static final Map<World, Budget> BUDGETS = new WeakHashMap<>();
 
     private final ArrayDeque<Node> route = new ArrayDeque<>();
@@ -25,7 +27,7 @@ final class MilitaryGroundNavigation {
     private double progressX, progressZ, reverseX, reverseZ;
     private boolean initialized, reverse;
 
-    String tick(Entity vehicle, Vector3d goal, double arrival) {
+    String tick(Entity vehicle, Vector3d goal, double arrival, Vector3d station) {
         long now = vehicle.worldObj.getTotalWorldTime();
         String status = MilitaryVehicles.movementStatus(vehicle);
         if (!"ready".equals(status)) return stop(vehicle, status);
@@ -33,17 +35,18 @@ final class MilitaryGroundNavigation {
         if (Math.hypot(goal.x - vehicle.posX, goal.z - vehicle.posZ) <= arrival
                 && Math.abs(goal.y - vehicle.boundingBox.minY) < 3) return stop(vehicle, "arrived");
 
-        if (!initialized || Math.hypot(lastGoal.x - goal.x, lastGoal.z - goal.z) > 4 || Math.abs(lastGoal.y - goal.y) > 2) {
+        if (!initialized) {
             initialized = true;
             lastGoal.set(goal);
-            route.clear();
             nextPlan = now;
             markProgress(vehicle, now);
         }
+        boolean goalChanged = Math.hypot(lastGoal.x - goal.x, lastGoal.z - goal.z) > 4
+                || Math.abs(lastGoal.y - goal.y) > 2;
         if (Math.hypot(vehicle.posX - progressX, vehicle.posZ - progressZ) > 1.2) markProgress(vehicle, now);
 
         if (reverse) {
-            if (now < reverseUntil) {
+            if (now < reverseUntil && horizontalSquared(vehicle, reverseX, reverseZ) > .5) {
                 MilitaryVehicles.steer(vehicle, reverseX, reverseZ, false, true);
                 return "reversing";
             }
@@ -52,12 +55,15 @@ final class MilitaryGroundNavigation {
             nextPlan = now;
             markProgress(vehicle, now);
         }
-        if (now - lastProgress > 55 && now - lastRecovery > 85) {
+        if (!route.isEmpty() && now - lastProgress > 55 && now - lastRecovery > 85) {
             lastRecovery = now;
             double radians = Math.toRadians(vehicle.rotationYaw);
             reverseX = vehicle.posX + Math.sin(radians) * 2.5;
             reverseZ = vehicle.posZ - Math.cos(radians) * 2.5;
-            if (Double.isFinite(MilitaryVehicles.sampleGround(vehicle, reverseX, vehicle.boundingBox.minY, reverseZ, vehicle.rotationYaw))) {
+            double reverseFloor = segment(vehicle, vehicle.posX, vehicle.boundingBox.minY, vehicle.posZ,
+                    reverseX, reverseZ, vehicle.rotationYaw);
+            if (Double.isFinite(reverseFloor) && insideStation(station, vehicle.posX, vehicle.boundingBox.minY,
+                    vehicle.posZ, reverseX, reverseFloor, reverseZ)) {
                 reverse = true;
                 reverseUntil = now + 22;
                 MilitaryVehicles.steer(vehicle, reverseX, reverseZ, false, true);
@@ -69,7 +75,7 @@ final class MilitaryGroundNavigation {
         }
 
         Node point = route.peekFirst();
-        while (point != null && horizontalSquared(vehicle, point.x(), point.z()) < 1.6) {
+        while (point != null && horizontalSquared(vehicle, point.x(), point.z()) < .85) {
             route.removeFirst();
             point = route.peekFirst();
         }
@@ -85,8 +91,10 @@ final class MilitaryGroundNavigation {
                 point = null;
             }
         }
-        if (point == null && now >= nextPlan && reservePlan(vehicle.worldObj, now)) {
-            plan(vehicle, goal, arrival);
+        if ((point == null || goalChanged) && now >= nextPlan && reservePlan(vehicle.worldObj, now)) {
+            lastGoal.set(goal);
+            route.clear();
+            plan(vehicle, goal, arrival, station);
             point = route.peekFirst();
             nextPlan = now + MilitaryConfig.crewRouteInterval + (vehicle.getEntityId() & 7);
         }
@@ -94,16 +102,37 @@ final class MilitaryGroundNavigation {
             MilitaryVehicles.steer(vehicle, vehicle.posX, vehicle.posZ, true, false);
             return "waiting for clear route";
         }
-        MilitaryVehicles.steer(vehicle, point.x(), point.z(), false, false);
-        return "routing (" + route.size() + " waypoints)";
+        boolean back = false;
+        if (station != null) {
+            float heading = vehicle.rotationYaw;
+            float error = MathHelper.wrapAngleTo180_float(bearing(vehicle.posX, vehicle.posZ, point.x(), point.z()) - heading);
+            back = Math.abs(error) > 105;
+            double shadow = (back ? -1 : 1) * 2.5;
+            double radians = Math.toRadians(heading);
+            double x = vehicle.posX - Math.sin(radians) * shadow;
+            double z = vehicle.posZ + Math.cos(radians) * shadow;
+            if (Math.hypot(vehicle.posX - station.x, vehicle.posZ - station.z) > STATION_RADIUS - 3) {
+                double floor = MilitaryVehicles.sampleGround(vehicle, x, vehicle.boundingBox.minY, z, heading);
+                if (!Double.isFinite(floor) || !insideStation(station, vehicle.posX, vehicle.boundingBox.minY, vehicle.posZ,
+                        x, floor, z)) {
+                    return stop(vehicle, "station boundary");
+                }
+            }
+        }
+        MilitaryVehicles.steer(vehicle, point.x(), point.z(), false, back);
+        return "routing";
     }
 
     private String stop(Entity vehicle, String status) {
+        reset();
+        MilitaryVehicles.steer(vehicle, vehicle.posX, vehicle.posZ, true, false);
+        return status;
+    }
+
+    void reset() {
         initialized = false;
         reverse = false;
         route.clear();
-        MilitaryVehicles.steer(vehicle, vehicle.posX, vehicle.posZ, true, false);
-        return status;
     }
 
     private void markProgress(Entity vehicle, long now) {
@@ -112,7 +141,7 @@ final class MilitaryGroundNavigation {
         lastProgress = now;
     }
 
-    private void plan(Entity vehicle, Vector3d goal, double arrival) {
+    private void plan(Entity vehicle, Vector3d goal, double arrival, Vector3d station) {
         int x = MathHelper.floor_double(vehicle.posX);
         int z = MathHelper.floor_double(vehicle.posZ);
         int heading = (MathHelper.floor_double(vehicle.rotationYaw / 45.0 + .5) & 7);
@@ -126,8 +155,11 @@ final class MilitaryGroundNavigation {
             Node current = open.poll();
             if (visited.get(current.key()) != current) continue;
             expanded++;
+            if (current.remaining <= Math.max(1.25, arrival) && Math.abs(current.y - goal.y) < 3) {
+                best = current;
+                break;
+            }
             if (current.remaining < best.remaining) best = current;
-            if (current.remaining <= Math.max(1.25, arrival) && Math.abs(current.y - goal.y) < 3) break;
             for (int d = 0; d < 8; d++) {
                 int nx = current.x + DX[d] * GRID;
                 int nz = current.z + DZ[d] * GRID;
@@ -140,12 +172,8 @@ final class MilitaryGroundNavigation {
                 double cx = current.from == null ? vehicle.posX : current.x();
                 double cz = current.from == null ? vehicle.posZ : current.z();
                 float yaw = d * 45;
-                // Probe both the sweep and the destination; reject diagonal corner cutting.
-                double middle = MilitaryVehicles.sampleGround(vehicle, (cx + nx + .5) * .5, current.y,
-                        (cz + nz + .5) * .5, yaw);
-                if (!Double.isFinite(middle)) continue;
-                double floor = MilitaryVehicles.sampleGround(vehicle, nx + .5, middle, nz + .5, yaw);
-                if (!Double.isFinite(floor)) continue;
+                double floor = segment(vehicle, cx, current.y, cz, nx + .5, nz + .5, yaw);
+                if (!Double.isFinite(floor) || !insideStation(station, cx, current.y, cz, nx + .5, floor, nz + .5)) continue;
                 Node next = new Node(nx, floor, nz, d, cost, goal, current);
                 visited.put(key, next);
                 open.add(next);
@@ -153,6 +181,22 @@ final class MilitaryGroundNavigation {
         }
         if (best == start || best.remaining + .75 >= start.remaining) return;
         for (Node node = best; node.from != null; node = node.from) route.addFirst(node);
+    }
+
+    private static boolean insideStation(Vector3d station, double x, double y, double z, double nextX, double nextY, double nextZ) {
+        if (station == null) return true;
+        double distance = Math.hypot(x - station.x, z - station.z);
+        double nextDistance = Math.hypot(nextX - station.x, nextZ - station.z);
+        double height = Math.abs(y - station.y);
+        double nextHeight = Math.abs(nextY - station.y);
+        return nextDistance <= Math.max(STATION_RADIUS, distance)
+                && nextHeight <= Math.max(STATION_HEIGHT, height);
+    }
+
+    private static double segment(Entity vehicle, double x, double y, double z, double endX, double endZ, float yaw) {
+        // Test the sweep and the arrival pose so diagonals do not cut across corners.
+        double middle = MilitaryVehicles.sampleGround(vehicle, (x + endX) * .5, y, (z + endZ) * .5, yaw);
+        return Double.isFinite(middle) ? MilitaryVehicles.sampleGround(vehicle, endX, middle, endZ, yaw) : Double.NaN;
     }
 
     private static boolean reservePlan(World world, long tick) {

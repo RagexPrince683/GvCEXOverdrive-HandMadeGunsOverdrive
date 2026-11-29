@@ -24,6 +24,10 @@ public enum PlatoonOrder {
         this.legacyMode = legacyMode;
     }
 
+    public boolean holdsPosition() {
+        return this == Defend || this == Hold || this == Pause || this == Wait || this == Land;
+    }
+
     public static PlatoonOrder fromId(int id) {
         for (PlatoonOrder order : ORDERS) {
             if (order.id == id) return order;

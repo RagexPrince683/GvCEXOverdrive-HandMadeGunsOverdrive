@@ -42,7 +42,7 @@ public final class MilitaryConfig {
     public static int regionSize, siteSpacing, siteDensity, influenceStrength, spawnBuffer, reinforcementPercent;
     public static boolean fieldworks, borderWorks, factionRoads;
     public static boolean groundVehicles, autoCrewAtSites, operateGroundVehicles, captureGroundVehicles, infantryTransport;
-    public static boolean crewIndirectFire, crewGuidedFire, crewReassignment;
+    public static boolean crewDirectFire, crewIndirectFire, crewGuidedFire, crewReassignment;
     public static int crewDecisionInterval, crewReplacementTicks, crewTargetRange, crewRouteInterval, crewRouteNodes, crewRoutesPerTick;
     public static int borderPercent, roadLength, roadsPerHub;
     public static int weaponLoot, ammunitionLoot, supplyLoot, reinforcementLootCooldown;
@@ -105,9 +105,10 @@ public final class MilitaryConfig {
         regionalSites = config.getBoolean("proceduralSites", regions, true, "Generate regional sites in newly populated Overworld chunks.");
         groundVehicles = config.getBoolean("enabled", "Military.GroundVehicles", true, "Enable the optional MCHeli Overdrive ground vehicle integration.");
         autoCrewAtSites = config.getBoolean("siteCrews", "Military.GroundVehicles", true, "Staff eligible new faction site vehicles with real faction personnel.");
-        operateGroundVehicles = config.getBoolean("crewControls", "Military.GroundVehicles", true, "Allow GVCO crews to steer and operate compatible direct-fire weapons.");
+        operateGroundVehicles = config.getBoolean("crewControls", "Military.GroundVehicles", true, "Allow autonomous operation of native MCHeli ground vehicles.");
         captureGroundVehicles = config.getBoolean("capture", "Military.GroundVehicles", true, "Allow players to claim intact unassigned vehicles.");
         infantryTransport = config.getBoolean("infantryTransport", "Military.GroundVehicles", true, "Allow player groups and site patrols to use available passenger seats.");
+        crewDirectFire = config.getBoolean("directFire", "Military.GroundVehicles", true, "Allow occupied native gun and unguided rocket stations to engage in direct fire.");
         crewIndirectFire = config.getBoolean("indirectFire", "Military.GroundVehicles", true, "Permit native artillery fire using a clear ballistic arc.");
         crewGuidedFire = config.getBoolean("guidedFire", "Military.GroundVehicles", true, "Permit native AA/AT seekers after a server-validated lock.");
         crewReassignment = config.getBoolean("seatReplacement", "Military.GroundVehicles", true, "Allow surviving crew to change operating positions.");

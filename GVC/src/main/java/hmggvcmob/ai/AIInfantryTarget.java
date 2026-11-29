@@ -94,6 +94,7 @@ public class AIInfantryTarget extends EntityAIBase {
                 || ((IGVCmob)soldier).getMoveToPositionMng().isDisengagedFrom(target)
                 || soldier.getDistanceSqToEntity(target) > range * range) return false;
         if (target instanceof EntityPlayer && ((EntityPlayer)target).capabilities.disableDamage) return false;
+        if (((IGVCmob)soldier).getMoveToPositionMng().withdrawal().fleeing(soldier.worldObj.getTotalWorldTime())) return false;
         if (soldier instanceof EntityMilitaryUnit && !((EntityMilitaryUnit)soldier).mayEngage(target)) return false;
         if (soldier instanceof EntitySoBases && ignoreSoTargetEntity.containsKey(EntityList.getEntityString(target))) return false;
         PlatoonOBJ platoon = ((IPlatoonable)soldier).getPlatoon();
