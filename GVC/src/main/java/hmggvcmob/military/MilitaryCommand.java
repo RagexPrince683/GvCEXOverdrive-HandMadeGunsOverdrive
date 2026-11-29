@@ -115,6 +115,9 @@ public final class MilitaryCommand extends CommandBase {
             }
             int count;
             switch (arguments[1]) {
+                case "debug":
+                    sender.addChatMessage(MilitaryVehicles.debug(vehicle));
+                    return;
                 case "hostile": count = MilitaryVehicles.staff(vehicle, "allies", null); break;
                 case "friendly": count = MilitaryVehicles.staff(vehicle, "union", null); break;
                 case "hired": count = MilitaryVehicles.staff(vehicle, "pmc", arguments.length == 3
@@ -230,7 +233,7 @@ public final class MilitaryCommand extends CommandBase {
         if (args.length == 1) return getListOfStringsMatchingLastWord(args, admin
                 ? new String[]{"balance", "relation", "occupy", "structure", "crew"} : new String[]{"hire", "assign", "roster", "order", "relation", "manual", "crew"});
         if (args.length == 2 && "crew".equals(args[0])) {
-            if (admin) return getListOfStringsMatchingLastWord(args, "hostile", "friendly", "hired", "dismount");
+            if (admin) return getListOfStringsMatchingLastWord(args, "hostile", "friendly", "hired", "dismount", "debug");
             List<String> options = new java.util.ArrayList<>(java.util.Arrays.asList(MilitaryVehicles.CREW_TYPES));
             java.util.Collections.addAll(options, "assign", "board", "unload", "dismount", "capture", "release");
             return getListOfStringsMatchingLastWord(args, options.toArray(new String[0]));

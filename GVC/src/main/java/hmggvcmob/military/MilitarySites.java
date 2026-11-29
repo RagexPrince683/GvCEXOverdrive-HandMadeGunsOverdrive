@@ -373,7 +373,7 @@ public final class MilitarySites implements IWorldGenerator {
         if (region != null) post.configureRegion(region.pricePercent, region.garrisonPercent, region.equipment, region.quests);
         layout.build(post, random(world, x, z, SITE_SALT ^ REGION_SALT));
         WorldSavedData_Flag.get(world).register(post);
-        MilitaryVehicles.place(layout, faction);
+        MilitaryVehicles.place(layout, post);
         MilitaryRoads.siteRegistered(world, post);
         if (MilitaryConfig.diagnostics) FMLLog.info("[GVC military] Generated %s (%s) at %s %s %s dim=%s rotation=%s",
                 site.id, faction, x, layout.anchorY(), z, world.provider.dimensionId, layout.turn);

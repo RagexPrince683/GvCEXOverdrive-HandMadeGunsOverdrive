@@ -343,6 +343,23 @@ public class PlatoonOBJ {
 
     public enum Formation { DOUBLE_COLUMN, LINE, COLUMN, LOOSE }
 
+    public Vector3d groundOrderPosition(net.minecraft.world.World world) {
+        switch (getOrder()) {
+            case Follow:
+                EntityPlayer player = playerId == null ? null : world.func_152378_a(playerId);
+                return player != null && player.isEntityAlive() ? new Vector3d(player.posX, player.boundingBox.minY, player.posZ) : null;
+            case Patrol:
+                return new Vector3d(patrolOutbound ? PlatoonTargetPos : patrolOrigin);
+            default:
+                return new Vector3d(PlatoonTargetPos);
+        }
+    }
+
+    public EntityLivingBase designatedContact(net.minecraft.world.World world) {
+        net.minecraft.entity.Entity entry = designatedTarget == null ? null : world.getEntityByID(designatedEntityId);
+        return entry instanceof EntityLivingBase && designatedTarget.equals(entry.getUniqueID()) ? (EntityLivingBase)entry : null;
+    }
+
     public void update(EntityLiving caller) {
         PlatoonOrder order = getOrder();
         long tick = caller.worldObj.getTotalWorldTime();

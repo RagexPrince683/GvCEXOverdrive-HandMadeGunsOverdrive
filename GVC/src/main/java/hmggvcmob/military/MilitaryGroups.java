@@ -115,6 +115,10 @@ final class MilitaryGroups {
         PlatoonOBJ.restore(unit);
         PlatoonOBJ previous = unit.getPlatoon();
         Group group = account.groups.get(member.group);
+        if (unit.isAssignedGroundCrew()) {
+            unit.platoonName = group == null ? null : group.name;
+            return;
+        }
         if (group != null) {
             PlatoonOBJ squad = PlatoonOBJ.managed(unit, group.id, account.owner);
             unit.setPlatoon(squad);

@@ -502,3 +502,9 @@ Developer/backend
 
 - Display signed faction reputation changes below the existing HUD meter. Recruitment and pledge unlocks still appear in chat.
 - Use HK in affected gun names and point the HK169 crafting recipe at the registered launcher.
+
+2026-11-28 22:23 — Coordinate MCHeli Overdrive ground vehicle crews
+
+- Register the military server thread before spawn terrain generation, so generated vehicle crews can initialize during world creation.
+- Run one crew controller per occupied vehicle. Use faction contacts, GVCO orders, bounded vehicle routing, and native MCHeli steering and weapons. Keep operating positions, crew groups, and infantry passengers separate.
+- Let site transports carry nearby patrol squads. Add crew controls for artillery and seeker weapons, routing and reassignment limits, and an operator-only crew diagnostic command.

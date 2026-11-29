@@ -86,8 +86,11 @@ public final class MilitarySystem implements IGuiHandler {
         MilitaryQuests.load(directory);
     }
 
-    public static void start(FMLServerStartingEvent event) {
+    public static void beforeWorldLoad() {
         serverThread = Thread.currentThread();
+    }
+
+    public static void start(FMLServerStartingEvent event) {
         event.registerServerCommand(new MilitaryCommand(false));
         event.registerServerCommand(new MilitaryCommand(true));
     }

@@ -136,6 +136,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     Entity lastGroundVehicle() { return lastGroundVehicle; }
     void rememberGroundVehicle(Entity vehicle) { lastGroundVehicle = vehicle; }
     boolean isGroundPassenger() { return groundPassenger; }
+    boolean isAssignedGroundCrew() { return groundVehicle != null && !groundPassenger; }
     boolean showsGroundOperator() { return dataWatcher.getWatchableObjectByte(GROUND_OPERATOR) != 0; }
     String vehicleQualification() { return vehicleQualification; }
     void qualifyForVehicle(String type) { vehicleQualification = type; }
@@ -256,12 +257,6 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     }
 
     @Override
-    public void onUpdate() {
-        super.onUpdate();
-        if (!worldObj.isRemote && groundVehicle != null && ridingEntity != null && isEntityAlive()) MilitaryVehicles.tick(this);
-    }
-
-    @Override
     public void onLivingUpdate() {
         if (!worldObj.isRemote) {
             if (checkRegistration) {
@@ -281,7 +276,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
                         return;
                     }
                 }
-                selectWeapon();
+                if (groundVehicle == null || ridingEntity == null) selectWeapon();
             }
         }
         super.onLivingUpdate();

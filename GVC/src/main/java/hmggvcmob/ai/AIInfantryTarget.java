@@ -100,7 +100,7 @@ public class AIInfantryTarget extends EntityAIBase {
         return platoon == null || platoon.allowsEngagement(target);
     }
 
-    private static boolean isOrdinaryTarget(EntityLiving soldier, EntityLivingBase target) {
+    public static boolean isOrdinaryTarget(EntityLiving soldier, EntityLivingBase target) {
         if (target instanceof EntityPlayer || MilitaryRelations.faction(target) != null) {
             return MilitaryRelations.hostile(soldier, target);
         }

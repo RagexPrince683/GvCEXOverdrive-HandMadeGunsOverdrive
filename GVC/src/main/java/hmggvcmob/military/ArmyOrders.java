@@ -130,6 +130,10 @@ public final class ArmyOrders {
         MilitaryGroups.sync(unit, account, member);
         PlatoonOBJ squad = unit.getPlatoon();
         if (squad != null && squads.containsKey(squad)) return;
+        if (squad != null && unit.isAssignedGroundCrew()) {
+            squads.putIfAbsent(squad, unit);
+            return;
+        }
         Predicate<UUID> sameGroup = id -> {
             MilitaryEconomy.Personnel other = account.roster.get(id);
             return other != null && other.active() && Objects.equals(member.group, other.group);
