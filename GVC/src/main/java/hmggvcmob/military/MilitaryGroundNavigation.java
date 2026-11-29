@@ -32,8 +32,17 @@ final class MilitaryGroundNavigation {
         String status = MilitaryVehicles.movementStatus(vehicle);
         if (!"ready".equals(status)) return stop(vehicle, status);
         if (goal == null) return stop(vehicle, "holding");
-        if (Math.hypot(goal.x - vehicle.posX, goal.z - vehicle.posZ) <= arrival
-                && Math.abs(goal.y - vehicle.boundingBox.minY) < 3) return stop(vehicle, "arrived");
+        double dx = goal.x - vehicle.posX, dz = goal.z - vehicle.posZ;
+        double distanceToGoal = Math.hypot(dx, dz);
+        if (Math.abs(goal.y - vehicle.boundingBox.minY) < 3) {
+            if (distanceToGoal <= arrival) return stop(vehicle, "arrived");
+            double closingSpeed = (dx * vehicle.motionX + dz * vehicle.motionZ) / distanceToGoal;
+            // Begin using the native brakes before a rolling vehicle crosses the arrival area.
+            if (closingSpeed > .025 && distanceToGoal < arrival + closingSpeed * 15) {
+                MilitaryVehicles.steer(vehicle, vehicle.posX, vehicle.posZ, true, false);
+                return "braking for destination";
+            }
+        }
 
         if (!initialized) {
             initialized = true;
@@ -102,11 +111,10 @@ final class MilitaryGroundNavigation {
             MilitaryVehicles.steer(vehicle, vehicle.posX, vehicle.posZ, true, false);
             return "waiting for clear route";
         }
-        boolean back = false;
+        float heading = vehicle.rotationYaw;
+        float error = MathHelper.wrapAngleTo180_float(bearing(vehicle.posX, vehicle.posZ, point.x(), point.z()) - heading);
+        boolean back = Math.abs(error) > 105 && (station != null || distanceToGoal <= arrival + 8);
         if (station != null) {
-            float heading = vehicle.rotationYaw;
-            float error = MathHelper.wrapAngleTo180_float(bearing(vehicle.posX, vehicle.posZ, point.x(), point.z()) - heading);
-            back = Math.abs(error) > 105;
             double shadow = (back ? -1 : 1) * 2.5;
             double radians = Math.toRadians(heading);
             double x = vehicle.posX - Math.sin(radians) * shadow;

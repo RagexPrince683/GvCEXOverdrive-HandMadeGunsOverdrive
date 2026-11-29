@@ -10,8 +10,10 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.ChunkCoordinates;
+import net.minecraft.util.MathHelper;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraft.util.ChatComponentText;
@@ -40,6 +42,8 @@ public final class MilitaryVehicles {
     private static final String CREW_OWNER = "GvcoGroundCrewOwner";
     private static final String CREW_FACTION = "GvcoGroundCrewFaction";
     private static final int DIRECT_FIRE = 1, INDIRECT_FIRE = 2, GUIDED_FIRE = 4;
+    private static final String CREW_OFFER = "crew:";
+    private static final int[] PARKING_RADII = {6, 10, 14, 18, 22};
     static final String[] CREW_TYPES = {"apc", "ifv", "tank", "light", "transport", "artillery", "emplacement", "anti_air"};
     static final String[] VEHICLE_TYPES = {"civilian", "military_transport", "truck", "technical", "armored_car",
             "apc", "ifv", "light_tank", "main_battle_tank", "tank_destroyer", "self_propelled_artillery",
@@ -137,6 +141,106 @@ public final class MilitaryVehicles {
         return item == itemsById.get(id);
     }
 
+    static boolean isCrewOffer(String id) {
+        return id.startsWith(CREW_OFFER) && java.util.Arrays.asList(VEHICLE_TYPES).contains(id.substring(CREW_OFFER.length()));
+    }
+
+    static List<CrewOffer> crewOffers(EntityPlayer player, EntityMilitaryTrader trader) {
+        List<CrewOffer> offers = new ArrayList<>();
+        if (!canDeployAdminCrew() || bridge.stationCount == null || trader.post().isUnderground()) return offers;
+        for (String category : VEHICLE_TYPES) {
+            CrewOffer offer = crewOffer(player, trader, category);
+            if (offer != null) offers.add(offer);
+        }
+        return offers;
+    }
+
+    private static CrewOffer crewOffer(EntityPlayer player, EntityMilitaryTrader trader, String category) {
+        String faction = trader.faction();
+        String id = vehicleId(faction, category);
+        Item item = itemsById.get(id);
+        if (item == null) return null;
+        int count = call(bridge.stationCount, 0, id);
+        if (count == 0) return null;
+        UnitPresets.Preset preset = preset(faction, true);
+        if (preset == null) return null;
+        ItemStack stack = new ItemStack(item);
+        MilitaryCommerce.VehiclePrice vehicle = MilitaryCommerce.recruitmentVehiclePrice(player, trader, stack);
+        if (vehicle == null) return null;
+        int required = Math.max(vehicle.reputation, MilitaryRelations.requirement(preset));
+        String lock = MilitaryRecruitment.lock(player, preset);
+        if (lock.isEmpty() && MilitaryRelations.playerRelation(player, faction) < required) lock = "reputation_locked";
+        long cost = vehicle.coins + (long)count * MilitaryRecruitment.price(player.getUniqueID(), preset);
+        return new CrewOffer(CREW_OFFER + category, id, stack, preset, count, cost, required, lock);
+    }
+
+    static String hireCrewOffer(EntityPlayer player, EntityMilitaryTrader trader, String key) {
+        if (!canDeployAdminCrew() || bridge.stationCount == null) return "unavailable";
+        CrewOffer offer = crewOffer(player, trader, key.substring(CREW_OFFER.length()));
+        if (offer == null) return "unavailable";
+        if (!offer.lock.isEmpty()) return offer.lock;
+        UUID owner = player.getUniqueID();
+        MilitaryEconomy.Account account = MilitaryEconomy.get().account(owner);
+        if (offer.count > MilitaryConfig.playerLimit - account.activeCount()) return "limit";
+        if (offer.cost > account.currency) return "funds";
+        Entity vehicle = parkCrewOffer(trader, offer.vehicle);
+        if (vehicle == null) return "crew_no_parking";
+        if (call(bridge.vacant, new int[0], vehicle).length == offer.count
+                && call(bridge.setOwner, false, vehicle, owner)
+                && staff(vehicle, offer.preset, owner, offer.cost, false) == offer.count) return "crew_vehicle_hired";
+        vehicle.setDead();
+        return "crew_unavailable";
+    }
+
+    private static Entity parkCrewOffer(EntityMilitaryTrader trader, String id) {
+        Occupation post = trader.post();
+        if (post.isUnderground() || post.state == Occupation.State.CONTESTED || post.attacked) return null;
+        Occupation.TraderLocation source = trader.location();
+        if (post.entrance.length == 3 && Math.hypot(post.entrance[0] - source.x, post.entrance[2] - source.z) <= 28) {
+            Entity vehicle = parkAt(trader.worldObj, post, id, post.entrance[0], post.entrance[2],
+                    post.entrance[1] - 1, post.approach * 90F);
+            if (vehicle != null) return vehicle;
+        }
+        for (int radius : PARKING_RADII) {
+            for (int bearing = 0; bearing < 8; bearing++) {
+                double angle = bearing * Math.PI / 4;
+                int x = source.x - (int)Math.round(Math.sin(angle) * radius);
+                int z = source.z + (int)Math.round(Math.cos(angle) * radius);
+                Entity vehicle = parkAt(trader.worldObj, post, id, x, z, source.y - 1, bearing * 45F);
+                if (vehicle != null) return vehicle;
+            }
+        }
+        return null;
+    }
+
+    private static Entity parkAt(World world, Occupation post, String id, int x, int z, int ground, float yaw) {
+        if (!post.contains(x + .5, z + .5) || !world.blockExists(x, ground, z)) return null;
+        int y = MilitarySiteLayout.surfaceTop(world, x, z);
+        if (Math.abs(y - ground) > 2) return null;
+        AxisAlignedBB bounds = AxisAlignedBB.getBoundingBox(x - 16, 0, z - 16, x + 17, world.getActualHeight(), z + 17);
+        return call(bridge.place, null, world, id, x, y, z, yaw, bounds);
+    }
+
+    static final class CrewOffer {
+        final String key, vehicle, lock;
+        final ItemStack stack;
+        final UnitPresets.Preset preset;
+        final int count, required;
+        final long cost;
+
+        CrewOffer(String key, String vehicle, ItemStack stack, UnitPresets.Preset preset, int count,
+                  long cost, int required, String lock) {
+            this.key = key;
+            this.vehicle = vehicle;
+            this.stack = stack;
+            this.preset = preset;
+            this.count = count;
+            this.cost = cost;
+            this.required = required;
+            this.lock = lock;
+        }
+    }
+
     static void place(MilitarySiteLayout layout, Occupation post) {
         if (bridge == null) return;
         String faction = post.faction();
@@ -182,10 +286,63 @@ public final class MilitaryVehicles {
         MilitarySystem.requireServerThread();
         if (bridge == null || vehicle == null || vehicle.worldObj.isRemote || crewType(vehicle).isEmpty()) return 0;
         UnitPresets.Preset preset = preset(faction, false);
-        return preset == null ? 0 : staff(vehicle, preset, owner, 0);
+        return preset == null ? 0 : staff(vehicle, preset, owner, 0, owner == null);
     }
 
-    private static int staff(Entity vehicle, UnitPresets.Preset preset, UUID owner, long cost) {
+    static boolean canDeployAdminCrew() {
+        return bridge != null && bridge.registerController != null && bridge.stockDeployment != null;
+    }
+
+    static UnitPresets.Preset adminCrewPreset(String faction) {
+        if (!MilitaryRelations.available(faction)) return null;
+        UnitPresets.Preset preferred = preset(faction, false);
+        // Factions can define personnel without using them as automatic reinforcements.
+        return preferred != null ? preferred : bestPreset(faction, UnitPresets.all());
+    }
+
+    static int staffAdmin(Entity vehicle, UnitPresets.Preset preset, UUID owner) {
+        MilitarySystem.requireServerThread();
+        if (!canDeployAdminCrew() || crewType(vehicle).isEmpty()) return 0;
+        int count = staff(vehicle, preset, owner, 0, true);
+        if (count > 0) call(bridge.stockDeployment, null, vehicle);
+        return count;
+    }
+
+    static boolean stationAdminCrew(Entity vehicle) {
+        MilitarySystem.requireServerThread();
+        if (!canDeployAdminCrew()) return false;
+        PlatoonOBJ squad = assignedSquad(vehicle);
+        if (squad == null) return false;
+        for (Entity occupant : call(bridge.occupants, new Entity[0], vehicle)) {
+            EntityMilitaryUnit operator = assignedOperator(vehicle, occupant);
+            if (operator == null || operator.getPlatoon() != squad) continue;
+            station(vehicle, squad, true);
+            call(bridge.stockDeployment, null, vehicle);
+            controls.remove(vehicle);
+            return true;
+        }
+        return false;
+    }
+
+    static int spawnAdminCrew(EntityPlayer player, String vehicleId, UnitPresets.Preset preset) {
+        MilitarySystem.requireServerThread();
+        if (!canDeployAdminCrew()) return 0;
+        Vec3 eye = lookOrigin(player);
+        Vec3 look = player.getLook(1);
+        MovingObjectPosition surface = player.worldObj.rayTraceBlocks(eye, eye.addVector(look.xCoord * 8, look.yCoord * 8, look.zCoord * 8));
+        if (surface == null || surface.sideHit != 1) return 0;
+        int x = surface.blockX, y = surface.blockY, z = surface.blockZ;
+        AxisAlignedBB bounds = AxisAlignedBB.getBoundingBox(x - 16, 0, z - 16,
+                x + 17, player.worldObj.getActualHeight(), z + 17);
+        float yaw = ((MathHelper.floor_double(player.rotationYaw / 90.0 + .5) & 3) - 1) * 90F;
+        Entity vehicle = call(bridge.place, null, player.worldObj, vehicleId, x, y, z, yaw, bounds);
+        if (vehicle == null) return 0;
+        int count = staffAdmin(vehicle, preset, null);
+        if (count == 0) vehicle.setDead();
+        return count;
+    }
+
+    private static int staff(Entity vehicle, UnitPresets.Preset preset, UUID owner, long cost, boolean patrol) {
         int[] seats = call(bridge.vacant, new int[0], vehicle);
         if (seats.length == 0) return 0;
         MilitaryEconomy economy = MilitaryEconomy.get();
@@ -227,8 +384,7 @@ public final class MilitaryVehicles {
         }
         if (squad == null) {
             squad = PlatoonOBJ.create(crew.get(0));
-            boolean localDefense = owner == null && !"static".equals(movementStatus(vehicle));
-            squad.order(localDefense ? PlatoonOrder.Defend : PlatoonOrder.Hold, vehicle.posX, vehicle.boundingBox.minY, vehicle.posZ);
+            station(vehicle, squad, patrol);
         }
         bindSquad(vehicle, squad, preset.faction, owner);
         if (account != null) account.currency -= cost;
@@ -237,6 +393,11 @@ public final class MilitaryVehicles {
             if (account != null) economy.recruit(unit, preset);
         }
         return crew.size();
+    }
+
+    private static void station(Entity vehicle, PlatoonOBJ squad, boolean patrol) {
+        PlatoonOrder order = patrol && !"static".equals(movementStatus(vehicle)) ? PlatoonOrder.Defend : PlatoonOrder.Hold;
+        squad.order(order, vehicle.posX, vehicle.boundingBox.minY, vehicle.posZ);
     }
 
     static String hire(EntityPlayer player, String requested) {
@@ -274,20 +435,29 @@ public final class MilitaryVehicles {
         if (count > MilitaryConfig.playerLimit - account.activeCount()) return "limit";
         long price = (long)count * MilitaryRecruitment.price(owner, preset);
         if (account.currency < price) return "funds";
-        return staff(vehicle, preset, owner, price) > 0 ? "crew_hired" : "crew_full";
+        return staff(vehicle, preset, owner, price, false) > 0 ? "crew_hired" : "crew_full";
     }
 
     private static UnitPresets.Preset preset(String faction, boolean hire) {
+        return bestPreset(faction, UnitPresets.pool(faction, !hire));
+    }
+
+    private static UnitPresets.Preset bestPreset(String faction, Iterable<UnitPresets.Preset> options) {
         UnitPresets.Preset best = null;
-        for (UnitPresets.Preset option : UnitPresets.pool(faction, !hire)) {
+        for (UnitPresets.Preset option : options) {
+            if (!faction.equals(option.faction)) continue;
             if (best == null || option.tier < best.tier || option.tier == best.tier && option.recruitmentCost < best.recruitmentCost) best = option;
         }
         return best;
     }
 
+    private static Vec3 lookOrigin(EntityPlayer player) {
+        return Vec3.createVectorHelper(player.posX, player.posY + player.getEyeHeight(), player.posZ);
+    }
+
     static Entity lookedAt(EntityPlayer player) {
         if (bridge == null) return null;
-        Vec3 eye = Vec3.createVectorHelper(player.posX, player.posY + player.getEyeHeight(), player.posZ);
+        Vec3 eye = lookOrigin(player);
         Vec3 direction = player.getLook(1);
         Vec3 end = eye.addVector(direction.xCoord * 8, direction.yCoord * 8, direction.zCoord * 8);
         MovingObjectPosition obstruction = player.worldObj.rayTraceBlocks(Vec3.createVectorHelper(eye.xCoord, eye.yCoord, eye.zCoord), end);
@@ -983,7 +1153,7 @@ public final class MilitaryVehicles {
         final Method category, item, place, crewType, isGroundVehicle, vacant, occupants, mount, vehicleOf, owner, setOwner,
                 passengers, clearRiderPersistence, destroyed, registerOperatorPresentation;
         final Method registerController, vehicleCategory, movementStatus, steer, sampleGround, clearanceRadius,
-                combatTarget, canEngage, operate, registerAttackListener, healthFraction;
+                combatTarget, canEngage, operate, registerAttackListener, healthFraction, stockDeployment, stationCount;
 
         Bridge() throws ReflectiveOperationException {
             Class<?> api = Class.forName("mcheli.compat.MCH_GroundVehicleApi");
@@ -1001,6 +1171,8 @@ public final class MilitaryVehicles {
             registerController = optional(api, "registerCrewController", java.util.function.Consumer.class);
             registerAttackListener = optional(api, "registerGroundAttackListener", java.util.function.BiConsumer.class);
             healthFraction = optional(api, "groundHealthFraction", Entity.class);
+            stockDeployment = optional(api, "stockGroundDeployment", Entity.class);
+            stationCount = optional(api, "stationCount", String.class);
             vehicleCategory = optional(api, "vehicleCategory", Entity.class);
             movementStatus = optional(api, "movementStatus", Entity.class);
             steer = optional(api, "steer", Entity.class, double.class, double.class, boolean.class, boolean.class);

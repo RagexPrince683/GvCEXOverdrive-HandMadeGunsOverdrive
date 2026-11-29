@@ -483,7 +483,7 @@ public final class MilitaryScreen extends GuiContainer {
                 case 16: button.enabled = pending == 0 && depositCount(1) > 0 && snapshot.getInteger("FoodDeposit") > 0; break;
                 case 20:
                     button.enabled = pending == 0 && selected != null && offerReason(selected).isEmpty();
-                    button.displayString = selected == null ? label("hire") : label("hire_for", number(selected.getInteger("Price")));
+                    button.displayString = selected == null ? label("hire") : label("hire_for", number(selected.getLong("Price")));
                     break;
                 case 11: button.enabled = !organization; break;
                 case 41: button.enabled = groupOffset > 0; break;
@@ -747,12 +747,13 @@ public final class MilitaryScreen extends GuiContainer {
             drawRect(LIST_X, rowY, LIST_X + LIST_W, rowY + ROW_H - 1, active || pointed ? PICKED : INSET);
             if (active) drawRect(LIST_X, rowY, LIST_X + 2, rowY + ROW_H - 1, 0xFFE7CE87);
             emblem(row.getInteger("Capacity") > 0 ? 6 : PERSONNEL, LIST_X + 5, rowY + 3);
-            String name = row.getString("Name");
+            String name = row.hasKey("Crew") ? commerce.itemName(row) : row.getString("Name");
             int count = row.getInteger("Count");
             if (count > 1) name = label("unit_count", name, number(count));
             title(name, LIST_X + 24, rowY + 3, 97, INK);
             String sub = recruiting
-                    ? label("offer_row", number(row.getInteger("Tier")), number(row.getInteger("Price")))
+                    ? row.hasKey("Crew") ? label("crew_offer_row", number(row.getLong("Price")))
+                        : label("offer_row", number(row.getInteger("Tier")), number(row.getLong("Price")))
                     : label("status_row", number(row.getInteger("Tier")), status(row));
             int tint = recruiting ? offerColor(row) : statusColor(row);
             title(sub, LIST_X + 24, rowY + 13, 97, tint);
@@ -1357,6 +1358,10 @@ public final class MilitaryScreen extends GuiContainer {
     }
 
     private void details(NBTTagCompound row, int x, int y) {
+        if (row.hasKey("Crew")) {
+            crewOfferDetails(row, x, y);
+            return;
+        }
         wrapped(row.getString("Name"), 157, 72, 114, 2, INK);
         title(label("tier", number(row.getInteger("Tier"))), 157, 94, 34, GOLD);
         title(classification(row), 193, 94, 77, MUTED);
@@ -1393,6 +1398,22 @@ public final class MilitaryScreen extends GuiContainer {
                 if (row.hasKey("LeaderName")) lines.add(label("leader", row.getString("LeaderName")));
             }
             hover = lines;
+        }
+    }
+
+    private void crewOfferDetails(NBTTagCompound row, int x, int y) {
+        String name = commerce.itemName(row);
+        wrapped(name, 157, 72, 114, 2, INK);
+        commerce.icon(row, 157, 96, 1.25F);
+        title(label("crew_offer_personnel", number(row.getInteger("Crew"))), 182, 100, 90, INK);
+        title(row.getString("CrewPreset"), 157, 119, 113, MUTED);
+        title(label("crew_offer_price", number(row.getLong("Price"))), 157, 132, 113, GOLD);
+        title(label("unit_wage", number(daily(row.getLong("Wage")))), 157, 149, 113, MUTED);
+        title(label("unit_ration", number(daily(row.getLong("Ration")))), 157, 160, 113, MUTED);
+        String message = feedback.isEmpty() ? offerHint(row) : result(feedback);
+        wrapped(message, 157, 175, 114, 2, feedback.isEmpty() ? offerColor(row) : feedbackColor());
+        if (inside(x, y, 156, 69, 117, 69)) {
+            hint(name, label("crew_offer_personnel", number(row.getInteger("Crew"))), label("crew_offer_parking"));
         }
     }
 
@@ -1474,7 +1495,7 @@ public final class MilitaryScreen extends GuiContainer {
 
     private int feedbackColor() {
         switch (feedback) {
-            case "deposited": case "supplied": case "withdrawn": case "hired": case "group_saved":
+            case "deposited": case "supplied": case "withdrawn": case "hired": case "crew_vehicle_hired": case "group_saved":
             case "pledged": case "renounced": case "occupied": case "neutralized": return GREEN;
             case "confirm_withdraw": case "confirm_delete_group": return YELLOW;
             default: return RED;
@@ -1517,8 +1538,8 @@ public final class MilitaryScreen extends GuiContainer {
     private String offerReason(NBTTagCompound row) {
         String lock = row.getString("Lock");
         if (!lock.isEmpty()) return lock;
-        if (snapshot.getInteger("Active") >= snapshot.getInteger("Limit")) return "limit";
-        if (snapshot.getLong("Currency") < row.getInteger("Price")) return "funds";
+        if (Math.max(1, row.getInteger("Crew")) > snapshot.getInteger("Limit") - snapshot.getInteger("Active")) return "limit";
+        if (snapshot.getLong("Currency") < row.getLong("Price")) return "funds";
         return "";
     }
 

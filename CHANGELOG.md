@@ -520,3 +520,10 @@ Developer/backend
 
 - Infantry and vehicle crews seek block cover when attacked and regroup with nearby sheltered allies. Critical health and heavy recent squad losses can trigger a temporary rout.
 - Keep infantry near their assigned defensive positions and prevent non-attack orders from chasing contacts. Mobile vehicles patrol near their defensive station. Static weapons and player Hold orders remain stationary.
+
+2026-11-29 03:25 — Deploy faction vehicle crews through admin commands
+
+- Staff an existing MCHeli Overdrive vehicle with a chosen faction or place a fully crewed vehicle from its roster. Use the same native deployment supplies, squad orders, and vehicle controller as generated crews.
+- Give existing crews a new station without replacing their personnel. Mobile crews patrol from the new station and static crews hold position.
+- Offer complete vehicles and their crews on the Recruit tab according to the trader's faction roster. The hire parks the vehicle on clear ground, staffs its native stations, and charges for both together.
+- Apply the native brakes on approach to a destination so a rolling vehicle can stop within the arrival area.

@@ -29,9 +29,10 @@ final class MilitaryRecruitment {
         EntityMilitaryTrader trader = (EntityMilitaryTrader) entity;
         Occupation post = trader.post();
         if (!permitted(player, trader, post)) return "denied";
+        if (!MilitaryTraders.canRecruit(trader.location().role)) return "unavailable";
+        if (MilitaryVehicles.isCrewOffer(presetId)) return MilitaryVehicles.hireCrewOffer(player, trader, presetId);
         UnitPresets.Preset preset = UnitPresets.get(presetId);
-        if (preset == null || !UnitPresets.pool(trader.faction(), false).contains(preset)
-                || !MilitaryTraders.canRecruit(trader.location().role)) return "unavailable";
+        if (preset == null || !UnitPresets.pool(trader.faction(), false).contains(preset)) return "unavailable";
         String lock = lock(player, preset);
         if (!lock.isEmpty()) return lock;
         MilitaryEconomy economy = MilitaryEconomy.get();

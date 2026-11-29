@@ -3,6 +3,7 @@ package hmggvcmob.military;
 
 import hmggvcmob.tile.TileEntityFlag;
 import net.minecraft.command.CommandBase;
+import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.command.WrongUsageException;
 import net.minecraft.entity.Entity;
@@ -106,30 +107,8 @@ public final class MilitaryCommand extends CommandBase {
     }
 
     private void administer(ICommandSender sender, String[] arguments) {
-        if (arguments[0].equals("crew") && (arguments.length == 2 || arguments.length == 3 && "hired".equals(arguments[1]))) {
-            EntityPlayerMP player = getCommandSenderAsPlayer(sender);
-            Entity vehicle = MilitaryVehicles.lookedAt(player);
-            if (vehicle == null) {
-                reply(player, "crew_target");
-                return;
-            }
-            int count;
-            switch (arguments[1]) {
-                case "debug":
-                    sender.addChatMessage(MilitaryVehicles.debug(vehicle));
-                    return;
-                case "hostile": count = MilitaryVehicles.staff(vehicle, "allies", null); break;
-                case "friendly": count = MilitaryVehicles.staff(vehicle, "union", null); break;
-                case "hired": count = MilitaryVehicles.staff(vehicle, "pmc", arguments.length == 3
-                        ? playerId(sender, arguments[2]) : player.getUniqueID()); break;
-                case "dismount":
-                    reply(player, MilitaryVehicles.dismount(vehicle, player.getUniqueID(), true, false) > 0
-                            ? "crew_dismounted" : "crew_unavailable");
-                    return;
-                default: throw new WrongUsageException("gvc.military.crew.admin");
-            }
-            if (count == 0) reply(player, "crew_unavailable");
-            else player.addChatComponentMessage(new ChatComponentTranslation("gvc.military.crew.staffed", count));
+        if (arguments[0].equals("crew")) {
+            administerCrew(getCommandSenderAsPlayer(sender), arguments);
             return;
         }
         if (arguments[0].equals("structure")) {
@@ -171,6 +150,86 @@ public final class MilitaryCommand extends CommandBase {
             return;
         }
         throw new WrongUsageException(getCommandUsage(sender));
+    }
+
+    private void administerCrew(EntityPlayerMP player, String[] args) {
+        if (args.length < 2) throw new WrongUsageException("gvc.military.crew.admin");
+        String action = args[1];
+        int length;
+        switch (action) {
+            case "spawn": length = 4; break;
+            case "faction": length = 3; break;
+            case "hired": length = args.length == 3 ? 3 : 2; break;
+            case "friendly": case "hostile": case "station": case "dismount": case "debug": length = 2; break;
+            default: throw new WrongUsageException("gvc.military.crew.admin");
+        }
+        if (args.length != length) throw new WrongUsageException("gvc.military.crew.admin");
+        if (!"debug".equals(action) && !"dismount".equals(action) && !MilitaryVehicles.canDeployAdminCrew()) {
+            reply(player, "crew_admin_needs_mcho");
+            return;
+        }
+        if ("spawn".equals(action)) {
+            String faction = args[2].toLowerCase(Locale.ROOT);
+            UnitPresets.Preset preset = requireCrewPreset(faction);
+            String category = args[3].toLowerCase(Locale.ROOT);
+            String vehicleId = MilitaryVehicles.vehicleId(faction, category);
+            if (vehicleId.isEmpty() || "civilian".equals(category)) {
+                throw new CommandException("gvc.military.crew.no_roster_vehicle", MilitaryRelations.displayName(faction), category);
+            }
+            replyStaffed(player, preset, MilitaryVehicles.spawnAdminCrew(player, vehicleId, preset), "crew_spawn_blocked");
+            return;
+        }
+
+        Entity vehicle = MilitaryVehicles.lookedAt(player);
+        if (vehicle == null) {
+            reply(player, "crew_target");
+            return;
+        }
+        String faction;
+        UUID owner = null;
+        switch (action) {
+            case "debug":
+                player.addChatMessage(MilitaryVehicles.debug(vehicle));
+                return;
+            case "dismount":
+                reply(player, MilitaryVehicles.dismount(vehicle, player.getUniqueID(), true, false) > 0
+                        ? "crew_dismounted" : "crew_unavailable");
+                return;
+            case "station":
+                boolean stationed = MilitaryVehicles.stationAdminCrew(vehicle);
+                reply(player, stationed ? "crew_stationed" : "crew_unavailable");
+                if (stationed) reportCrewControls(player);
+                return;
+            case "hostile": faction = "allies"; break;
+            case "friendly": faction = "union"; break;
+            case "hired":
+                faction = "pmc";
+                owner = args.length == 3 ? playerId(player, args[2]) : player.getUniqueID();
+                break;
+            default: faction = args[2].toLowerCase(Locale.ROOT);
+        }
+        UnitPresets.Preset preset = requireCrewPreset(faction);
+        replyStaffed(player, preset, MilitaryVehicles.staffAdmin(vehicle, preset, owner), "crew_unavailable");
+    }
+
+    private static UnitPresets.Preset requireCrewPreset(String faction) {
+        UnitPresets.Preset preset = MilitaryVehicles.adminCrewPreset(faction);
+        if (preset == null) throw new CommandException("gvc.military.crew.no_faction_preset", MilitaryRelations.displayName(faction));
+        return preset;
+    }
+
+    private static void replyStaffed(EntityPlayerMP player, UnitPresets.Preset preset, int count, String failure) {
+        if (count == 0) {
+            reply(player, failure);
+            return;
+        }
+        player.addChatComponentMessage(new ChatComponentTranslation("gvc.military.crew.staffed", count,
+                MilitaryRelations.displayName(preset.faction)));
+        reportCrewControls(player);
+    }
+
+    private static void reportCrewControls(EntityPlayerMP player) {
+        if (!MilitaryConfig.operateGroundVehicles) reply(player, "crew_controls_disabled");
     }
 
     private void structure(ICommandSender sender, String[] args) {
@@ -233,10 +292,21 @@ public final class MilitaryCommand extends CommandBase {
         if (args.length == 1) return getListOfStringsMatchingLastWord(args, admin
                 ? new String[]{"balance", "relation", "occupy", "structure", "crew"} : new String[]{"hire", "assign", "roster", "order", "relation", "manual", "crew"});
         if (args.length == 2 && "crew".equals(args[0])) {
-            if (admin) return getListOfStringsMatchingLastWord(args, "hostile", "friendly", "hired", "dismount", "debug");
+            if (admin) return getListOfStringsMatchingLastWord(args, "faction", "spawn", "station", "hostile", "friendly", "hired", "dismount", "debug");
             List<String> options = new java.util.ArrayList<>(java.util.Arrays.asList(MilitaryVehicles.CREW_TYPES));
             java.util.Collections.addAll(options, "assign", "board", "unload", "dismount", "capture", "release");
             return getListOfStringsMatchingLastWord(args, options.toArray(new String[0]));
+        }
+        if (admin && "crew".equals(args[0])) {
+            if (args.length == 3 && ("faction".equals(args[1]) || "spawn".equals(args[1]))) {
+                return getListOfStringsMatchingLastWord(args, MilitaryRelations.factions().stream()
+                        .filter(MilitaryRelations::available).toArray(String[]::new));
+            }
+            if (args.length == 4 && "spawn".equals(args[1])) {
+                return getListOfStringsMatchingLastWord(args, java.util.Arrays.stream(MilitaryVehicles.VEHICLE_TYPES)
+                        .filter(type -> !"civilian".equals(type) && !MilitaryVehicles.vehicleId(args[2], type).isEmpty())
+                        .toArray(String[]::new));
+            }
         }
         if (admin && args[0].equals("structure")) {
             if (args.length == 2) return getListOfStringsMatchingLastWord(args, "preview", "live", "showcase");

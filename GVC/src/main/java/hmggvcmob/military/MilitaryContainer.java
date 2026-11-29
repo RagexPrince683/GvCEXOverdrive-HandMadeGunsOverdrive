@@ -323,23 +323,37 @@ public final class MilitaryContainer extends Container {
 
     private void writeOffers(NBTTagCompound snapshot, EntityMilitaryTrader trader) {
         String faction = trader.faction();
-        List<UnitPresets.Preset> offers = MilitaryTraders.canRecruit(trader.location().role)
-                ? UnitPresets.pool(faction, false) : java.util.Collections.emptyList();
+        boolean recruits = MilitaryTraders.canRecruit(trader.location().role);
+        List<UnitPresets.Preset> offers = recruits ? UnitPresets.pool(faction, false) : java.util.Collections.emptyList();
+        List<MilitaryVehicles.CrewOffer> vehicles = recruits ? MilitaryVehicles.crewOffers(owner, trader) : java.util.Collections.emptyList();
         offers.sort(Comparator.comparingInt((UnitPresets.Preset p) -> p.tier).thenComparing(p -> p.name));
-        boundOffset(snapshot, offers.size());
+        int total = offers.size() + vehicles.size();
+        boundOffset(snapshot, total);
         NBTTagList rows = new NBTTagList();
-        for (int index = offset; index < Math.min(offers.size(), offset + VISIBLE_ROWS); index++) {
-            UnitPresets.Preset preset = offers.get(index);
+        for (int index = offset; index < Math.min(total, offset + VISIBLE_ROWS); index++) {
+            MilitaryVehicles.CrewOffer vehicle = index < offers.size() ? null : vehicles.get(index - offers.size());
+            UnitPresets.Preset preset = vehicle == null ? offers.get(index) : vehicle.preset;
             NBTTagCompound row = new NBTTagCompound();
-            row.setString("Id", preset.id);
-            row.setString("Name", preset.name);
             row.setInteger("Tier", preset.tier);
-            row.setInteger("Required", MilitaryRelations.requirement(preset));
-            row.setInteger("Price", MilitaryRecruitment.price(owner.getUniqueID(), preset));
-            row.setString("Lock", MilitaryRecruitment.lock(owner, preset));
-            row.setLong("Wage", Math.round(preset.currencyUpkeep * (double) MilitaryConfig.wageMultiplier));
-            row.setLong("Ration", Math.round(preset.foodConsumption * (double) MilitaryConfig.rationMultiplier));
-            writePreset(row, preset, preset.previewWeapon());
+            int count = vehicle == null ? 1 : vehicle.count;
+            row.setLong("Wage", count * Math.round(preset.currencyUpkeep * (double) MilitaryConfig.wageMultiplier));
+            row.setLong("Ration", count * Math.round(preset.foodConsumption * (double) MilitaryConfig.rationMultiplier));
+            if (vehicle == null) {
+                row.setString("Id", preset.id);
+                row.setString("Name", preset.name);
+                row.setInteger("Required", MilitaryRelations.requirement(preset));
+                row.setLong("Price", MilitaryRecruitment.price(owner.getUniqueID(), preset));
+                row.setString("Lock", MilitaryRecruitment.lock(owner, preset));
+                writePreset(row, preset, preset.previewWeapon());
+            } else {
+                row.setString("Id", vehicle.key);
+                row.setString("CrewPreset", preset.name);
+                row.setInteger("Crew", count);
+                row.setInteger("Required", vehicle.required);
+                row.setLong("Price", vehicle.cost);
+                row.setString("Lock", vehicle.lock);
+                row.setTag("Stack", vehicle.stack.writeToNBT(new NBTTagCompound()));
+            }
             rows.appendTag(row);
         }
         snapshot.setTag("Rows", rows);

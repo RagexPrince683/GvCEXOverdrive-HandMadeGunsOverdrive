@@ -198,7 +198,7 @@ public final class MilitaryNetwork {
                     || request.action == QUEST && (request.preset.length() != 36 || request.value < 0 || request.value > 2)
                     || request.action == TRADE_QUERY && request.preset.length() > 64
                     || request.action == TRADE && request.preset.length() > 20
-                    || request.action == HIRE && !MilitaryRelations.validId(request.preset)
+                    || request.action == HIRE && !MilitaryRelations.validId(request.preset) && !MilitaryVehicles.isCrewOffer(request.preset)
                     || request.action == PLEDGE && !request.preset.isEmpty() && !MilitaryRelations.validId(request.preset)
                     || request.action == COMMAND_ORDER && (request.value < 0 || request.value >= ArmyOrders.Order.values().length
                         || request.preset.length() > 36)

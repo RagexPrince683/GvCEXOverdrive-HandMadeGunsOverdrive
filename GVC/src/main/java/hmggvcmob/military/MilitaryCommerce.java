@@ -197,6 +197,27 @@ final class MilitaryCommerce {
         return Math.max(0, bestSale);
     }
 
+    static VehiclePrice recruitmentVehiclePrice(EntityPlayer player, EntityMilitaryTrader trader, ItemStack stack) {
+        Listing listing = BUY.get(id(stack));
+        Role role = settings.roles.getOrDefault(trader.location().role, new Role());
+        if (listing == null || Arrays.asList(settings.blacklist).contains(listing.id)
+                || Arrays.asList(settings.blacklist).contains(Item.itemRegistry.getNameForObject(stack.getItem()))
+                || Arrays.asList(role.blacklist).contains(listing.id)) return null;
+        String[] equipment = trader.post().equipment;
+        if (equipment.length == 0) equipment = MilitaryRelations.definition(trader.faction()).equipment;
+        if (equipment.length > 0 && !Arrays.asList(equipment).contains(listing.id)) return null;
+        return new VehiclePrice(price(listing, stack, trader.faction(), role, trader.post(), player, false), listing.rule.reputation);
+    }
+
+    static final class VehiclePrice {
+        final int coins, reputation;
+
+        VehiclePrice(int coins, int reputation) {
+            this.coins = coins;
+            this.reputation = reputation;
+        }
+    }
+
     static String transact(EntityPlayer player, EntityMilitaryTrader trader, Bid bid, int count) {
         if (bid == null || count <= 0 || count > settings.maxQuantity || !enabled(trader.location().role, bid.sell)) return "trade_invalid";
         Occupation.TraderLocation location = trader.location();
