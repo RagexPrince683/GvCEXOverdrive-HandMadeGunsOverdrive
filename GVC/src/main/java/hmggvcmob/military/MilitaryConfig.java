@@ -44,6 +44,8 @@ public final class MilitaryConfig {
     public static boolean groundVehicles, autoCrewAtSites, operateGroundVehicles, captureGroundVehicles, infantryTransport;
     public static boolean crewDirectFire, crewIndirectFire, crewGuidedFire, crewReassignment;
     public static int crewDecisionInterval, crewReplacementTicks, crewTargetRange, crewRouteInterval, crewRouteNodes, crewRoutesPerTick;
+    public static int crewSightInterval, crewSightChecks, contactMemory, infantryAwareness, squadSightRange, crewRelayRange;
+    public static float infantryEngagementScale;
     public static int borderPercent, roadLength, roadsPerHub;
     public static int weaponLoot, ammunitionLoot, supplyLoot, reinforcementLootCooldown;
 
@@ -112,9 +114,16 @@ public final class MilitaryConfig {
         crewIndirectFire = config.getBoolean("indirectFire", "Military.GroundVehicles", true, "Permit native artillery fire using a clear ballistic arc.");
         crewGuidedFire = config.getBoolean("guidedFire", "Military.GroundVehicles", true, "Permit native AA/AT seekers after a server-validated lock.");
         crewReassignment = config.getBoolean("seatReplacement", "Military.GroundVehicles", true, "Allow surviving crew to change operating positions.");
-        crewTargetRange = config.getInt("targetRange", "Military.GroundVehicles", 72, 16, 128, "Upper limit for ground vehicle awareness in blocks. The native vehicle definition can give a shorter range.");
+        crewTargetRange = config.getInt("targetRange", "Military.GroundVehicles", 192, 16, 512, "Ground crew optical awareness in blocks. Native weapon range and loaded chunks are independent restrictions.");
+        crewSightInterval = config.getInt("sightInterval", "Military.GroundVehicles", 4, 2, 12, "Ticks between a crew station's candidate sight checks.");
+        crewSightChecks = config.getInt("sightChecks", "Military.GroundVehicles", 6, 1, 24, "Maximum candidate sight checks per station update.");
+        contactMemory = config.getInt("memoryTicks", "Military.Perception", 240, 40, 1200, "Duration of a previously observed contact, in ticks.");
+        squadSightRange = config.getInt("squadSightRange", "Military.Perception", 48, 0, 128, "Maximum distance for squad sighting reports. Zero disables sharing within the squad.");
+        crewRelayRange = config.getInt("crewRelayRange", "Military.Perception", 30, 0, 128, "Maximum distance for reports from nearby friendly infantry outside the crew squad. Zero disables these relays.");
+        infantryAwareness = config.getInt("infantryAwareness", "Military.Perception", 72, 16, 128, "Minimum optical awareness in blocks for GVCO infantry. Larger configured acquisition ranges still apply.");
+        infantryEngagementScale = config.getFloat("infantryEngagementScale", "Military.Perception", 1.5F, .5F, 3F, "Multiplier for infantry gun engagement ranges. Short-range weapon roles retain their close-range limit.");
         crewRouteInterval = config.getInt("routeInterval", "Military.GroundVehicles", 28, 10, 200, "Minimum ticks between route searches per vehicle.");
-        crewRouteNodes = config.getInt("routeNodes", "Military.GroundVehicles", 48, 16, 128, "Maximum route nodes expanded per search.");
+        crewRouteNodes = config.getInt("routeNodes", "Military.GroundVehicles", 192, 16, 768, "Maximum chassis poses expanded per route search.");
         crewRoutesPerTick = config.getInt("routesPerTick", "Military.GroundVehicles", 2, 1, 8, "Maximum route search updates per dimension per tick.");
         crewDecisionInterval = config.getInt("decisionInterval", "Military.GroundVehicles", 24, 10, 100, "Ticks between local vehicle crew decisions.");
         crewReplacementTicks = config.getInt("seatReplacementTicks", "Military.GroundVehicles", 60, 20, 600, "Minimum ticks between automatic seat changes.");

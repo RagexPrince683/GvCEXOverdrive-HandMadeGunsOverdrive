@@ -28,7 +28,6 @@ import static handmadeguns.HandmadeGunsCore.HMG_proxy;
 import static hmggvcutil.GVCUtils.fn_cm;
 import static hmggvcutil.GVCUtils.fn_health;
 import static hmggvcmob.GVCMobPlus.fn_pmcegg;
-import static hmggvcmob.GVCMobPlus.gvcmx_reqsupport_arty;
 
 public class EntitySupplyBox extends GVCEntityBox{
     public boolean hasItems;
@@ -141,6 +140,8 @@ public class EntitySupplyBox extends GVCEntityBox{
             case 3:
             case 4:
             case 5:
+            case 15:
+            case 19:
                 if (!Magazines.isEmpty()) itemStack = new ItemStack(Magazines.get(rand.nextInt(Magazines.size())), 8);
                 break;
             case 6:
@@ -172,10 +173,6 @@ public class EntitySupplyBox extends GVCEntityBox{
             case 14:
             case 20:
                 itemStack = new ItemStack(fn_health,16);
-                break;
-            case 15:
-            case 19:
-                itemStack = new ItemStack(gvcmx_reqsupport_arty,16);
                 break;
             case 16:
             case 17:

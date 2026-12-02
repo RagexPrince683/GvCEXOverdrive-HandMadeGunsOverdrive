@@ -29,8 +29,9 @@ import java.util.List;
 public final class ArmyCommandScreen extends GuiScreen {
     private static final CommandInput INPUT = new CommandInput();
     private static final int GROUPS_PER_PAGE = 3;
+    private static final int FIRE_SUPPORT_CATEGORY = 3;
     private static final int IVORY = 0xF2EDDE, MUTED = 0xB0B8AF, GOLD = 0xF2D38E;
-    private static final String[] CATEGORIES = {"movement", "combat", "formation"};
+    private static final String[] CATEGORIES = {"movement", "combat", "formation", "fire_support"};
     private static final Order[][] ORDERS = {
             {Order.FOLLOW, Order.MOVE, Order.HOLD, Order.WAIT, Order.REGROUP, Order.GARRISON},
             {Order.ATTACK, Order.DEFEND, Order.PATROL, Order.CEASE_FIRE, Order.FIRE_AT_WILL},
@@ -38,7 +39,10 @@ public final class ArmyCommandScreen extends GuiScreen {
     };
     private final boolean radial;
     private NBTTagCompound data = new NBTTagCompound(), selected;
+    private NBTTagCompound support = new NBTTagCompound();
     private int category = -1, page, idle;
+    private int supportPage, supportRefresh;
+    private String supportCrew = "";
     private boolean browsing;
 
     private ArmyCommandScreen(boolean radial) { this.radial = radial; }
@@ -54,6 +58,8 @@ public final class ArmyCommandScreen extends GuiScreen {
         Minecraft client = Minecraft.getMinecraft();
         if (window == MilitaryNetwork.COMMAND_MENU_WINDOW) {
             if (client.currentScreen instanceof ArmyCommandScreen) ((ArmyCommandScreen) client.currentScreen).data = tag;
+        } else if (window == MilitaryNetwork.COMMAND_SUPPORT_WINDOW) {
+            if (client.currentScreen instanceof ArmyCommandScreen) ((ArmyCommandScreen) client.currentScreen).acceptSupport(tag);
         } else if (window == MilitaryNetwork.COMMAND_MARKER_WINDOW) {
             INPUT.marker = tag;
             INPUT.markerWorld = client.theWorld;
@@ -66,6 +72,7 @@ public final class ArmyCommandScreen extends GuiScreen {
 
     @Override public void updateScreen() {
         if (radial && !down(INPUT.radial) || !radial && ++idle >= MilitaryConfig.commandTimeout) close();
+        else if (supportOpen() && --supportRefresh <= 0) requestSupport();
     }
 
     @Override public void handleKeyboardInput() {
@@ -92,7 +99,7 @@ public final class ArmyCommandScreen extends GuiScreen {
             close();
             return;
         }
-        if (radial || Keyboard.isRepeatEvent()) return;
+        if (radial && !supportOpen() || Keyboard.isRepeatEvent()) return;
         idle = 0;
         if (key == Keyboard.KEY_BACK) {
             back();
@@ -113,6 +120,13 @@ public final class ArmyCommandScreen extends GuiScreen {
     @Override protected void mouseClicked(int x, int y, int button) {
         if (button == 1) {
             back();
+        } else if (button == 0 && supportOpen()) {
+            List<Choice> entries = choices();
+            int row = (y - 44) / 13;
+            if (x >= 12 && x < quickRight() && y >= 44 && row < entries.size()) {
+                idle = 0;
+                choose(entries.get(row));
+            }
         } else if (radial && button == 0) {
             List<Choice> choices = choices();
             int slot = hovered(x, y, choices.size());
@@ -121,7 +135,8 @@ public final class ArmyCommandScreen extends GuiScreen {
     }
 
     private void back() {
-        if (category >= 0) category = -1;
+        if (supportOpen() && !supportCrew.isEmpty()) supportCrew = "";
+        else if (category >= 0) category = -1;
         else if (selected != null) selected = null;
         else if (!radial) close();
     }
@@ -140,18 +155,56 @@ public final class ArmyCommandScreen extends GuiScreen {
     private void choose(Choice choice) {
         if (!choice.enabled) return;
         if (choice.row != null) {
-            selected = choice.row;
+            if (supportOpen()) supportCrew = choice.row.getString("Id");
+            else selected = choice.row;
         } else if (choice.order != null) {
-            MilitaryNetwork.request(0, MilitaryNetwork.COMMAND_ORDER, choice.order.ordinal(), 0, selected.getString("Id"));
-            if (radial) {
+            String id = supportOpen() && !supportCrew.isEmpty() ? supportCrew : selected.getString("Id");
+            MilitaryNetwork.request(0, MilitaryNetwork.COMMAND_ORDER, choice.order.ordinal(), 0, id);
+            if (supportOpen()) requestSupport();
+            else if (radial) {
                 category = -1;
                 selected = null;
             } else close();
         } else if (choice.page != 0) {
-            turnPage(choice.page);
+            if (supportOpen()) {
+                supportPage = (supportPage + 1) % Math.max(1, support.getInteger("Pages"));
+                requestSupport();
+            } else turnPage(choice.page);
         } else {
             category = choice.category;
+            if (supportOpen()) {
+                support = new NBTTagCompound();
+                supportPage = 0;
+                supportCrew = "";
+                requestSupport();
+            }
         }
+    }
+
+    private boolean supportOpen() {
+        return category == FIRE_SUPPORT_CATEGORY && selected != null;
+    }
+
+    private void requestSupport() {
+        supportRefresh = 20;
+        MilitaryNetwork.request(0, MilitaryNetwork.COMMAND_SUPPORT_MENU, supportPage, 0, selected.getString("Id"));
+    }
+
+    private void acceptSupport(NBTTagCompound snapshot) {
+        if (!supportOpen() || !selected.getString("Id").equals(snapshot.getString("Selection"))
+                || supportPage != snapshot.getInteger("RequestedPage")) return;
+        support = snapshot;
+        supportPage = snapshot.getInteger("Page");
+    }
+
+    private NBTTagCompound supportCrew() {
+        if (supportCrew.isEmpty()) return null;
+        NBTTagList crews = support.getTagList("Crews", 10);
+        for (int i = 0; i < crews.tagCount(); i++) {
+            NBTTagCompound row = crews.getCompoundTagAt(i);
+            if (supportCrew.equals(row.getString("Id"))) return row;
+        }
+        return null;
     }
 
     private void turnPage(int direction) {
@@ -183,6 +236,18 @@ public final class ArmyCommandScreen extends GuiScreen {
             }
         } else if (category < 0) {
             for (int index = 0; index < CATEGORIES.length; index++) result.add(new Choice(index, CATEGORIES[index]));
+        } else if (supportOpen()) {
+            NBTTagCompound crew = supportCrew();
+            boolean formation = supportCrew.isEmpty();
+            boolean ready = formation ? support.getBoolean("Ready") : crew != null && "ready".equals(crew.getString("Equipment"));
+            boolean pending = formation ? support.getBoolean("Pending") : crew != null && crew.getBoolean("Active");
+            result.add(new Choice(Order.FIRE_SUPPORT, 1, ready && support.getBoolean("Enabled") && support.getBoolean("Position")));
+            result.add(new Choice(Order.CANCEL_SUPPORT, 2, pending));
+            if (formation) {
+                NBTTagList crews = support.getTagList("Crews", 10);
+                for (int i = 0; i < crews.tagCount(); i++) result.add(Choice.crew(crews.getCompoundTagAt(i), i + 3));
+                if (support.getInteger("Pages") > 1) result.add(new Choice(1, 6, "support.next"));
+            }
         } else {
             for (Order order : ORDERS[category]) result.add(new Choice(order, result.size() + 1, available(order)));
         }
@@ -220,7 +285,12 @@ public final class ArmyCommandScreen extends GuiScreen {
         List<Choice> choices = choices();
         String heading = selected == null ? label(radial ? "wheel_title" : "select")
                 : label("selected", groupName(selected), selected.getInteger("Count"));
-        if (radial) drawWheel(x, y, heading, choices);
+        if (supportOpen()) {
+            NBTTagCompound crew = supportCrew();
+            heading = label("support.heading", crew == null ? groupName(selected) : crew.getString("Name"));
+            drawQuick(heading, choices);
+            drawSupport(24 + 31 + choices.size() * 13, crew);
+        } else if (radial) drawWheel(x, y, heading, choices);
         else drawQuick(heading, choices);
     }
 
@@ -337,8 +407,10 @@ public final class ArmyCommandScreen extends GuiScreen {
 
 
 
+    private int quickRight() { return Math.min(supportOpen() ? 295 : 213, width - 12); }
+
     private void drawQuick(String heading, List<Choice> choices) {
-        int x = 12, y = 24, right = Math.min(213, width - 12);
+        int x = 12, y = 24, right = quickRight();
         drawRect(x, y, right, y + 31 + choices.size() * 13, 0xE0293229);
         drawRect(x, y, x + 2, y + 31 + choices.size() * 13, 0xFFCDAD62);
         fontRendererObj.drawString(fontRendererObj.trimStringToWidth(heading, right - x - 16), x + 8, y + 7, 0xE7CE87);
@@ -349,8 +421,44 @@ public final class ArmyCommandScreen extends GuiScreen {
                     x + 22, y, choice.enabled ? 0xEEEBDD : 0x888E84);
             y += 13;
         }
-        String help = selected == null ? label(browsing ? "quick_browse" : "quick_groups") : label("quick_back");
+        String help = selected == null ? label(browsing ? "quick_browse" : "quick_groups")
+                : supportOpen() ? label("support.help") : label("quick_back");
         fontRendererObj.drawString(help, x + 7, y, 0xBABDAC);
+    }
+
+    private void drawSupport(int top, NBTTagCompound crew) {
+        List<String> lines = new ArrayList<>();
+        lines.add(support.getBoolean("Position") ? label("support.cursor", coordinates(support)) : supportState("no_position"));
+        if (!support.hasKey("Selection")) lines.add(label("loading"));
+        else if (!support.getBoolean("Enabled")) lines.add(supportState("disabled"));
+        else if (support.getInteger("Count") == 0 || crew == null && !supportCrew.isEmpty()) lines.add(supportState("no_crew"));
+        else if (crew == null) lines.add(support.getBoolean("Ready") ? label("support.count", support.getInteger("Count"))
+                : supportState("none_ready"));
+        if (crew != null) {
+            lines.add(label("support.equipment", supportState(crew.getString("Equipment"))));
+            if (!crew.getString("Weapon").isEmpty()) {
+                lines.add(crew.getString("Weapon"));
+                lines.add("-1".equals(crew.getString("Magazine")) ? label("support.native_supply")
+                        : label("support.ammo", crew.getString("Magazine"), crew.getString("Reserve")));
+            }
+            if (crew.getBoolean("Ordered")) {
+                lines.add(label("support.destination", coordinates(crew)));
+                lines.add(supportState(crew.getString("State")));
+            }
+        }
+        int right = quickRight();
+        drawRect(12, top, right, top + 8 + lines.size() * 11, 0xE0293229);
+        for (int i = 0; i < lines.size(); i++) {
+            fontRendererObj.drawString(fit(lines.get(i), right - 26), 19, top + 4 + i * 11, i == 0 ? GOLD : IVORY);
+        }
+    }
+
+    private static String coordinates(NBTTagCompound tag) {
+        return (int)Math.floor(tag.getDouble("X")) + ", " + (int)tag.getDouble("Y") + ", " + (int)Math.floor(tag.getDouble("Z"));
+    }
+
+    private static String supportState(String state) {
+        return label("support.state." + state);
     }
 
     private static boolean down(KeyBinding key) {
@@ -375,9 +483,14 @@ public final class ArmyCommandScreen extends GuiScreen {
                     row.getInteger("Count") > 0);
         }
 
+        static Choice crew(NBTTagCompound crew, int key) {
+            return new Choice(crew.getString("Name"), crew.getString("Name"), key, CommandGlyph.FIRE_SUPPORT, -1, 0, crew, null, true);
+        }
+
         Choice(int category, String name) {
             this(label(name), label(name), category + 1,
-                    category == 0 ? CommandGlyph.MOVEMENT : category == 1 ? CommandGlyph.ENGAGEMENT : CommandGlyph.FORMATION,
+                    category == 0 ? CommandGlyph.MOVEMENT : category == 1 ? CommandGlyph.ENGAGEMENT
+                        : category == FIRE_SUPPORT_CATEGORY ? CommandGlyph.FIRE_SUPPORT : CommandGlyph.FORMATION,
                     category, 0, null, null, true);
         }
 
@@ -385,14 +498,24 @@ public final class ArmyCommandScreen extends GuiScreen {
             this(label("next_groups"), label("next_groups"), 0, CommandGlyph.NEXT, -1, page, null, null, true);
         }
 
+        Choice(int page, int key, String name) {
+            this(label(name), label(name), key, CommandGlyph.NEXT, -1, page, null, null, true);
+        }
+
         Choice(Order order, int key, boolean enabled) {
-            this(I18n.format(order.key()), wheelLabel(order), key, CommandGlyph.valueOf(order.name()), -1, 0, null, order, enabled);
+            this(I18n.format(order.key()), wheelLabel(order), key,
+                    order == Order.CANCEL_SUPPORT ? CommandGlyph.CEASE_FIRE : CommandGlyph.valueOf(order.name()),
+                    -1, 0, null, order, enabled);
         }
 
         private Choice(String title, String wheelText, int key, CommandGlyph icon, int category, int page,
                        NBTTagCompound row, Order order, boolean enabled) {
             this.title = title;
-            this.text = row == null ? title : title + "  " + row.getInteger("Count");
+            this.text = row == null ? title : row.hasKey("Equipment")
+                    ? label("support.row", row.getInteger("CrewX"), row.getInteger("CrewZ"),
+                        supportState(row.getBoolean("Ordered") && "ready".equals(row.getString("Equipment"))
+                                ? row.getString("State") : row.getString("Equipment")), title)
+                    : title + "  " + row.getInteger("Count");
             this.wheelText = wheelText;
             this.enabled = enabled;
             this.key = key;

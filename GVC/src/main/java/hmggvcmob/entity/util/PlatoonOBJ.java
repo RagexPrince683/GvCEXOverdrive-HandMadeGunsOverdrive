@@ -2,13 +2,11 @@ package hmggvcmob.entity.util;
 
 import handmadeguns.entity.IFF;
 import handmadevehicle.entity.parts.Modes;
-import hmggvcmob.ai.AIInfantryTarget;
 import hmggvcmob.entity.IGVCmob;
 import hmggvcmob.entity.IPlatoonable;
 import hmggvcmob.entity.friend.EntityPMCBase;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -34,6 +32,7 @@ public class PlatoonOBJ {
     private final Set<UUID> members = new HashSet<>();
     private final List<EntityAndPos> loadedMembers = new ArrayList<>();
     private final Data data;
+    private final SquadSightings sightings = new SquadSightings();
     public EntityAndPos leader;
     private UUID leaderId;
     private UUID managedOwner, appointedLeader, designatedTarget;
@@ -337,6 +336,15 @@ public class PlatoonOBJ {
 
     public boolean ceasesFire() { return ceaseFire; }
 
+    public void observe(EntityLiving observer, EntityLivingBase contact, net.minecraft.entity.Entity position) {
+        if (!observer.worldObj.isRemote && contact.isEntityAlive() && observer.worldObj == contact.worldObj
+                && ((IPlatoonable)observer).getPlatoon() == this) sightings.observe(observer, contact, position);
+    }
+
+    public List<SquadSightings.Report> nearbySightings(EntityLiving receiver) {
+        return sightings.nearby(receiver, this);
+    }
+
     public void reportThreat(EntityLivingBase attacker, long now) {
         threatId = attacker.getEntityId();
         threatUntil = now + 140;
@@ -441,7 +449,6 @@ public class PlatoonOBJ {
         updateMorale(captain.worldObj, tick);
         if (order == PlatoonOrder.Defend) {
             holdDefensePositions();
-            shareContact();
             return;
         }
         boolean hold = order == PlatoonOrder.Wait || order == PlatoonOrder.Land || order == PlatoonOrder.Pause;
@@ -462,13 +469,11 @@ public class PlatoonOBJ {
                 }
             }
             if (marked != null && marked.isEntityAlive() && !((IFF) captain).is_this_entity_friend(marked)) {
-                anchor = new Vector3d(marked.posX, marked.boundingBox.minY, marked.posZ);
-                for (EntityAndPos member : loadedMembers) {
-                    EntityLiving soldier = member.entity;
-                    double range = soldier.getEntityAttribute(SharedMonsterAttributes.followRange).getAttributeValue();
-                    if (AIInfantryTarget.canEngage(soldier, marked, range) && soldier.getEntitySenses().canSee(marked)) {
-                        soldier.setAttackTarget(marked);
-                    }
+                for (SquadSightings.Report report : nearbySightings(captain)) {
+                    if (report.target == marked.getEntityId()) anchor = new Vector3d(report.x, report.y, report.z);
+                }
+                if (captain.getAttackTarget() == marked && captain.getEntitySenses().canSee(marked)) {
+                    anchor = new Vector3d(marked.posX, marked.boundingBox.minY, marked.posZ);
                 }
             }
         }
@@ -542,28 +547,6 @@ public class PlatoonOBJ {
             member.set(x, captain.boundingBox.minY, z);
         }
 
-        shareContact();
-    }
-
-    private void shareContact() {
-        EntityLivingBase contact = null;
-        for (EntityAndPos member : loadedMembers) {
-            EntityLivingBase target = member.entity.getAttackTarget();
-            if (target != null && target.isEntityAlive() && member.entity.getEntitySenses().canSee(target)) {
-                contact = target;
-                break;
-            }
-        }
-        if (contact == null) return;
-        for (EntityAndPos member : loadedMembers) {
-            EntityLiving soldier = member.entity;
-            if (soldier.getAttackTarget() != null || !soldier.isEntityAlive()
-                    || ((IFF)soldier).is_this_entity_friend(contact)) continue;
-            double range = soldier.getEntityAttribute(SharedMonsterAttributes.followRange).getAttributeValue();
-            if (AIInfantryTarget.canEngage(soldier, contact, range) && soldier.getEntitySenses().canSee(contact)) {
-                soldier.setAttackTarget(contact);
-            }
-        }
     }
 
     private static double horizontalDistance(EntityLiving entity, Vector3d point) {

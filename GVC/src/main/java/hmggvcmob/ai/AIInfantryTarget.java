@@ -5,10 +5,11 @@ import hmggvcmob.entity.IGVCmob;
 import hmggvcmob.entity.IPlatoonable;
 import hmggvcmob.entity.friend.EntitySoBases;
 import hmggvcmob.entity.friend.GVCEntityFlag;
-import hmggvcmob.entity.util.MoveToPositionMng;
 import hmggvcmob.entity.util.PlatoonOBJ;
+import hmggvcmob.entity.util.SquadSightings;
 import hmggvcmob.military.EntityMilitaryUnit;
 import hmggvcmob.military.MilitaryRelations;
+import hmggvcmob.military.MilitaryConfig;
 import net.minecraft.entity.EntityList;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
@@ -19,21 +20,21 @@ import net.minecraft.entity.monster.IMob;
 import net.minecraft.entity.passive.EntityVillager;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.potion.Potion;
+import net.minecraft.util.Vec3;
 
 import static hmggvcmob.GVCMobPlus.cfg_infantryAggression;
 import static hmggvcmob.GVCMobPlus.ignoreSoTargetEntity;
 
 public class AIInfantryTarget extends EntityAIBase {
     private final EntityLiving soldier;
-    private final MoveToPositionMng movement;
-    private int nextScan;
-    private int lastRevenge;
-    private int unseenTicks;
+    private final CombatContacts known = new CombatContacts();
+    private final ContactSweep sweep = new ContactSweep();
+    private long nextScan, nextSweep, lastRevenge;
+    private int[] candidates = new int[0];
 
     public AIInfantryTarget(EntityLiving soldier) {
         this.soldier = soldier;
-        movement = ((IGVCmob)soldier).getMoveToPositionMng();
-        nextScan = soldier.getRNG().nextInt(20);
+        nextScan = soldier.worldObj.getTotalWorldTime() + soldier.getRNG().nextInt(8);
         setMutexBits(1);
     }
 
@@ -44,61 +45,106 @@ public class AIInfantryTarget extends EntityAIBase {
 
     @Override
     public void updateTask() {
+        long tick = soldier.worldObj.getTotalWorldTime();
         EntityLivingBase current = soldier.getAttackTarget();
-        double range = soldier.getEntityAttribute(SharedMonsterAttributes.followRange).getAttributeValue();
+        double awareness = Math.min(512, Math.max(MilitaryConfig.infantryAwareness,
+                soldier.getEntityAttribute(SharedMonsterAttributes.followRange).getAttributeValue() * cfg_infantryAggression));
+        if (current != null && !canEngage(soldier, current, awareness)) {
+            soldier.setAttackTarget(null);
+            current = null;
+        }
         int revenge = soldier.func_142015_aE();
-        if (revenge != lastRevenge) {
-            lastRevenge = revenge;
-            EntityLivingBase attacker = soldier.getAITarget();
-            if (canEngage(soldier, attacker, range) && !soldier.isPotionActive(Potion.blindness)) {
-                soldier.setAttackTarget(attacker);
-                current = attacker;
-                unseenTicks = 0;
+        boolean justHit = revenge != lastRevenge;
+        lastRevenge = revenge;
+        if (tick < nextScan && !justHit) return;
+        nextScan = tick + 6;
+        PlatoonOBJ squad = ((IPlatoonable)soldier).getPlatoon();
+        EntityLivingBase marked = squad == null ? null : squad.designatedContact(soldier.worldObj);
+        EntityLivingBase threat = soldier.getAITarget();
+        final EntityLivingBase active = current;
+        observe(current, squad, awareness, tick);
+        if (marked != current) observe(marked, squad, awareness, tick);
+        if (threat != current && threat != marked) observe(threat, squad, awareness, tick);
+        if (!soldier.isPotionActive(Potion.blindness)) {
+            if (tick >= nextSweep) {
+                nextSweep = tick + 19 + (soldier.getEntityId() & 3);
+                candidates = ContactSweep.snapshot(soldier, awareness, 32);
+                if (squad != null) {
+                    for (SquadSightings.Report report : squad.nearbySightings(soldier)) {
+                        EntityLivingBase target = report.resolve(soldier.worldObj);
+                        if (valid(soldier, target, awareness) && isOrdinaryTarget(soldier, target)) {
+                            known.report(target, report.source, report.x, report.y, report.z, report.tick);
+                        }
+                    }
+                }
+            }
+            sweep.advance(soldier, candidates, 5, target -> target != active && target != marked && target != threat
+                    && isOrdinaryTarget(soldier, target) && observe(target, squad, awareness, tick));
+        }
+        known.prune(soldier.worldObj, tick, MilitaryConfig.contactMemory, target -> valid(soldier, target, awareness)
+                && (target == active || target == marked || target == threat || isOrdinaryTarget(soldier, target)));
+
+        EntityLivingBase best = null;
+        double bestScore = Double.NEGATIVE_INFINITY;
+        long lastShot = soldier.getEntityData().getLong("HMGGunshotTick");
+        boolean firing = lastShot > 0 && tick - lastShot <= 24;
+        for (CombatContacts.Contact contact : known.entries()) {
+            EntityLivingBase target = contact.resolve(soldier.worldObj);
+            if ((!contact.local && target != active) || !canEngage(soldier, target, awareness)) continue;
+            double score = (contact.local ? 65 : 0) + (target == marked ? 160 : target == threat ? 40 : 0)
+                    + (target == active ? firing ? 30 : 14 : 0)
+                    - Math.sqrt(soldier.getDistanceSq(contact.position.x, contact.position.y, contact.position.z)) * .65;
+            if (score > bestScore) {
+                best = target;
+                bestScore = score;
             }
         }
-        if (current != null) {
-            if (!canEngage(soldier, current, range)) {
-                soldier.setAttackTarget(null);
-            } else if (!soldier.isPotionActive(Potion.blindness) && soldier.getEntitySenses().canSee(current)) {
-                unseenTicks = 0;
-                return;
-            } else if (++unseenTicks < 100) {
-                return;
-            } else {
-                movement.disengage(current);
-                soldier.setAttackTarget(null);
-            }
-            unseenTicks = 0;
+        if (best != active) soldier.setAttackTarget(best);
+    }
+
+    private boolean observe(EntityLivingBase target, PlatoonOBJ squad, double range, long tick) {
+        if (!valid(soldier, target, range)) return false;
+        if (soldier.isPotionActive(Potion.blindness) || !hasSight(soldier, target)) {
+            known.loseSight(target.getEntityId());
+        } else {
+            known.see(soldier, target, target, tick);
+            if (squad != null) squad.observe(soldier, target, target);
         }
-        if (soldier.ticksExisted < nextScan || soldier.isPotionActive(Potion.blindness)) return;
-        nextScan = soldier.ticksExisted + 13 + soldier.getRNG().nextInt(12);
-        range *= cfg_infantryAggression;
-        EntityLivingBase nearest = null;
-        double best = range * range;
-        for (Object entry : soldier.worldObj.getEntitiesWithinAABB(EntityLivingBase.class,
-                soldier.boundingBox.expand(range, 8, range))) {
-            EntityLivingBase target = (EntityLivingBase)entry;
-            if (!isOrdinaryTarget(soldier, target) || !canEngage(soldier, target, range)) continue;
-            double distance = soldier.getDistanceSqToEntity(target);
-            if (distance < best && soldier.getEntitySenses().canSee(target)) {
-                best = distance;
-                nearest = target;
-            }
+        return true;
+    }
+
+    public static boolean hasSight(EntityLiving soldier, EntityLivingBase target) {
+        if (!ContactSweep.loadedLine(soldier.worldObj, soldier.posX, soldier.posZ, target.posX, target.posZ)) return false;
+        double distance = soldier.getDistanceToEntity(target);
+        if (distance <= 96) return soldier.getEntitySenses().canSee(target);
+        // Keep each vanilla block trace inside its iteration limit.
+        int segments = (int)Math.ceil(distance / 90);
+        double dy = target.posY + target.getEyeHeight() - soldier.posY - soldier.getEyeHeight();
+        double x = soldier.posX, y = soldier.posY + soldier.getEyeHeight(), z = soldier.posZ;
+        Vec3 from = Vec3.createVectorHelper(x, y, z);
+        for (int i = 1; i <= segments; i++) {
+            double t = (double)i / segments;
+            Vec3 to = Vec3.createVectorHelper(x + (target.posX - x) * t, y + dy * t, z + (target.posZ - z) * t);
+            if (soldier.worldObj.rayTraceBlocks(from, to) != null) return false;
+            from = to;
         }
-        if (nearest != null) soldier.setAttackTarget(nearest);
+        return true;
     }
 
     public static boolean canEngage(EntityLiving soldier, EntityLivingBase target, double range) {
-        if (target == null || target == soldier || !target.isEntityAlive() || soldier.worldObj != target.worldObj
-                || soldier.isOnSameTeam(target) || ((IFF)soldier).is_this_entity_friend(target)
-                || ((IGVCmob)soldier).getMoveToPositionMng().isDisengagedFrom(target)
-                || soldier.getDistanceSqToEntity(target) > range * range) return false;
-        if (target instanceof EntityPlayer && ((EntityPlayer)target).capabilities.disableDamage) return false;
+        if (!valid(soldier, target, range) || ((IGVCmob)soldier).getMoveToPositionMng().isDisengagedFrom(target)) return false;
         if (((IGVCmob)soldier).getMoveToPositionMng().withdrawal().fleeing(soldier.worldObj.getTotalWorldTime())) return false;
         if (soldier instanceof EntityMilitaryUnit && !((EntityMilitaryUnit)soldier).mayEngage(target)) return false;
         if (soldier instanceof EntitySoBases && ignoreSoTargetEntity.containsKey(EntityList.getEntityString(target))) return false;
         PlatoonOBJ platoon = ((IPlatoonable)soldier).getPlatoon();
         return platoon == null || platoon.allowsEngagement(target);
+    }
+
+    public static boolean valid(EntityLiving soldier, EntityLivingBase target, double range) {
+        return target != null && target != soldier && target.isEntityAlive() && soldier.worldObj == target.worldObj
+                && soldier.getDistanceSqToEntity(target) <= range * range && !soldier.isOnSameTeam(target)
+                && !((IFF)soldier).is_this_entity_friend(target)
+                && (!(target instanceof EntityPlayer) || !((EntityPlayer)target).capabilities.disableDamage);
     }
 
     public static boolean isOrdinaryTarget(EntityLiving soldier, EntityLivingBase target) {

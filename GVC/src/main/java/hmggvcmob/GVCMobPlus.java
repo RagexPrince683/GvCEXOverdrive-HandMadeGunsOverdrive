@@ -465,12 +465,12 @@ public class GVCMobPlus
         GameRegistry.registerItem(fn_soldierheliegg, "SoldierHeliEgg");
         fn_soldierbmpegg = new GVCItemGuerrillaSoldierEgg(6).setUnlocalizedName("SoldierBMPEgg").setTextureName("gvcmob:soliderbmpegg");
         GameRegistry.registerItem(fn_soldierbmpegg, "SoldierBMPEgg");
-        gvcmx_reqsupport_arty = new GVCXrequestSupport(0).setUnlocalizedName("requestSupport_arty").setTextureName("gvcmob:requestsupport_arty");
+        gvcmx_reqsupport_arty = new GVCXrequestSupport().setUnlocalizedName("requestSupport_arty").setTextureName("gvcmob:requestsupport_arty");
         GameRegistry.registerItem(gvcmx_reqsupport_arty, "requestSupport_arty");
-        gvcmx_reqsupport_heli = new GVCXrequestSupport(1).setUnlocalizedName("requestSupport_heli").setTextureName("gvcmob:requestsupport_heli");
+        gvcmx_reqsupport_heli = new GVCXrequestSupport().setUnlocalizedName("requestSupport_heli").setTextureName("gvcmob:requestsupport_heli");
         GameRegistry.registerItem(gvcmx_reqsupport_heli, "requestSupport_Heli");
-        GameRegistry.registerItem(gvcmx_reqsupport_fighter = new GVCXrequestSupport(2).setUnlocalizedName("requestsupport_fighter").setTextureName("gvcmob:requestsupport_heli"), "requestsupport_fighter");
-        GameRegistry.registerItem(gvcmx_reqsupport_attacker = new GVCXrequestSupport(3).setUnlocalizedName("requestsupport_attacker").setTextureName("gvcmob:requestsupport_heli"), "requestsupport_attacker");
+        GameRegistry.registerItem(gvcmx_reqsupport_fighter = new GVCXrequestSupport().setUnlocalizedName("requestsupport_fighter").setTextureName("gvcmob:requestsupport_heli"), "requestsupport_fighter");
+        GameRegistry.registerItem(gvcmx_reqsupport_attacker = new GVCXrequestSupport().setUnlocalizedName("requestsupport_attacker").setTextureName("gvcmob:requestsupport_heli"), "requestsupport_attacker");
         arenaUnit = new GVCItemarenaUnit().setUnlocalizedName("arenaUnit").setTextureName("gvcmob:arenaUnit").setMaxStackSize(64);
         GameRegistry.registerItem(arenaUnit, "arenaUnit");
         defsetter = new GVCItemPMCDefSetter().setUnlocalizedName("defsetter").setTextureName("gvcmob:defsetter");
@@ -626,35 +626,6 @@ public class GVCMobPlus
                 'e', Items.egg
         );
         }
-        GameRegistry.addRecipe(new ItemStack(gvcmx_reqsupport_arty, 1),
-                "dad",
-                "aaa",
-                "dad",
-                'd', Items.emerald,
-                'a', Items.redstone
-        );
-        if (VEHICLES_ENABLED) GameRegistry.addRecipe(new ItemStack(gvcmx_reqsupport_heli, 1),
-                "ddd",
-                "dad",
-                "dad",
-                'd', Items.emerald,
-                'a', Items.redstone
-        );
-        GameRegistry.addRecipe(new ItemStack(gvcmx_reqsupport_attacker, 1),
-                "eee",
-                "ere",
-                "eee",
-                'e', Items.emerald,
-                'r', Items.redstone
-        );
-        if (VEHICLES_ENABLED) GameRegistry.addRecipe(new ItemStack(gvcmx_reqsupport_fighter, 1),
-                "eee",
-                "ere",
-                "ede",
-                'e', Items.emerald,
-                'r', Items.redstone,
-                'd', Items.diamond
-        );
         if (MilitaryConfig.legacyDevice) GameRegistry.addRecipe(new ItemStack(defsetter, 1),
                 "I ",
                 "dd",

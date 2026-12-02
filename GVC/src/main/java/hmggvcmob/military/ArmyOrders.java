@@ -22,7 +22,8 @@ import java.util.function.Predicate;
 public final class ArmyOrders {
     public enum Order {
         FOLLOW, MOVE, HOLD, WAIT, REGROUP, ATTACK, DEFEND, PATROL,
-        CEASE_FIRE, FIRE_AT_WILL, GARRISON, LINE, COLUMN, LOOSE, DOUBLE_COLUMN;
+        CEASE_FIRE, FIRE_AT_WILL, GARRISON, LINE, COLUMN, LOOSE, DOUBLE_COLUMN,
+        FIRE_SUPPORT, CANCEL_SUPPORT;
 
         public String key() { return "gvc.army.order." + name().toLowerCase(java.util.Locale.ROOT); }
     }
@@ -35,7 +36,7 @@ public final class ArmyOrders {
                 && unit.getDistanceSqToEntity(player) <= range * range;
     }
 
-    private static boolean permitsGroup(EntityPlayer player, MilitaryEconomy.Account account, MilitaryGroups.Group group) {
+    static boolean permitsGroup(EntityPlayer player, MilitaryEconomy.Account account, MilitaryGroups.Group group) {
         if (group == null) return true;
         MilitaryEconomy.Personnel leader = account.roster.get(group.leader);
         return (!MilitaryConfig.requireOfficer || leader != null && eligible(player, MilitaryEconomy.get().loaded(group.leader)))
@@ -87,6 +88,10 @@ public final class ArmyOrders {
         long now = MilitaryEconomy.now();
         if (now - account.lastOrder < MilitaryConfig.commandCooldown) return;
         account.lastOrder = now;
+        if (order == Order.FIRE_SUPPORT || order == Order.CANCEL_SUPPORT) {
+            FireSupportOrders.issue(player, account, order, selection);
+            return;
+        }
         UUID id = MilitaryEconomy.parseUuid(selection);
         boolean all = MilitaryGroups.ALL.equals(selection), ungrouped = MilitaryGroups.UNGROUPED.equals(selection);
         MilitaryGroups.Group group = account.groups.get(id);
@@ -226,6 +231,10 @@ public final class ArmyOrders {
     }
 
     private static Hit crosshair(EntityPlayer player) {
+        return crosshair(player, true);
+    }
+
+    private static Hit crosshair(EntityPlayer player, boolean selectEntity) {
         int range = MilitaryConfig.targetingRange;
         Vec3 look = player.getLook(1);
         Vec3 eye = Vec3.createVectorHelper(player.posX, player.posY + player.getEyeHeight(), player.posZ);
@@ -233,6 +242,8 @@ public final class ArmyOrders {
         // The 1.7.10 block trace advances its mutable start vector through each block.
         Vec3 blockStart = Vec3.createVectorHelper(eye.xCoord, eye.yCoord, eye.zCoord);
         MovingObjectPosition block = player.worldObj.rayTraceBlocks(blockStart, end);
+        Vec3 point = blockPoint(block);
+        if (!selectEntity) return new Hit(point, null);
         double closest = block == null ? range : block.hitVec.distanceTo(eye);
         EntityLivingBase target = null;
         for (Object entry : player.worldObj.getEntitiesWithinAABB(EntityLivingBase.class,
@@ -248,14 +259,25 @@ public final class ArmyOrders {
                 target = entity;
             }
         }
-        Vec3 point = block == null ? null : Vec3.createVectorHelper(block.blockX + .5, block.blockY + 1, block.blockZ + .5);
         return new Hit(point, target);
+    }
+
+    static Vec3 supportPoint(EntityPlayer player) {
+        Vec3 point = crosshair(player, false).point;
+        return point != null && point.yCoord < player.worldObj.getActualHeight() ? point : null;
+    }
+
+    private static Vec3 blockPoint(MovingObjectPosition block) {
+        return block == null ? null : Vec3.createVectorHelper(block.blockX + .5, block.blockY + 1, block.blockZ + .5);
     }
 
     private static void feedback(EntityPlayerMP player, Order order, String result, int count, Vec3 point) {
         player.addChatComponentMessage(new ChatComponentTranslation("gvc.army.feedback." + result,
                 new ChatComponentTranslation(order.key()), count));
-        if (count <= 0 || point == null) return;
+        if (count > 0 && point != null) marker(player, order, point);
+    }
+
+    static void marker(EntityPlayerMP player, Order order, Vec3 point) {
         NBTTagCompound marker = new NBTTagCompound();
         marker.setDouble("X", point.xCoord);
         marker.setDouble("Y", point.yCoord);

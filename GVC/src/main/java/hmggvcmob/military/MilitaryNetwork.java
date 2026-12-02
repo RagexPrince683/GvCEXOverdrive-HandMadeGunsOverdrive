@@ -24,9 +24,9 @@ public final class MilitaryNetwork {
     public static final int OPEN = 0, ROSTER = 1, WITHDRAW = 2, DEPOSIT_COINS = 3, DEPOSIT_FOOD = 4,
             TAB = 5, ALL_COINS = 6, HIRE = 7, GROUP_EDIT = 8, GROUP_FILTER = 9,
             COMMAND_MENU = 10, COMMAND_ORDER = 11, PLEDGE = 12, CAPTURE = 13, TRADE_QUERY = 14, TRADE = 15,
-            QUEST = 16;
+            QUEST = 16, COMMAND_SUPPORT_MENU = 17;
     public static final int COMMAND_MENU_WINDOW = -1, COMMAND_MARKER_WINDOW = -2, MANUAL_WINDOW = -3;
-    public static final int ALLEGIANCE_WINDOW = -4;
+    public static final int ALLEGIANCE_WINDOW = -4, COMMAND_SUPPORT_WINDOW = -5;
     static final int GUI = 21;
     private static final SimpleNetworkWrapper CHANNEL = NetworkRegistry.INSTANCE.newSimpleChannel("GVCMilitary");
     private static final Map<UUID, Pending> PENDING = new ConcurrentHashMap<>();
@@ -105,6 +105,14 @@ public final class MilitaryNetwork {
                     }
                 }
                 if (batch.order != null) ArmyOrders.issue(player, ArmyOrders.Order.values()[batch.order.value], batch.order.preset, true);
+                if (batch.support != null) {
+                    MilitaryEconomy.Account account = MilitaryEconomy.get().account(player.getUniqueID());
+                    long now = MilitaryEconomy.now();
+                    if (now - account.lastMenu >= 4) {
+                        account.lastMenu = now;
+                        FireSupportOrders.menu(player, account, batch.support.preset, batch.support.value);
+                    }
+                }
                 if (batch.open != null) open(player);
             }
             if (player.openContainer instanceof MilitaryContainer) {
@@ -132,7 +140,7 @@ public final class MilitaryNetwork {
 
     private static final class Pending {
         final EntityPlayerMP sender;
-        Request open, tab, roster, group, trade, transaction, menu, order;
+        Request open, tab, roster, group, trade, transaction, menu, order, support;
 
         Pending(EntityPlayerMP sender) { this.sender = sender; }
 
@@ -143,6 +151,7 @@ public final class MilitaryNetwork {
             else if (request.action == GROUP_FILTER) group = request;
             else if (request.action == TRADE_QUERY) trade = request;
             else if (request.action == COMMAND_MENU) menu = request;
+            else if (request.action == COMMAND_SUPPORT_MENU) support = request;
             else if (request.action == COMMAND_ORDER) {
                 if (order == null) order = request;
             }
@@ -153,7 +162,8 @@ public final class MilitaryNetwork {
 
     private static boolean hasText(int action) {
         return action == HIRE || action == GROUP_EDIT || action == GROUP_FILTER || action == COMMAND_ORDER
-                || action == PLEDGE || action == CAPTURE || action == TRADE_QUERY || action == TRADE || action == QUEST;
+                || action == PLEDGE || action == CAPTURE || action == TRADE_QUERY || action == TRADE || action == QUEST
+                || action == COMMAND_SUPPORT_MENU;
     }
 
     static void open(EntityPlayerMP player) {
@@ -194,7 +204,8 @@ public final class MilitaryNetwork {
 
     public static final class RequestHandler implements IMessageHandler<Request, IMessage> {
         @Override public IMessage onMessage(Request request, MessageContext context) {
-            if (request.action < OPEN || request.action > QUEST || request.preset.length() > 20000
+            if (request.action < OPEN || request.action > COMMAND_SUPPORT_MENU || request.preset.length() > 20000
+                    || request.action == COMMAND_SUPPORT_MENU && (request.preset.length() > 36 || request.value < 0 || request.value > 512)
                     || request.action == QUEST && (request.preset.length() != 36 || request.value < 0 || request.value > 2)
                     || request.action == TRADE_QUERY && request.preset.length() > 64
                     || request.action == TRADE && request.preset.length() > 20

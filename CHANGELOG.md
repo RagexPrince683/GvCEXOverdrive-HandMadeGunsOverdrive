@@ -533,3 +533,23 @@ Developer/backend
 - Give ground crews vehicle-dependent awareness, clear sight past vegetation and glass, and native turret tracking and idle scans. Operators keep their infantry equipment stowed while mounted.
 - Let Attack orders reposition vehicles when terrain or weapon angles block an engagement. Respect Move and Hold orders and keep emplacements stationary.
 - Sample native wheel support and hull clearance when routing over uneven ground. Account for elevation at waypoints and retry from a different approach after a stall.
+
+2026-12-02 02:10 — Rebuild ground crew navigation and perception
+
+- Plan routes using chassis heading, turning limits, and reverse maneuvers. Use native driver controls, monitor waypoint progress, and retry obstructed routes without replacing squad orders.
+- Give operating stations independently scheduled sight and weapon updates. Share recent observations within squads and let infantry and crew members reassess contacts during combat.
+- Extend the operator crew diagnostic with route, heading, movement intent, contact source, and weapon station state. Autonomous movement requires the updated MCHeli Overdrive Ground Vehicle API. Earlier compatible builds can still place and staff vehicles.
+
+2026-12-02 03:18 — Retain combat contacts and refine ground driving
+
+- Give vehicle stations and infantry bounded multi-contact memory, quicker sight checks, and separate awareness and firing limits. Preserve contact tracking through temporary obstruction, cooldown, and cease fire.
+- Prefer turning and traveling forward when the chassis has room. Increase allowed cruising speed on clear straight runs while retaining slower turns, parking, and recovery maneuvers.
+- Report station contact counts, completed sweep coverage, optical rejections, contact expiry, weapon state, and requested and actual speed in crew diagnostics.
+
+
+2026-12-02 10:32 — Add crew fire support to quick commands
+
+- Let players direct a single native indirect-fire round from each selected hired artillery crew. Show the aim point, ammunition, and order status, and persist pending or cancelled orders with the vehicle.
+- Use reserved open-air artillery pads when the Insurgent Regional Redoubt or Free Company Regional Bastion draws an artillery vehicle. Validate the native footprint, operating station, and overhead clearance.
+- Retire the old support request recipes, supply drops, and projectile-spawning marker while preserving their save identifiers.
+- Keep autonomous crews on fresh shared observations and make the existing squad and nearby infantry communication ranges configurable.

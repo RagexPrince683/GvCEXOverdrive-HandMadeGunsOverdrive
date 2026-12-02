@@ -7,6 +7,7 @@ import handmadeguns.items.WeaponClass;
 import handmadeguns.items.guns.HMGItem_Unified_Guns;
 import hmggvcmob.entity.IGVCmob;
 import hmggvcmob.ai.AIPlatoonMovement;
+import hmggvcmob.ai.AIInfantryTarget;
 import hmggvcmob.entity.IPlatoonable;
 import hmggvcmob.entity.guerrilla.GVCEntityGuerrillaMG;
 import hmggvcmob.entity.guerrilla.GVCEntityGuerrillaSG;
@@ -18,6 +19,7 @@ import hmggvcmob.entity.friend.GVCEntitySoldierSP;
 import hmggvcmob.entity.util.MoveToPositionMng;
 import hmggvcmob.entity.util.PlatoonOBJ;
 import hmggvcmob.military.EntityMilitaryUnit;
+import hmggvcmob.military.MilitaryConfig;
 import hmggvcmob.military.UnitPresets;
 import hmggvcmob.military.WeaponCatalog;
 import net.minecraft.entity.EntityLiving;
@@ -132,8 +134,9 @@ public class AIAttackEntityByGun extends AIAttackToEntity {
         HMGItem_Unified_Guns gun = (HMGItem_Unified_Guns)weapon.getItem();
         role = roleFor(gun);
         UnitPresets.Preset preset = military == null ? null : military.preset();
-        engagementRange = preset == null ? role.maximum : preset.range;
-        if (preset != null && role == Role.CLOSE) engagementRange = Math.min(engagementRange, 24);
+        int baseRange = preset == null ? role.maximum : preset.range;
+        engagementRange = role == Role.CLOSE ? Math.min(baseRange, 24)
+                : Math.max(1, Math.round(baseRange * MilitaryConfig.infantryEngagementScale));
         movement.stop();
         shooter.getNavigator().clearPathEntity();
         reaction = (preset == null ? cfg_infantryReactionTicks : preset.reactionTicks) + rnd.nextInt(8);
@@ -204,7 +207,7 @@ public class AIAttackEntityByGun extends AIAttackToEntity {
             resetTask();
             return;
         }
-        visible = !shooter.isPotionActive(Potion.blindness) && shooter.getEntitySenses().canSee(target);
+        visible = !shooter.isPotionActive(Potion.blindness) && AIInfantryTarget.hasSight(shooter, (EntityLivingBase)target);
         if (visible) {
             if (lostSightTicks >= 12) reaction = Math.max(reaction, 6);
             lostSightTicks = 0;
@@ -222,7 +225,9 @@ public class AIAttackEntityByGun extends AIAttackToEntity {
         int tick = shooter.ticksExisted;
         HMGItem_Unified_Guns gun = (HMGItem_Unified_Guns)weapon.getItem();
         int actionLimit = lastReloading ? Math.max(GIVE_UP_DELAY, gun.reloadTime(weapon, weaponUser) + 60) : GIVE_UP_DELAY;
-        if (tick - lastAction >= actionLimit && (tick - lastMovement >= RECOVERY_DELAY
+        boolean unavailable = !visible && lostSightTicks >= Math.min(MilitaryConfig.contactMemory, 180)
+                || fireState == FireState.EMPTY || fireState == FireState.BLOCK && flankAttempts >= 3;
+        if (unavailable && tick - lastAction >= actionLimit && (tick - lastMovement >= RECOVERY_DELAY
                 || movementState == MovementState.FLANK && flankAttempts >= 3)) {
             if (cfg_infantryCombatDiagnostics) logCombat(true);
             movement.disengage((EntityLivingBase)target);

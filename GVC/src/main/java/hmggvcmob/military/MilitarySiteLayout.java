@@ -9,6 +9,7 @@ import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityChest;
+import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.BiomeGenBase;
 
@@ -36,6 +37,7 @@ final class MilitarySiteLayout {
     private int[] cache;
     static final int MAX_WIDTH = 81;
     private static final int MAX_RISE = 18;
+    private static final int ARTILLERY_X = -13, ARTILLERY_HALF_WIDTH = 5, ARTILLERY_HALF_LENGTH = 4;
 
     static boolean supports(String layout, String palette, int width) {
         try {
@@ -230,6 +232,27 @@ final class MilitarySiteLayout {
 
     int[] point(int px, int py, int pz) {
         return new int[]{x + rotateX(px, pz, turn), floor + py, z + rotateZ(px, pz, turn)};
+    }
+
+    boolean hasArtilleryPad() {
+        return layout == Layout.FORTRESS && ("insurgent_regional_redoubt".equals(site.id)
+                || "company_regional_bastion".equals(site.id));
+    }
+
+    int[] artilleryPad() {
+        return point(ARTILLERY_X, 0, artilleryZ());
+    }
+
+    AxisAlignedBB artilleryBounds() {
+        int[] a = point(ARTILLERY_X - ARTILLERY_HALF_WIDTH, 1, artilleryZ() - ARTILLERY_HALF_LENGTH);
+        int[] b = point(ARTILLERY_X + ARTILLERY_HALF_WIDTH, 1, artilleryZ() + ARTILLERY_HALF_LENGTH);
+        return AxisAlignedBB.getBoundingBox(Math.min(a[0], b[0]), a[1], Math.min(a[2], b[2]),
+                Math.max(a[0], b[0]) + 1, world.getActualHeight(), Math.max(a[2], b[2]) + 1);
+    }
+
+    private int artilleryZ() {
+        // Leave the full pad between the curtain wall and the adjacent barracks roof.
+        return 7 - r;
     }
 
     private boolean accessibleEdge(int edge) {
@@ -756,6 +779,15 @@ final class MilitarySiteLayout {
             for (int x : new int[]{-4, 4}) fill(x, 1, 8, x, 11, 8, curtain);
             fill(-3, 7, 7, 3, 7, 7, MilitaryMaterials.STEEL_PLATE);
             fill(-2, 5, 8, 2, 5, 8, Blocks.wool);
+        }
+        if (hasArtilleryPad()) {
+            int z = artilleryZ();
+            fill(ARTILLERY_X - ARTILLERY_HALF_WIDTH, 0, z - ARTILLERY_HALF_LENGTH,
+                    ARTILLERY_X + ARTILLERY_HALF_WIDTH, 0, z + ARTILLERY_HALF_LENGTH, lane);
+            for (int side : new int[]{-1, 1}) {
+                int edge = ARTILLERY_X + side * ARTILLERY_HALF_WIDTH;
+                fill(edge, 0, z - ARTILLERY_HALF_LENGTH, edge, 0, z + ARTILLERY_HALF_LENGTH, curtain);
+            }
         }
     }
 
