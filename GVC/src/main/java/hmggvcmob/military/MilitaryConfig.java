@@ -13,6 +13,7 @@ public final class MilitaryConfig {
     private static final String OCCUPATION = "Military.Occupation";
     private static final String ECONOMY = "Military.Economy";
     private static final String UPKEEP = "Military.Upkeep";
+    private static final int DEFAULT_BORDER_BIOME_ID = 88;
 
     public static boolean legacyRecipes, legacyHiring, recruitment, invulnerableTraders;
     public static boolean occupation, reinforceContested, blockBeaconOnlyBedSleep;
@@ -144,10 +145,13 @@ public final class MilitaryConfig {
         regionalVehicleChance = config.getInt("regionalVehiclePercent", regions, 12, 0, 100, "Chance for an eligible installation to dispatch a supported vehicle.");
         atlasDiscovery = config.getBoolean("atlasDiscoveryRequired", regions, true, "Require visiting a chart sector before it is visible on the atlas.");
         borderBiome = config.getBoolean("noMansLand", regions, true, "Generate the physical No Man's Land biome on eligible Overworld frontiers.");
-        borderBiomeId = config.getInt("noMansLandBiomeId", regions, 122, 40, 254, "Legacy biome slot. Occupied slots disable physical No Man's Land instead of replacing another biome.");
+        borderBiomeId = config.get(regions, "noMansLandBiomeId", DEFAULT_BORDER_BIOME_ID,
+                "Biome slot checked against the active registry. Occupied or unavailable slots disable physical No Man's Land.")
+                .getInt(DEFAULT_BORDER_BIOME_ID);
         borderBiomeWidth = config.getInt("noMansLandHalfWidth", regions, 19, 4, 48, "Approximate half-width of the border in blocks.");
         borderBiomePercent = config.getInt("noMansLandPercent", regions, 62, 0, 100, "Percentage of eligible hostile frontier segments that change biome.");
-        customBorderProviders = config.getBoolean("customNoMansLandProviders", regions, false, "Allow physical biome writes from third-party generators with verified legacy biome storage.");
+        customBorderProviders = config.getBoolean("customNoMansLandProviders", regions, false,
+                "Allow No Man's Land biome IDs on third-party terrain with supported biome storage. Surface blocks are kept intact.");
         spawnBuffer = config.getInt("hostileSpawnBufferBlocks", regions, 256, 0, 2048,
                 "Keep hostile procedural sites this far from world spawn and the origin.");
         reinforcementPercent = config.getInt("reinforcementPercent", regions, 100, 0, 200, "Population capacity of newly generated sites relative to their definitions.");

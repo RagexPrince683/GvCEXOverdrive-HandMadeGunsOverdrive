@@ -560,3 +560,9 @@ Developer/backend
 - Assign original civilizations from the world seed and local climate. Derive regional control from site ownership and infrastructure. Add No Man's Land, day and night patrols, regional manpower and a craftable atlas.
 - Use a dedicated Field Atlas for territory, faction dossiers and outpost actions. Capture runs through separate lowering and raising phases with a bounded troop advantage. Give independent charters autonomous territorial forces and paid mobilization while keeping the standing army under direct command.
 - Remove vanilla village occupation generation and legacy faction migration. Use fresh worlds and configs with the new roster.
+
+2026-12-02 23:38 — Stabilize civilization initialization and frontier generation
+
+- Give No Man's Land its own copies of the vanilla Plains spawn tables. Default new configurations to biome ID 88, validate the selected slot against the active registry, and use compatible chunk biome storage without replacing another biome.
+- Keep physical frontiers independent of conquest and custom-provider terrain changes. Use a stable generation buffer and recognize climate tags and fallback values on modded biomes.
+- Settle conflicting procedural site footprints by grid order and wait for adjacent decoration to finish. Skip completed site surveys, count regional personnel when their chunks load, and return manpower for failed deployments. Clear pending respawns when the integrated server stops.

@@ -72,7 +72,7 @@ public final class RegionalForces {
         int dx = world.rand.nextInt(101) - 50, dz = world.rand.nextInt(101) - 50;
         if (dx * dx + dz * dz < 25 * 25) return;
         int x = px + dx, z = pz + dz;
-        if (!world.getChunkProvider().chunkExists(x >> 4, z >> 4)) return;
+        if (MilitarySites.loadedChunk(world, x >> 4, z >> 4) == null) return;
         String climate = MilitarySites.biome(world, x, z);
         if ("ocean".equals(climate)) return;
         int y = nether ? MathHelper.floor_double(player.posY) : MilitarySiteLayout.surfaceTop(world, x, z) + 1;
@@ -144,6 +144,7 @@ public final class RegionalForces {
         int available = Math.min(room(world, key), count);
         if (!reserve(world, key, available)) return false;
         PlatoonOBJ squad = null;
+        int spawned = 0;
         long until = world.getTotalWorldTime() + LEASE;
         boolean assault = MilitaryRelations.permanentlyHostile(power.faction);
         if (assault && target == null) {
@@ -163,6 +164,7 @@ public final class RegionalForces {
             unit.regional(key, until, power.owner);
             unit.setLocationAndAngles(place.posX + .5, place.posY, place.posZ + .5, world.rand.nextFloat() * 360F, 0);
             if (!world.spawnEntityInWorld(unit)) continue;
+            spawned++;
             track(unit);
             if (squad == null) {
                 squad = PlatoonOBJ.create(unit);
@@ -172,6 +174,7 @@ public final class RegionalForces {
             }
             unit.setPlatoon(squad);
         }
+        MilitaryRegions.get(world).restoreManpower(key, available - spawned);
         return squad != null;
     }
 }

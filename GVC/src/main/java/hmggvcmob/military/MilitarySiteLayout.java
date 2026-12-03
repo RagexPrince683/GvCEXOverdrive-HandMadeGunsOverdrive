@@ -1331,7 +1331,7 @@ final class MilitarySiteLayout {
 
     static boolean natural(Block block, BiomeGenBase biome) {
         return block == Blocks.grass || block == Blocks.dirt || block == Blocks.stone || block == Blocks.sand
-                || block == Blocks.gravel || block == Blocks.snow || block == Blocks.sandstone || block == biome.topBlock;
+                || block == Blocks.gravel || block == Blocks.snow || block == Blocks.sandstone || biome != null && block == biome.topBlock;
     }
 
     static boolean ore(Block block) {

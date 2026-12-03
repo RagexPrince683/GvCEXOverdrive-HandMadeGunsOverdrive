@@ -43,6 +43,7 @@ import java.util.List;
 public final class MilitarySystem implements IGuiHandler {
     private static volatile Thread serverThread;
     private static Path directory;
+    private static final MilitaryRespawn respawn = new MilitaryRespawn();
 
     private MilitarySystem() {}
 
@@ -65,7 +66,6 @@ public final class MilitarySystem implements IGuiHandler {
         cpw.mods.fml.common.registry.GameRegistry.registerWorldGenerator(new MilitarySites(), 15);
         MilitaryNetwork.init();
         MilitarySystem events = new MilitarySystem();
-        MilitaryRespawn respawn = new MilitaryRespawn();
         NetworkRegistry.INSTANCE.registerGuiHandler(mod, events);
         MinecraftForge.EVENT_BUS.register(events);
         MinecraftForge.EVENT_BUS.register(respawn);
@@ -105,6 +105,7 @@ public final class MilitarySystem implements IGuiHandler {
     }
 
     public static void stop() {
+        respawn.clear();
         RegionalForces.clear();
         MilitaryVehicles.stop();
         MilitaryReputation.stop();
@@ -157,8 +158,12 @@ public final class MilitarySystem implements IGuiHandler {
 
     @SubscribeEvent
     public void load(ChunkEvent.Load event) {
-        if (Thread.currentThread() == serverThread) {
-            MilitaryRoads.chunkReady(event.world, event.getChunk().xPosition, event.getChunk().zPosition);
+        if (event.world.isRemote || Thread.currentThread() != serverThread) return;
+        MilitaryRoads.chunkReady(event.world, event.getChunk().xPosition, event.getChunk().zPosition);
+        for (List section : event.getChunk().entityLists) {
+            for (Object entity : section) {
+                if (entity instanceof EntityMilitaryUnit) RegionalForces.track((EntityMilitaryUnit)entity);
+            }
         }
     }
 

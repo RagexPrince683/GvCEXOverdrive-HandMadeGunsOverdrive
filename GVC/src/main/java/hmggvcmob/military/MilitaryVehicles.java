@@ -475,6 +475,7 @@ public final class MilitaryVehicles {
                     if (member.ridingEntity != null) member.mountEntity(null);
                     member.setDead();
                 }
+                if (site != null) MilitaryRegions.get(vehicle.worldObj).restoreManpower(key, seats.length);
                 return 0;
             }
             unit.assignGroundVehicle(vehicle.getUniqueID(), seat);

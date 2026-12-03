@@ -31,6 +31,11 @@ public final class MilitaryRespawn {
     private final Map<UUID, BedSpawn> savedBeds = new HashMap<>();
     private final Map<UUID, EntityPlayerMP> pendingRespawns = new HashMap<>();
 
+    void clear() {
+        savedBeds.clear();
+        pendingRespawns.clear();
+    }
+
     public static boolean bind(EntityPlayer player, TileEntityFlag flag) {
         if (MilitaryConfig.respawn == MilitaryConfig.Respawn.VANILLA) return false;
         if (player.worldObj.isRemote) return true;
@@ -77,6 +82,7 @@ public final class MilitaryRespawn {
     @SubscribeEvent
     public void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         restoreBed(event.player);
+        pendingRespawns.remove(event.player.getUniqueID());
     }
 
     private void restoreBed(EntityPlayer player) {

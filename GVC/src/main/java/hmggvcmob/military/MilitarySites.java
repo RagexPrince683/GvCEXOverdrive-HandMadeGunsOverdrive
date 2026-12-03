@@ -7,7 +7,9 @@ import hmggvcmob.world.WorldSavedData_Flag;
 import net.minecraft.world.World;
 import net.minecraft.world.ChunkCoordIntPair;
 import net.minecraft.world.biome.BiomeGenBase;
+import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.IChunkProvider;
+import net.minecraft.init.Blocks;
 import net.minecraftforge.common.BiomeDictionary;
 import net.minecraftforge.common.BiomeDictionary.Type;
 
@@ -33,6 +35,9 @@ public final class MilitarySites implements IWorldGenerator {
     private static Overrides overrides = new Overrides();
     private static final long SITE_SALT = 0x456D67B883C30A41L;
     private static final long REGION_SALT = 0xD8933B2EF804615DL;
+    private static final int SITE_GAP = 12;
+    // Population in 1.7.10 can decorate the next chunk to the south or east.
+    private static final int DECORATION_MARGIN = 16;
     static final String SHOWCASE_RULE = "gvcoShowcase";
 
     static void load(Path directory) {
@@ -55,8 +60,8 @@ public final class MilitarySites implements IWorldGenerator {
         for (FixedSite fixed : overrides.sites) {
             int half = DEFINITIONS.get(fixed.site).width / 2;
             Map<Long, List<FixedSite>> chunks = FIXED.computeIfAbsent(fixed.dimension, dimension -> new LinkedHashMap<>());
-            for (int cx = (fixed.x - half) >> 4; cx <= (fixed.x + half) >> 4; cx++) {
-                for (int cz = (fixed.z - half) >> 4; cz <= (fixed.z + half) >> 4; cz++) {
+            for (int cx = (fixed.x - half - DECORATION_MARGIN) >> 4; cx <= (fixed.x + half) >> 4; cx++) {
+                for (int cz = (fixed.z - half - DECORATION_MARGIN) >> 4; cz <= (fixed.z + half) >> 4; cz++) {
                     chunks.computeIfAbsent(ChunkCoordIntPair.chunkXZ2Int(cx, cz), chunk -> new ArrayList<>()).add(fixed);
                 }
             }
@@ -96,7 +101,10 @@ public final class MilitarySites implements IWorldGenerator {
             FMLLog.warning("[GVC military] Cannot load %s: %s", path, failure.getMessage());
             if (bundled) {
                 try (InputStream input = MilitarySites.class.getResourceAsStream(resource)) {
-                    if (input != null) return new Gson().fromJson(new InputStreamReader(input, StandardCharsets.UTF_8), type);
+                    if (input != null) {
+                        T parsed = new Gson().fromJson(new InputStreamReader(input, StandardCharsets.UTF_8), type);
+                        if (parsed != null) return parsed;
+                    }
                 } catch (IOException | RuntimeException invalidDefault) {
                     FMLLog.severe("[GVC military] Cannot read bundled %s: %s", file, invalidDefault.getMessage());
                 }
@@ -108,24 +116,30 @@ public final class MilitarySites implements IWorldGenerator {
     @Override
     public void generate(Random ignored, int chunkX, int chunkZ, World world, IChunkProvider generator, IChunkProvider loaded) {
         if (world.isRemote || isShowcase(world)) return;
+        boolean regional = MilitaryRegions.enabled(world);
+        if (regional) {
+            MilitaryRegions regions = MilitaryRegions.get(world);
+            regions.establish(world, regions.key(world, chunkX * 16 + 8, chunkZ * 16 + 8));
+            Chunk chunk = loadedChunk(world, chunkX, chunkZ);
+            if (chunk != null) NoMansLand.generate(world, generator, chunk, regions);
+        }
         int dimension = world.provider.dimensionId;
         Map<Long, List<FixedSite>> fixedChunks = FIXED.get(dimension);
         List<FixedSite> fixedSites = fixedChunks == null ? null : fixedChunks.get(ChunkCoordIntPair.chunkXZ2Int(chunkX, chunkZ));
         if (fixedSites != null) for (FixedSite fixed : fixedSites) {
             Definition site = DEFINITIONS.get(fixed.site);
-            place(world, fixed.x, fixed.z, fixed.rotation, site, fixed.faction == null ? site.faction : fixed.faction);
+            if (footprintReady(world, fixed.x, fixed.z, site.width / 2)) {
+                place(world, fixed.x, fixed.z, fixed.rotation, site, fixed.faction == null ? site.faction : fixed.faction);
+            }
         }
-        if (!MilitaryRegions.enabled(world) || !MilitaryConfig.regionalSites) return;
-        MilitaryRegions regions = MilitaryRegions.get(world);
-        regions.establish(world, regions.key(world, chunkX * 16 + 8, chunkZ * 16 + 8));
-        NoMansLand.generate(world, generator, chunkX, chunkZ, regions);
+        if (!regional || !MilitaryConfig.regionalSites) return;
         MilitaryRoads.chunkReady(world, chunkX, chunkZ);
         generateRegional(world, chunkX, chunkZ);
     }
 
     private static void generateRegional(World world, int chunkX, int chunkZ) {
         int grid = MilitaryConfig.siteSpacing;
-        int retryRange = (MilitarySiteLayout.MAX_WIDTH / 2 + 8) >> 4;
+        int retryRange = (MilitarySiteLayout.MAX_WIDTH / 2 + DECORATION_MARGIN + 8) >> 4;
         int x1 = Math.floorDiv(chunkX - retryRange + 1, grid), x2 = Math.floorDiv(chunkX + retryRange - 1, grid);
         int z1 = Math.floorDiv(chunkZ - retryRange + 1, grid), z2 = Math.floorDiv(chunkZ + retryRange - 1, grid);
         for (int cellX = x1; cellX <= x2; cellX++) for (int cellZ = z1; cellZ <= z2; cellZ++) {
@@ -140,19 +154,30 @@ public final class MilitarySites implements IWorldGenerator {
         int centerChunkZ = cellZ * grid + 1 + random.nextInt(grid - 2);
         if (Math.abs(centerChunkX - chunkX) > retryRange || Math.abs(centerChunkZ - chunkZ) > retryRange) return;
         int x = centerChunkX * 16 + 8, z = centerChunkZ * 16 + 8;
-        RegionOverride authored = regionOverride(world, x, z);
-        if (authored != null && !authored.procedural) return;
-        String biome = biome(world, x, z);
         MilitaryRegions regions = MilitaryRegions.get(world);
+        if (regions.siteSurveyed(x, z)) return;
+        Candidate candidate = selectCandidate(world, regions, x, z, random);
+        if (candidate == null) return;
+        int half = candidate.site.width / 2;
+        if (!withinFootprint(chunkX, chunkZ, x, z, half) || !footprintReady(world, x, z, half)
+                || !regions.beginSite(x, z) || losesSpacing(world, regions, cellX, cellZ, candidate)) return;
+        place(world, x, z, candidate.rotation, candidate.site, candidate.faction,
+                candidate.site.layout.startsWith("TUNNEL_") || candidate.site.width > 47);
+    }
+
+    private static Candidate selectCandidate(World world, MilitaryRegions regions, int x, int z, Random random) {
+        RegionOverride authored = regionOverride(world, x, z);
+        if (authored != null && !authored.procedural) return null;
+        String biome = biome(world, x, z);
         long key = regions.key(world, x, z);
         MilitaryRegions.Region region = regions.original(world, key);
         String faction = authored != null && authored.faction != null ? authored.faction : region.civilization;
         if (MilitaryConfig.abandonedSites && random.nextInt(100) < 11 && authored == null
                 && !MilitaryRelations.permanentlyHostile(faction)) faction = "";
-        if (faction.isEmpty() && !MilitaryConfig.abandonedSites) return;
+        if (faction.isEmpty() && !MilitaryConfig.abandonedSites) return null;
         MilitaryRelations.Faction profile = MilitaryRelations.definition(faction);
         if (authored == null && profile != null && MilitaryRelations.permanentlyHostile(faction)
-                && protectedStartingArea(world, x, z)) return;
+                && protectedStartingArea(x, z)) return null;
         int depth = regions.width() / 4;
         if (NoMansLand.hostileEdge(world, regions, x, z, Math.min(72, regions.width() / 8))) depth = 0;
         Definition site = chooseSite(faction, biome, random, depth * 100 / regions.width());
@@ -161,11 +186,47 @@ public final class MilitarySites implements IWorldGenerator {
             faction = region.neighbour;
             site = chooseSite(faction, biome, random, depth * 100 / regions.width());
         }
-        if (site != null && withinFootprint(chunkX, chunkZ, x, z, site.width / 2)) {
-            int half = site.width / 2;
-            if (!populated(world, x - half, z - half, x + half, z + half) || !regions.beginSite(x, z)) return;
-            int rotation = random.nextInt(4);
-            place(world, x, z, rotation, site, faction, site.layout.startsWith("TUNNEL_") || site.width > 47);
+        return site == null ? null : new Candidate(x, z, random.nextInt(4), site, faction);
+    }
+
+    private static boolean losesSpacing(World world, MilitaryRegions regions, int cellX, int cellZ, Candidate site) {
+        int maxSpacing = site.site.width / 2 + MilitarySiteLayout.MAX_WIDTH / 2 + SITE_GAP;
+        for (FixedSite fixed : overrides.sites) {
+            if (fixed.dimension == world.provider.dimensionId && withinSpacing(site, fixed.x, fixed.z, DEFINITIONS.get(fixed.site))) return true;
+        }
+        int grid = MilitaryConfig.siteSpacing;
+        // A candidate can only touch an adjacent cell at the minimum configured spacing.
+        // Give the earlier cell first claim even when its terrain has not yet been explored.
+        for (int dx = -1; dx <= 0; dx++) for (int dz = -1; dz <= 1; dz++) {
+            if (dx == 0 && dz >= 0) continue;
+            int cx = cellX + dx, cz = cellZ + dz;
+            Random random = random(world, cx, cz, SITE_SALT);
+            if (random.nextInt(100) >= MilitaryConfig.siteDensity) continue;
+            int x = (cx * grid + 1 + random.nextInt(grid - 2)) * 16 + 8;
+            int z = (cz * grid + 1 + random.nextInt(grid - 2)) * 16 + 8;
+            if (Math.abs(x - site.x) > maxSpacing || Math.abs(z - site.z) > maxSpacing) continue;
+            Candidate other = selectCandidate(world, regions, x, z, random);
+            if (other != null && withinSpacing(site, x, z, other.site)) return true;
+        }
+        return false;
+    }
+
+    private static boolean withinSpacing(Candidate site, int x, int z, Definition other) {
+        int spacing = site.site.width / 2 + Math.max(7, other.width / 2) + SITE_GAP;
+        return Math.abs(x - site.x) <= spacing && Math.abs(z - site.z) <= spacing;
+    }
+
+    private static final class Candidate {
+        final int x, z, rotation;
+        final Definition site;
+        final String faction;
+
+        Candidate(int x, int z, int rotation, Definition site, String faction) {
+            this.x = x;
+            this.z = z;
+            this.rotation = rotation;
+            this.site = site;
+            this.faction = faction;
         }
     }
 
@@ -197,8 +258,12 @@ public final class MilitarySites implements IWorldGenerator {
     }
 
     private static boolean withinFootprint(int chunkX, int chunkZ, int x, int z, int half) {
-        return chunkX >= ((x - half) >> 4) && chunkX <= ((x + half) >> 4)
-                && chunkZ >= ((z - half) >> 4) && chunkZ <= ((z + half) >> 4);
+        return chunkX >= ((x - half - DECORATION_MARGIN) >> 4) && chunkX <= ((x + half) >> 4)
+                && chunkZ >= ((z - half - DECORATION_MARGIN) >> 4) && chunkZ <= ((z + half) >> 4);
+    }
+
+    private static boolean footprintReady(World world, int x, int z, int half) {
+        return populated(world, x - half - DECORATION_MARGIN, z - half - DECORATION_MARGIN, x + half, z + half);
     }
 
     static Random random(World world, int x, int z, long salt) {
@@ -290,6 +355,8 @@ public final class MilitarySites implements IWorldGenerator {
     }
 
     static String classify(BiomeGenBase at) {
+        if (at == null) return "plains";
+        if (!registeredBiome(at)) return climateFallback(at);
         if (BiomeDictionary.isBiomeOfType(at, Type.OCEAN)) return "ocean";
         if (BiomeDictionary.isBiomeOfType(at, Type.BEACH)) return "coast";
         if (BiomeDictionary.isBiomeOfType(at, Type.SNOWY)) return "snow";
@@ -301,6 +368,17 @@ public final class MilitarySites implements IWorldGenerator {
         if (BiomeDictionary.isBiomeOfType(at, Type.SWAMP)) return "swamp";
         if (BiomeDictionary.isBiomeOfType(at, Type.MOUNTAIN) || BiomeDictionary.isBiomeOfType(at, Type.HILLS)) return "hills";
         if (BiomeDictionary.isBiomeOfType(at, Type.FOREST)) return "forest";
+        return BiomeDictionary.isBiomeOfType(at, Type.PLAINS) ? "plains" : climateFallback(at);
+    }
+
+    static boolean registeredBiome(BiomeGenBase biome) {
+        BiomeGenBase[] registry = BiomeGenBase.getBiomeGenArray();
+        return biome != null && biome.biomeID >= 0 && biome.biomeID < registry.length && registry[biome.biomeID] == biome;
+    }
+
+    private static String climateFallback(BiomeGenBase biome) {
+        if (biome.getEnableSnow() || biome.temperature < .15F) return "snow";
+        if (biome.rainfall < .2F && (biome.topBlock == Blocks.sand || biome.temperature > 1F)) return "desert";
         return "plains";
     }
 
@@ -326,7 +404,7 @@ public final class MilitarySites implements IWorldGenerator {
         if (MilitaryRelations.permanentlyHostile(faction) && site.classification == Occupation.Classification.SETTLEMENT) return null;
         int half = site.width / 2;
         if (!populated(world, x - half, z - half, x + half, z + half)) return null;
-        if (overlaps(world, x, z, half, test ? 1 : 12)) return null;
+        if (overlaps(world, x, z, half, test ? 1 : SITE_GAP)) return null;
         MilitarySiteLayout layout = survey(world, x, z, rotation, site);
         for (int retry = 1; tryOtherEntrances && layout == null && retry < 4; retry++) {
             layout = survey(world, x, z, (rotation + retry) & 3, site);
@@ -343,11 +421,18 @@ public final class MilitarySites implements IWorldGenerator {
     }
 
     static boolean populated(World world, int x1, int z1, int x2, int z2) {
-        IChunkProvider provider = world.getChunkProvider();
         for (int cx = x1 >> 4; cx <= x2 >> 4; cx++) for (int cz = z1 >> 4; cz <= z2 >> 4; cz++) {
-            if (!provider.chunkExists(cx, cz) || !provider.provideChunk(cx, cz).isTerrainPopulated) return false;
+            Chunk chunk = loadedChunk(world, cx, cz);
+            if (chunk == null || !chunk.isTerrainPopulated) return false;
         }
         return true;
+    }
+
+    static Chunk loadedChunk(World world, int cx, int cz) {
+        IChunkProvider provider = world.getChunkProvider();
+        if (!provider.chunkExists(cx, cz)) return null;
+        Chunk chunk = provider.provideChunk(cx, cz);
+        return chunk != null && chunk.isChunkLoaded && chunk.xPosition == cx && chunk.zPosition == cz ? chunk : null;
     }
 
     static MilitarySiteLayout survey(World world, int x, int z, int rotation, Definition site) {

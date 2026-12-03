@@ -46,6 +46,8 @@ public final class MilitaryRegions extends WorldSavedData {
 
     int width() { return width; }
 
+    boolean siteSurveyed(int x, int z) { return surveyedSites.contains(key(x, z)); }
+
     boolean beginSite(int x, int z) {
         if (!surveyedSites.add(key(x, z))) return false;
         markDirty();
@@ -166,6 +168,7 @@ public final class MilitaryRegions extends WorldSavedData {
         if (region.lastSupply < 0) {
             region.lastSupply = now;
             region.manpower = budget;
+            markDirty();
         } else if (now - region.lastSupply >= 100) {
             int support = Math.min(8, control(world, key).logistics);
             int spacing = Math.max(100, MilitaryConfig.encounterTicks * 4 / (8 + support));
@@ -173,12 +176,20 @@ public final class MilitaryRegions extends WorldSavedData {
             if (credits > 0) {
                 region.manpower = (int)Math.min(budget, region.manpower + credits);
                 region.lastSupply += credits * spacing;
+                markDirty();
             }
         }
         if (region.manpower < amount) return false;
         region.manpower -= amount;
         markDirty();
         return true;
+    }
+
+    void restoreManpower(long key, int amount) {
+        if (amount <= 0) return;
+        Region region = regions.get(key);
+        region.manpower = Math.min(MilitaryConfig.regionalPopulation, region.manpower + amount);
+        markDirty();
     }
 
     static final class Region {

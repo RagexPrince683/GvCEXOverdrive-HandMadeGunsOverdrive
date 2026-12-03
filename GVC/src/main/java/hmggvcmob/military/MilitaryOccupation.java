@@ -70,6 +70,7 @@ public final class MilitaryOccupation {
         count = Math.min(count, RegionalForces.room(world, key));
         if (!RegionalForces.reserve(world, key, count)) return;
 
+        int spawned = 0;
         for (int i = 0; i < count; i++) {
             EntityMilitaryUnit unit = new EntityMilitaryUnit(world);
             ChunkCoordinates spot = patrol || team != null ? null : standingSpace(world, post.guardPoint, unit);
@@ -88,6 +89,7 @@ public final class MilitaryOccupation {
             unit.setLocationAndAngles(spot.posX + .5, spot.posY, spot.posZ + .5, unit.rotationYaw, 0);
             unit.regional(key, world.getTotalWorldTime() + 54000, post.owner);
             if (!world.spawnEntityInWorld(unit)) continue;
+            spawned++;
             RegionalForces.track(unit);
             if (team == null) {
                 team = PlatoonOBJ.create(unit);
@@ -101,10 +103,11 @@ public final class MilitaryOccupation {
                 unit.setPlatoon(team);
             }
         }
+        regions.restoreManpower(key, count - spawned);
     }
 
     private static ChunkCoordinates standingSpace(World world, int[] spot, EntityLiving entity) {
-        if (spot.length != 3 || !world.getChunkProvider().chunkExists(spot[0] >> 4, spot[2] >> 4)
+        if (spot.length != 3 || MilitarySites.loadedChunk(world, spot[0] >> 4, spot[2] >> 4) == null
                 || !world.isSideSolid(spot[0], spot[1] - 1, spot[2], ForgeDirection.UP)) return null;
         entity.setPosition(spot[0] + .5, spot[1], spot[2] + .5);
         return world.checkNoEntityCollision(entity.boundingBox) && world.getCollidingBoundingBoxes(entity, entity.boundingBox).isEmpty()
@@ -134,7 +137,7 @@ public final class MilitaryOccupation {
             int sx = x + dx;
             int sz = z + dz;
             if ((sameChunk && ((sx >> 4) != (x >> 4) || (sz >> 4) != (z >> 4)))
-                    || !world.getChunkProvider().chunkExists(sx >> 4, sz >> 4)) continue;
+                    || MilitarySites.loadedChunk(world, sx >> 4, sz >> 4) == null) continue;
             for (int level = 0; level <= vertical * 2; level++) {
                 int dy = (level + 1) / 2 * (level % 2 == 0 ? -1 : 1);
                 int sy = y + dy;
