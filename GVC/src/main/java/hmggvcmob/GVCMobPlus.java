@@ -32,14 +32,12 @@ import hmggvcmob.util.SpotObj;
 import hmggvcutil.GVCUtils;
 import net.minecraft.block.Block;
 import net.minecraft.creativetab.CreativeTabs;
-import net.minecraft.entity.EnumCreatureType;
 import net.minecraft.entity.monster.*;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.stats.Achievement;
-import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraftforge.common.AchievementPage;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.config.Configuration;
@@ -210,7 +208,8 @@ public class GVCMobPlus
         Configuration lconf = new Configuration(configFile);
         lconf.load();
         cfg_mob_setCamp = lconf.get("world", "cfg_mob_setCamp", true).getBoolean(true);
-        cfg_noVanillaMob = lconf.get("world", "cfg_noVanillaMob", false).getBoolean(false);
+        cfg_noVanillaMob = lconf.get("world", "cfg_noVanillaMob", true,
+                "Suppress natural vanilla hostile mob spawns in the Overworld. Wildlife and scripted spawns retain their normal rules.").getBoolean(true);
         cfg_modeGorC = lconf.get("render", "cfg_ModeGorC", true).getBoolean(true);
         cfg_infantryReactionTicks = lconf.getInt("reactionTicks", "Infantry AI", 14, 4, 60,
                 "Base delay in ticks between acquiring a target and firing.", "gvc.config.infantry.reaction");
@@ -526,12 +525,6 @@ public class GVCMobPlus
         ++id;
         if (VEHICLES_ENABLED) EntityRegistry.registerModEntity(TU95.class, "TU95", id, this, 250, 3, true);
 
-        if (cfg_noVanillaMob) {
-            for (BiomeGenBase biome : BiomeGenBase.getBiomeGenArray()) {
-                if (biome != null && biome != BiomeGenBase.hell && biome != BiomeGenBase.sky) configureVanillaSpawns(biome);
-            }
-        }
-
         if (MilitaryConfig.legacyRecipes) {
         GameRegistry.addRecipe(new ItemStack(fn_pmcegg, 1),
                 "e",
@@ -674,6 +667,11 @@ public class GVCMobPlus
     }
 
     @Mod.EventHandler
+    public void militaryAboutToStart(cpw.mods.fml.common.event.FMLServerAboutToStartEvent event) {
+        MilitarySystem.beginWorldGeneration();
+    }
+
+    @Mod.EventHandler
     public void militaryServer(FMLServerStartingEvent event) {
         MilitarySystem.start(event);
     }
@@ -681,17 +679,5 @@ public class GVCMobPlus
     @Mod.EventHandler
     public void militaryStopped(FMLServerStoppedEvent event) {
         MilitarySystem.stop();
-    }
-
-    private void configureVanillaSpawns(BiomeGenBase biome) {
-        if(cfg_noVanillaMob){
-            EntityRegistry.removeSpawn(EntityZombie.class, EnumCreatureType.monster, biome);
-            EntityRegistry.removeSpawn(EntityCreeper.class, EnumCreatureType.monster, biome);
-            EntityRegistry.removeSpawn(EntityEnderman.class, EnumCreatureType.monster, biome);
-            EntityRegistry.removeSpawn(EntitySkeleton.class, EnumCreatureType.monster, biome);
-            EntityRegistry.removeSpawn(EntitySlime.class, EnumCreatureType.monster, biome);
-            EntityRegistry.removeSpawn(EntitySpider.class, EnumCreatureType.monster, biome);
-            EntityRegistry.removeSpawn(EntityWitch.class, EnumCreatureType.monster, biome);
-        }
     }
 }

@@ -22,6 +22,7 @@ public final class MilitaryOccupation {
         long phase = now + flag.xCoord * 11L + flag.zCoord * 7L;
         if (Math.floorMod(phase, MilitaryConfig.occupationInterval) != 0) return;
         WorldSavedData_Flag data = WorldSavedData_Flag.get(world);
+        CivilianPopulation.update(world, post, now, data);
         if (post.owner != null && Math.floorMod(phase, MilitaryConfig.occupationInterval * 5L) == 0) FactionStandard.update(world, post);
         if (MilitaryConfig.recruitment) MilitaryTraders.update(world, post, now);
         if (!MilitaryConfig.occupation) return;
@@ -55,7 +56,7 @@ public final class MilitaryOccupation {
     private static void reinforce(World world, Occupation post, boolean patrol) {
         int limit = patrol ? MilitaryConfig.patrolSize : MilitaryConfig.garrisonSize;
         int siteLimit = post.personnelLimit(patrol);
-        if (siteLimit >= 0) limit = Math.min(16, siteLimit * MilitaryConfig.reinforcementPercent / 100);
+        if (siteLimit >= 0) limit = Math.min(patrol ? 16 : 24, siteLimit * MilitaryConfig.reinforcementPercent / 100);
         int rate = patrol ? MilitaryConfig.patrolRate : MilitaryConfig.garrisonRate;
         if (limit == 0 || rate == 0) return;
         PlatoonOBJ team = PlatoonOBJ.find(world, patrol ? post.patrol : post.garrison);

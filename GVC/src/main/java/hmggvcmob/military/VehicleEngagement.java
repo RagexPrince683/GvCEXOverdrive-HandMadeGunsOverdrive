@@ -23,7 +23,9 @@ final class VehicleEngagement {
             EntityMilitaryUnit unit = stations[seat];
             if (unit == null || unit.isGroundPassenger()) continue;
             Contact observed = perception.stationContact(seat);
-            EntityLivingBase target = observed == null ? null : observed.resolve(vehicle.worldObj);
+            Entity target = observed == null ? null : observed.resolveEntity(vehicle.worldObj);
+            boolean hull = MilitaryVehicles.isCombatVehicle(target);
+            if (hull && !MilitaryVehicles.liveCombatVehicle(target)) target = null;
             if (target == null) {
                 MilitaryVehicles.scanStation(vehicle, unit);
                 continue;
@@ -31,7 +33,7 @@ final class VehicleEngagement {
             if (detail == null) detail = new StringBuilder();
             else detail.append(", ");
             detail.append(seat).append(" target=").append(observed.id).append(' ');
-            if (suppressed || !AIInfantryTarget.canEngage(unit, target, Double.POSITIVE_INFINITY)) {
+            if (suppressed || !permitted(unit, target, Double.POSITIVE_INFINITY, now)) {
                 MilitaryVehicles.trackStation(vehicle, unit, observed);
                 detail.append("tracking, fire withheld");
                 continue;
@@ -42,9 +44,9 @@ final class VehicleEngagement {
             if (!local) {
                 boolean fresh = now - observed.observedAt < SquadSightings.FRESH_TICKS;
                 if (fresh && !positionApi) {
-                    Entity hull = MilitaryVehicles.combatTarget(target);
-                    fresh = Math.abs(hull.boundingBox.minY - observed.position.y) <= 1.5
-                            && hull.getDistanceSq(observed.position.x, hull.posY, observed.position.z) <= 2.25;
+                    Entity body = MilitaryVehicles.combatBody(target);
+                    fresh = Math.abs(body.boundingBox.minY - observed.position.y) <= 1.5
+                            && body.getDistanceSq(observed.position.x, body.posY, observed.position.z) <= 2.25;
                 }
                 available &= fresh ? indirect : 0;
             }
@@ -71,6 +73,14 @@ final class VehicleEngagement {
         hullHeading = heading;
         status = ceaseFire ? "cease fire" : fleeing ? "crew retreating" : modes == 0 ? "weapons disabled"
                 : detail == null ? (contact == null ? "scanning" : "observing, no valid firing contact") : detail.toString();
+    }
+
+    static boolean permitted(EntityMilitaryUnit unit, Entity target, double infantryRange, long now) {
+        if (MilitaryVehicles.isCombatVehicle(target)) {
+            return MilitaryVehicles.liveCombatVehicle(target) && MilitaryVehicles.hostileVehicle(unit, target)
+                    && !unit.getPlatoon().ceasesFire() && !unit.getPlatoon().isRouting(now);
+        }
+        return target instanceof EntityLivingBase && AIInfantryTarget.canEngage(unit, (EntityLivingBase)target, infantryRange);
     }
 
     String status() { return status; }

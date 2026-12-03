@@ -40,16 +40,22 @@ public final class MilitaryConfig {
     public static boolean regionalSites, abandonedSites, traderMarkers;
     public static int regionSize, siteSpacing, siteDensity, influenceStrength, spawnBuffer, reinforcementPercent;
     public static boolean fieldworks, borderWorks, factionRoads;
+    public static int minorSiteSpacing, minorSitePercent, townSpacing, townPercent, developmentBonus;
     public static boolean groundVehicles, autoCrewAtSites, operateGroundVehicles, captureGroundVehicles, infantryTransport;
     public static boolean crewDirectFire, crewIndirectFire, crewGuidedFire, crewReassignment;
     public static int crewDecisionInterval, crewReplacementTicks, crewTargetRange, crewRouteInterval, crewRouteNodes, crewRoutesPerTick;
+    public static int crewVehicleAwarenessLimit;
     public static int crewSightInterval, crewSightChecks, contactMemory, infantryAwareness, squadSightRange, crewRelayRange;
     public static float infantryEngagementScale;
     public static int borderPercent, roadLength, roadsPerHub;
     public static int weaponLoot, ammunitionLoot, supplyLoot, reinforcementLootCooldown;
     public static boolean nightPatrols, atlasDiscovery, borderBiome, customBorderProviders;
     public static int encounterTicks, patrolChance, cinderChance, cinderFormation, regionalPopulation, regionalVehicleChance;
+    public static int regionalLocalPopulation, regionalSupplyInterval;
+    public static int civilianPopulationPercent, civilianRegionCap, civilianArrivalTicks, civilianReplacementTicks;
     public static int borderBiomeId, borderBiomeWidth, borderBiomePercent, captureHoldTicks;
+    public static boolean cinderBiome;
+    public static int cinderBiomeId, cinderBiomePercent, frontierVegetation, cinderVegetation;
     public static int[] regionalDimensions;
 
     private MilitaryConfig() {}
@@ -117,8 +123,10 @@ public final class MilitaryConfig {
         crewIndirectFire = config.getBoolean("indirectFire", "Military.GroundVehicles", true, "Permit native artillery fire using a clear ballistic arc.");
         crewGuidedFire = config.getBoolean("guidedFire", "Military.GroundVehicles", true, "Permit native AA/AT seekers after a server-validated lock.");
         crewReassignment = config.getBoolean("seatReplacement", "Military.GroundVehicles", true, "Allow surviving crew to change operating positions.");
-        crewTargetRange = config.getInt("targetRange", "Military.GroundVehicles", 192, 16, 512, "Ground crew optical awareness in blocks. Native weapon range and loaded chunks are independent restrictions.");
+        crewTargetRange = config.getInt("targetRange", "Military.GroundVehicles", 192, 16, 512, "Base optical awareness in blocks. Awareness of vehicle targets also uses mounted weapon reach.");
         crewSightInterval = config.getInt("sightInterval", "Military.GroundVehicles", 4, 2, 12, "Ticks between a crew station's candidate sight checks.");
+        crewVehicleAwarenessLimit = config.getInt("vehicleAwarenessLimit", "Military.GroundVehicles", 640, 32, 1024,
+                "Maximum weapon-derived vehicle awareness in blocks. The base target range still applies. Unloaded chunks are never searched.");
         crewSightChecks = config.getInt("sightChecks", "Military.GroundVehicles", 6, 1, 24, "Maximum candidate sight checks per station update.");
         contactMemory = config.getInt("memoryTicks", "Military.Perception", 240, 40, 1200, "Duration of a previously observed contact, in ticks.");
         squadSightRange = config.getInt("squadSightRange", "Military.Perception", 48, 0, 128, "Maximum distance for squad sighting reports. Zero disables sharing within the squad.");
@@ -132,24 +140,44 @@ public final class MilitaryConfig {
         crewReplacementTicks = config.getInt("seatReplacementTicks", "Military.GroundVehicles", 60, 20, 600, "Minimum ticks between automatic seat changes.");
         abandonedSites = config.getBoolean("abandonedSites", regions, true, "Include unoccupied ruins and abandoned industrial sites.");
         regionSize = config.getInt("regionSizeChunks", regions, 48, 12, 512, "Width of a deterministic faction influence region.");
-        siteSpacing = config.getInt("siteGridChunks", regions, 9, 5, 48, "Width of each grid cell eligible for a site.");
-        siteDensity = config.getInt("candidatePercent", regions, 90, 0, 100, "Percentage of site cells considered before terrain checks.");
+        siteSpacing = config.getInt("siteGridChunks", regions, 8, 5, 48, "Grid spacing in chunks for functional installations.");
+        siteDensity = config.getInt("candidatePercent", regions, 92, 0, 100, "Percentage of installation cells considered before terrain checks.");
+        minorSiteSpacing = config.getInt("minorSiteGridChunks", regions, 4, 3, 16, "Grid spacing in chunks for small regional features.");
+        minorSitePercent = config.getInt("minorSitePercent", regions, 76, 0, 100, "Base candidate percentage for small regional features.");
+        townSpacing = config.getInt("townGridChunks", regions, 30, 14, 96, "Grid spacing in chunks for major towns and Cinder strongholds.");
+        townPercent = config.getInt("townPercent", regions, 67, 0, 100, "Percentage of town cells considered before terrain checks.");
+        developmentBonus = config.getInt("townDevelopmentBonus", regions, 20, 0, 50,
+                "Extra percentage points for minor infrastructure near a planned regional town.");
         influenceStrength = config.getInt("influencePercent", regions, 74, 0, 100, "Strength of neighbouring climate and faction influence on regional assignment.");
         regionalDimensions = config.get(regions, "dimensions", new int[]{0}, "Dimensions eligible for procedural faction civilization and ordinary patrols.").getIntList();
-        encounterTicks = config.getInt("encounterInterval", regions, 400, 100, 7200, "Ticks between encounter attempts for a nearby player.");
-        patrolChance = config.getInt("patrolPercent", regions, 28, 0, 100, "Percentage chance per ordinary encounter attempt.");
+        encounterTicks = config.getInt("encounterInterval", regions, 240, 100, 7200, "Ticks between encounter attempts for a nearby player.");
+        patrolChance = config.getInt("patrolPercent", regions, 68, 0, 100, "Percentage chance per ordinary encounter attempt.");
         nightPatrols = config.getBoolean("ordinaryNightPatrols", regions, true, "Allow ordinary regional forces to patrol at night.");
         cinderChance = config.getInt("cinderNightPercent", regions, 45, 0, 100, "Chance per Overworld night encounter attempt outside Cinder territory.");
         cinderFormation = config.getInt("cinderRegionalFormationSize", regions, 6, 2, 16, "Maximum size of a Cinder-controlled regional formation.");
-        regionalPopulation = config.getInt("regionalPopulationCap", regions, 28, 4, 128, "Maximum loaded regional personnel per region.");
+        regionalPopulation = config.getInt("regionalPopulationCap", regions, 72, 4, 192, "Maximum loaded regional personnel per region.");
+        regionalLocalPopulation = config.getInt("encounterLocalCap", regions, 26, 4, 64, "Local personnel cap for new regional patrols near a candidate position.");
+        regionalSupplyInterval = config.getInt("manpowerRecoveryTicks", regions, 110, 40, 1200, "Base ticks per recovered regional manpower point. Developed supply networks recover faster.");
+        civilianPopulationPercent = config.getInt("civilianPopulationPercent", regions, 100, 0, 150, "Percentage of civilian residents at eligible settlements. Zero stops civilian arrivals.");
+        civilianRegionCap = config.getInt("civilianRegionCap", regions, 64, 0, 192, "Civilian resident slots per region, independent of military manpower.");
+        civilianArrivalTicks = config.getInt("civilianArrivalTicks", regions, 300, 100, 7200, "Ticks between civilian arrivals at a settlement near a player.");
+        civilianReplacementTicks = config.getInt("civilianReplacementTicks", regions, 3600, 400, 72000, "Minimum ticks before a killed civilian can be replaced.");
         regionalVehicleChance = config.getInt("regionalVehiclePercent", regions, 12, 0, 100, "Chance for an eligible installation to dispatch a supported vehicle.");
         atlasDiscovery = config.getBoolean("atlasDiscoveryRequired", regions, true, "Require visiting a chart sector before it is visible on the atlas.");
         borderBiome = config.getBoolean("noMansLand", regions, true, "Generate the physical No Man's Land biome on eligible Overworld frontiers.");
         borderBiomeId = config.get(regions, "noMansLandBiomeId", DEFAULT_BORDER_BIOME_ID,
                 "Biome slot checked against the active registry. Occupied or unavailable slots disable physical No Man's Land.")
                 .getInt(DEFAULT_BORDER_BIOME_ID);
-        borderBiomeWidth = config.getInt("noMansLandHalfWidth", regions, 19, 4, 48, "Approximate half-width of the border in blocks.");
-        borderBiomePercent = config.getInt("noMansLandPercent", regions, 62, 0, 100, "Percentage of eligible hostile frontier segments that change biome.");
+        borderBiomeWidth = config.getInt("noMansLandHalfWidth", regions, 27, 4, 48, "Approximate half-width of the border in blocks.");
+        borderBiomePercent = config.getInt("noMansLandPercent", regions, 86, 0, 100, "Percentage of eligible hostile frontier segments that change biome.");
+        frontierVegetation = config.getInt("frontierVegetationRemoval", regions, 96, 0, 100,
+                "Percentage of ordinary tree and surface vegetation removed in newly generated No Man's Land.");
+        cinderBiome = config.getBoolean("cinderOverworldBiome", regions, true, "Weather new Overworld terrain inside founding Cinder territory.");
+        cinderBiomeId = config.get(regions, "cinderBiomeId", 89,
+                "Cinder biome slot. Occupied or unavailable slots disable the Cinder biome.").getInt(89);
+        cinderBiomePercent = config.getInt("cinderBiomePercent", regions, 96, 0, 100, "Coverage in founding Cinder territory before frontier blending.");
+        cinderVegetation = config.getInt("cinderVegetationRemoval", regions, 92, 0, 100,
+                "Percentage of ordinary tree and surface vegetation removed in newly weathered Cinder territory.");
         customBorderProviders = config.getBoolean("customNoMansLandProviders", regions, false,
                 "Allow No Man's Land biome IDs on third-party terrain with supported biome storage. Surface blocks are kept intact.");
         spawnBuffer = config.getInt("hostileSpawnBufferBlocks", regions, 256, 0, 2048,
@@ -159,17 +187,17 @@ public final class MilitaryConfig {
         borderWorks = config.getBoolean("frontlines", regions, true, "Generate opposing field positions where hostile regions meet.");
         borderPercent = config.getInt("frontlineCandidatePercent", regions, 42, 0, 100, "Chance per eligible border sector before the terrain survey.");
         factionRoads = config.getBoolean("factionRoads", regions, true, "Link nearby faction sites with roads and trails on loaded terrain.");
-        roadLength = config.getInt("maximumRoadLength", regions, 288, 48, 384, "Maximum distance between supply road gates.");
-        roadsPerHub = config.getInt("roadsPerHub", regions, 3, 1, 6, "Maximum direct roads from a regional seat or settlement.");
+        roadLength = config.getInt("maximumRoadLength", regions, 320, 48, 384, "Maximum distance between supply road gates.");
+        roadsPerHub = config.getInt("roadsPerHub", regions, 4, 1, 6, "Maximum direct roads from a regional seat or settlement.");
         reinforceContested = config.getBoolean("reinforceWhileContested", OCCUPATION, false, "Allow an occupied post to receive reinforcements during an attack.");
         factionCapture = config.getBoolean("factionCapture", OCCUPATION, true, "Allow pledged players to claim defeated settlements for their faction.");
         occupationInterval = config.getInt("updateInterval", OCCUPATION, 20, 5, 100, "Ticks between staggered occupation updates.");
-        reinforcementInterval = config.getInt("reinforcementInterval", OCCUPATION, cap(legacyInterval, 20, 72000), 20, 72000, "Ticks between replacement waves for active settlements.");
+        reinforcementInterval = config.getInt("reinforcementInterval", OCCUPATION, cap(Math.min(legacyInterval, 480), 20, 72000), 20, 72000, "Ticks between replacement waves for active settlements.");
         reinforcementDistance = config.getInt("reinforcementDistance", OCCUPATION, 96, 16, 256, "A player must be within this distance to activate reinforcements.");
-        garrisonSize = config.getInt("garrisonSize", OCCUPATION, cap(legacyStrength / 2, 0, 16), 0, 16, "Maximum personnel in a base garrison.");
-        patrolSize = config.getInt("patrolSize", OCCUPATION, cap(legacyStrength / 4, 0, 16), 0, 16, "Maximum personnel in a base patrol.");
-        garrisonRate = config.getInt("garrisonReplacementRate", OCCUPATION, 2, 0, 16, "Maximum new garrison troops per wave.");
-        patrolRate = config.getInt("patrolReplacementRate", OCCUPATION, 1, 0, 16, "Maximum new patrol troops per wave.");
+        garrisonSize = config.getInt("garrisonSize", OCCUPATION, cap(legacyStrength, 0, 24), 0, 24, "Maximum personnel in a base garrison.");
+        patrolSize = config.getInt("patrolSize", OCCUPATION, cap(legacyStrength / 2, 0, 16), 0, 16, "Maximum personnel in a base patrol.");
+        garrisonRate = config.getInt("garrisonReplacementRate", OCCUPATION, 4, 0, 16, "Maximum new garrison troops per wave.");
+        patrolRate = config.getInt("patrolReplacementRate", OCCUPATION, 2, 0, 16, "Maximum new patrol troops per wave.");
         territoryRadius = config.getInt("territoryRadius", OCCUPATION, 48, 16, 128, "Horizontal radius of military territory in blocks.");
         patrolRadius = config.getInt("patrolRadius", OCCUPATION, 24, 8, 64, "Maximum patrol waypoint distance from the beacon.");
         captureStrength = config.getInt("captureStrength", OCCUPATION, 1000, 20, 100000, "Control points per settlement. Players contribute faster than individual troops.");

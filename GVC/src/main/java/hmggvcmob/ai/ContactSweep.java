@@ -16,11 +16,16 @@ import java.util.function.Predicate;
 /** Shared, short-lived discovery snapshots. Each observer resumes in stable entity-ID order. */
 public final class ContactSweep {
     private static final Map<World, Regions> WORLDS = new WeakHashMap<>();
+    private static final int QUERY_SHARE_TICKS = 5;
     private int lastId = Integer.MIN_VALUE, sectors, examined, rejected;
     private int completedSectors, completedChecks, completedFiltered;
     private int candidates;
 
     public static int[] snapshot(Entity observer, double range, int vertical) {
+        return snapshot(observer, range, vertical, EntityLivingBase.class);
+    }
+
+    public static <T extends Entity> int[] snapshot(Entity observer, double range, int vertical, Class<T> type) {
         World world = observer.worldObj;
         long tick = world.getTotalWorldTime();
         int x = MathHelper.floor_double(observer.posX / 16), z = MathHelper.floor_double(observer.posZ / 16);
@@ -28,24 +33,29 @@ public final class ContactSweep {
         int r = (int)Math.ceil(range / 16), h = (vertical + 15) / 16;
         Regions region = WORLDS.computeIfAbsent(world, ignored -> new Regions());
         if (tick >= region.cleanupAt) {
-            region.snapshots.values().removeIf(snapshot -> tick - snapshot.tick > 8);
+            region.snapshots.values().forEach(entries -> entries.values().removeIf(snapshot -> tick - snapshot.tick > 8));
             region.cleanupAt = tick + 16;
         }
-        long key = (x & 0x3fffffL) << 42 | (z & 0x3fffffL) << 20 | (y & 255L) << 12 | (long)r << 6 | h;
-        Snapshot cached = region.snapshots.get(key);
-        if (cached != null && tick - cached.tick <= 5) return cached.ids;
+        long key = (x & 0x3fffffL) << 42 | (z & 0x3fffffL) << 20 | (y & 127L) << 13 | (long)r << 5 | h;
+        Map<Long, Snapshot> entries = region.snapshots.computeIfAbsent(type, ignored -> new HashMap<>());
+        Snapshot cached = entries.get(key);
+        if (cached != null && tick - cached.tick <= QUERY_SHARE_TICKS) return cached.ids;
         // Vanilla's AABB query checks chunkExists before asking an existing chunk for entities.
-        List<?> entities = world.getEntitiesWithinAABB(EntityLivingBase.class, AxisAlignedBB.getBoundingBox(
+        List<?> entities = world.getEntitiesWithinAABB(type, AxisAlignedBB.getBoundingBox(
                 (x - r) * 16, (y - h) * 16, (z - r) * 16, (x + r + 1) * 16, (y + h + 1) * 16, (z + r + 1) * 16));
         int[] ids = new int[entities.size()];
         for (int i = 0; i < ids.length; i++) ids[i] = ((Entity)entities.get(i)).getEntityId();
         Arrays.sort(ids);
-        region.snapshots.put(key, new Snapshot(tick, ids));
+        entries.put(key, new Snapshot(tick, ids));
         return ids;
     }
 
     /** The callback returns true when it spends a visibility check. */
     public void advance(Entity observer, int[] ids, int rays, Predicate<EntityLivingBase> check) {
+        advance(observer, ids, rays, EntityLivingBase.class, check);
+    }
+
+    public <T extends Entity> void advance(Entity observer, int[] ids, int rays, Class<T> type, Predicate<T> check) {
         candidates = ids.length;
         int start = Arrays.binarySearch(ids, lastId);
         start = start < 0 ? -start - 1 : start + 1;
@@ -59,7 +69,7 @@ public final class ContactSweep {
             }
             lastId = ids[index];
             Entity target = observer.worldObj.getEntityByID(lastId);
-            if (target == observer || !(target instanceof EntityLivingBase) || !check.test((EntityLivingBase)target)) {
+            if (target == observer || !type.isInstance(target) || !check.test(type.cast(target))) {
                 rejected++;
                 continue;
             }
@@ -98,7 +108,7 @@ public final class ContactSweep {
     }
 
     private static final class Regions {
-        final Map<Long, Snapshot> snapshots = new HashMap<>();
+        final Map<Class<?>, Map<Long, Snapshot>> snapshots = new HashMap<>();
         long cleanupAt;
     }
 

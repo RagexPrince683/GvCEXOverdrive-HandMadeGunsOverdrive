@@ -2,7 +2,6 @@ package hmggvcmob.military;
 
 import cpw.mods.fml.common.FMLLog;
 import cpw.mods.fml.common.Loader;
-import hmggvcmob.ai.AIInfantryTarget;
 import hmggvcmob.ai.CombatContacts.Contact;
 import hmggvcmob.ai.BattlefieldWithdrawal;
 import hmggvcmob.entity.util.PlatoonOBJ;
@@ -793,7 +792,7 @@ public final class MilitaryVehicles {
             }
         }
         Contact contact = control.perception.update(vehicle, squad, stations, range, modes, now);
-        EntityLivingBase target = contact == null ? null : contact.resolve(vehicle.worldObj);
+        Entity target = contact == null ? null : contact.resolveEntity(vehicle.worldObj);
         int id = target == null ? -1 : target.getEntityId();
         if (id != control.targetId) {
             control.reposition = null;
@@ -841,7 +840,7 @@ public final class MilitaryVehicles {
             goal = transport;
         }
         if (!manual && MilitaryConfig.crewReassignment && now >= control.nextSeatChange) {
-            EntityLivingBase fireTarget = AIInfantryTarget.canEngage(member, target, range + 6) ? target : null;
+            Entity fireTarget = VehicleEngagement.permitted(member, target, range + 6, now) ? target : null;
             control.nextSeatChange = now + (replaceSeat(vehicle, occupants, goal != null, fireTarget, modes)
                     ? MilitaryConfig.crewReplacementTicks : 10);
         }
@@ -923,22 +922,60 @@ public final class MilitaryVehicles {
                 | (MilitaryConfig.crewIndirectFire ? INDIRECT_FIRE : 0) | (MilitaryConfig.crewGuidedFire ? GUIDED_FIRE : 0);
     }
 
-    static boolean recognizes(Entity vehicle, EntityMilitaryUnit observer, EntityLivingBase contact) {
+    static Class<? extends Entity> combatVehicleClass() {
+        return bridge.combatVehicleClass;
+    }
+
+    static double vehicleAwareness(Entity vehicle, double base) {
+        return Math.max(base, call(bridge.awareness, base, vehicle, (double)MilitaryConfig.crewVehicleAwarenessLimit));
+    }
+
+    static boolean recognizes(Entity vehicle, EntityMilitaryUnit observer, Entity contact) {
+        if (bridge.recognizeHull != null) return call(bridge.recognizeHull, false, vehicle, observer, contact);
+        if (!(contact instanceof EntityLivingBase)) return false;
         if (bridge.recognizeFromSeat != null) return call(bridge.recognizeFromSeat, false, vehicle, observer, contact);
         if (bridge.recognize != null) return call(bridge.recognize, false, vehicle, contact);
         return observer.getEntitySenses().canSee(contact);
     }
 
-    static Entity combatTarget(EntityLivingBase contact) {
-        return call(bridge.combatTarget, contact, contact);
+    static Entity combatTarget(Entity contact) {
+        return bridge.combatHull == null || contact == null ? contact : call(bridge.combatHull, contact, contact);
     }
 
-    static boolean stationCanEngage(Entity vehicle, EntityMilitaryUnit operator, EntityLivingBase target, int modes) {
-        return call(bridge.stationCanEngage, false, vehicle, operator, target, modes);
+    static Entity combatBody(Entity contact) {
+        return bridge.combatHull != null || !(contact instanceof EntityLivingBase) ? contact
+                : call(bridge.legacyCombatTarget, contact, contact);
     }
 
-    static String operateStation(Entity vehicle, EntityMilitaryUnit operator, EntityLivingBase target, int modes) {
-        return call(bridge.operate, "unavailable", vehicle, operator, target, modes);
+    static boolean isCombatVehicle(Entity target) {
+        return bridge.combatVehicleClass != null && bridge.combatVehicleClass.isInstance(target);
+    }
+
+    static boolean liveCombatVehicle(Entity target) {
+        return call(bridge.liveCombatHull, false, target);
+    }
+
+    static boolean hostileVehicle(EntityMilitaryUnit source, Entity target) {
+        Entity representative = call(bridge.combatRider, null, target);
+        if (representative instanceof EntityPlayer) {
+            EntityPlayer player = (EntityPlayer)representative;
+            return !player.capabilities.disableDamage && !source.isOnSameTeam(player) && MilitaryRelations.hostile(source, player);
+        }
+        if (representative instanceof EntityLivingBase && MilitaryRelations.faction(representative) != null) {
+            return !source.isOnSameTeam((EntityLivingBase)representative) && MilitaryRelations.hostile(source, representative);
+        }
+        UUID owner = call(bridge.owner, null, target);
+        return owner != null && MilitaryRelations.hostileOwnedVehicle(source, owner);
+    }
+
+    static boolean stationCanEngage(Entity vehicle, EntityMilitaryUnit operator, Entity target, int modes) {
+        if (bridge.stationCanEngageHull != null) return call(bridge.stationCanEngageHull, false, vehicle, operator, target, modes);
+        return target instanceof EntityLivingBase && call(bridge.stationCanEngage, false, vehicle, operator, target, modes);
+    }
+
+    static String operateStation(Entity vehicle, EntityMilitaryUnit operator, Entity target, int modes) {
+        if (bridge.operateHull != null) return call(bridge.operateHull, "unavailable", vehicle, operator, target, modes);
+        return target instanceof EntityLivingBase ? call(bridge.operate, "unavailable", vehicle, operator, target, modes) : "unavailable";
     }
 
     static boolean fireSupportEnabled() {
@@ -1009,7 +1046,7 @@ public final class MilitaryVehicles {
         double standoff = Math.max(8.0, combatStandoff(control.category, range, weapon));
         if (weapon.priority >= VehicleEngagement.Result.AIMING.priority) {
             control.reposition = null;
-            if (range <= standoff + 3) return null;
+            return null;
         }
         if (control.reposition != null && control.tick < control.nextReposition
                 && !"arrived".equals(control.navigation) && !control.route.blocked(control.tick)) return control.reposition;
@@ -1085,7 +1122,7 @@ public final class MilitaryVehicles {
         return call(bridge.sampleTerrain, Double.NaN, vehicle, x, y, z, yaw);
     }
 
-    private static boolean replaceSeat(Entity vehicle, Entity[] occupants, boolean moving, EntityLivingBase target, int modes) {
+    private static boolean replaceSeat(Entity vehicle, Entity[] occupants, boolean moving, Entity target, int modes) {
         if (occupants.length < 2) return false;
         int[] vacancies = call(bridge.vacant, new int[0], vehicle);
         if (moving && occupants[0] == null) {
@@ -1100,7 +1137,7 @@ public final class MilitaryVehicles {
         if (target == null) return false;
         int count = 0;
         for (Entity occupant : occupants) if (assignedOperator(vehicle, occupant) != null) count++;
-        if (call(bridge.canEngage, false, vehicle, occupants, target, modes)) return false;
+        if (crewCanEngage(vehicle, occupants, target, modes)) return false;
         for (int seat : vacancies) {
             if (seat == 0) continue;
             EntityMilitaryUnit loneDriver = assignedOperator(vehicle, occupants[0]);
@@ -1108,11 +1145,16 @@ public final class MilitaryVehicles {
                 Entity[] reassigned = occupants.clone();
                 reassigned[0] = null;
                 reassigned[seat] = loneDriver;
-                if (call(bridge.canEngage, false, vehicle, reassigned, target, modes)
+                if (crewCanEngage(vehicle, reassigned, target, modes)
                         && moveStation(vehicle, loneDriver, seat)) return true;
             }
         }
         return false;
+    }
+
+    private static boolean crewCanEngage(Entity vehicle, Entity[] operators, Entity target, int modes) {
+        if (bridge.crewCanEngageHull != null) return call(bridge.crewCanEngageHull, false, vehicle, operators, target, modes);
+        return target instanceof EntityLivingBase && call(bridge.canEngage, false, vehicle, operators, target, modes);
     }
 
     private static boolean moveStation(Entity vehicle, EntityMilitaryUnit member, int seat) {
@@ -1143,7 +1185,7 @@ public final class MilitaryVehicles {
     }
 
     private static Vector3d transport(Entity vehicle, Control control, EntityMilitaryUnit member, Entity[] occupants,
-                                      Vector3d goal, PlatoonOrder order, EntityLivingBase target, long now) {
+                                      Vector3d goal, PlatoonOrder order, Entity target, long now) {
         if (!"apc".equals(control.category) && !"ifv".equals(control.category)
                 && !"truck".equals(control.category) && !"military_transport".equals(control.category)) return goal;
         UUID owner = member.owner();
@@ -1330,9 +1372,11 @@ public final class MilitaryVehicles {
         final Method category, item, place, crewType, isGroundVehicle, vacant, occupants, mount, vehicleOf, owner, setOwner,
                 passengers, clearRiderPersistence, destroyed, registerOperatorPresentation;
         final Method registerController, vehicleCategory, movementStatus, drivePose, mobility, sampleGround, sampleTerrain, clearanceRadius,
-                combatTarget, canEngage, operate, registerAttackListener, healthFraction, stockDeployment, stationCount,
+                canEngage, operate, registerAttackListener, healthFraction, stockDeployment, stationCount,
                 registerOperatorAim, recognize, recognizeFromSeat, scan, track, stationCanEngage, stationRole,
-                describeIndirect, operateIndirect, placeIndirect;
+                describeIndirect, operateIndirect, placeIndirect, awareness, combatHull, liveCombatHull,
+                combatRider, legacyCombatTarget, recognizeHull, stationCanEngageHull, crewCanEngageHull, operateHull;
+        final Class<? extends Entity> combatVehicleClass;
 
         Bridge() throws ReflectiveOperationException {
             Class<?> api = Class.forName("mcheli.compat.MCH_GroundVehicleApi");
@@ -1367,7 +1411,17 @@ public final class MilitaryVehicles {
             sampleGround = optional(api, "sampleGround", Entity.class, double.class, double.class, double.class, float.class);
             sampleTerrain = optional(api, "sampleGroundTerrain", Entity.class, double.class, double.class, double.class, float.class);
             clearanceRadius = optional(api, "clearanceRadius", Entity.class);
-            combatTarget = optional(api, "combatTarget", EntityLivingBase.class);
+            combatHull = optional(api, "combatTarget", Entity.class);
+            legacyCombatTarget = optional(api, "combatTarget", EntityLivingBase.class);
+            liveCombatHull = optional(api, "liveCombatVehicle", Entity.class);
+            combatRider = optional(api, "combatRider", Entity.class);
+            combatVehicleClass = combatHull == null ? null
+                    : Class.forName("mcheli.aircraft.MCH_EntityBaseVehicle").asSubclass(Entity.class);
+            awareness = optional(api, "awarenessRange", Entity.class, double.class);
+            recognizeHull = optional(api, "recognizeFromSeat", Entity.class, EntityLivingBase.class, Entity.class);
+            stationCanEngageHull = optional(api, "stationCanEngage", Entity.class, EntityLivingBase.class, Entity.class, int.class);
+            operateHull = optional(api, "operate", Entity.class, EntityLivingBase.class, Entity.class, int.class);
+            crewCanEngageHull = optional(api, "canEngage", Entity.class, Entity[].class, Entity.class, int.class);
             canEngage = optional(api, "canEngage", Entity.class, Entity[].class, EntityLivingBase.class, int.class);
             stationCanEngage = optional(api, "stationCanEngage", Entity.class, EntityLivingBase.class, EntityLivingBase.class, int.class);
             stationRole = optional(api, "stationRole", Entity.class, int.class);

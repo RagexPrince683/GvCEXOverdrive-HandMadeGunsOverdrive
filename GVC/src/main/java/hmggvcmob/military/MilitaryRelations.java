@@ -244,9 +244,9 @@ public final class MilitaryRelations {
 
     static String disposition(String first, String second) {
         int score = factionRelation(first, second);
-        return score >= 65 ? "allied" : score > 0 ? "friendly" : score == 0 ? "neutral"
-                : score > HOSTILE ? "rival" : score == -100 && (permanentlyHostile(first) || permanentlyHostile(second))
-                ? "permanent" : "hostile";
+        if (score > 0) return "friendly";
+        if (score > HOSTILE) return "neutral";
+        return permanentlyHostile(first) || permanentlyHostile(second) ? "permanent" : "hostile";
     }
 
     public static int reputation(UUID player, String id) {
@@ -335,6 +335,10 @@ public final class MilitaryRelations {
             return owner != null && hostileToPlayer(owner, opposing) || otherOwner != null && hostileToPlayer(otherOwner, faction);
         }
         return atWar(faction, opposing);
+    }
+
+    static boolean hostileOwnedVehicle(EntityMilitaryUnit crew, UUID owner) {
+        return !owner.equals(combatOwner(crew)) && hostileToPlayer(owner, crew.faction());
     }
 
     private static UUID combatOwner(Entity unit) {

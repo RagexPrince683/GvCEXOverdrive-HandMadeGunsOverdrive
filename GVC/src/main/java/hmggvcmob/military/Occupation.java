@@ -47,6 +47,9 @@ public final class Occupation extends CampObjAndPos {
     int approach;
     int footprint;
     boolean underground;
+    int[] civilianActivities = {}, civilianShelters = {};
+    final Map<Integer, CivilianSlot> civilians = new LinkedHashMap<>();
+    long nextCivilianArrival;
 
     public Occupation(int x, int y, int z, CampObj camp, String type) {
         this(UUID.randomUUID(), x, y, z, camp, type,
@@ -93,6 +96,7 @@ public final class Occupation extends CampObjAndPos {
     String civilization() { return civilization; }
 
     int regionalValue() {
+        if ("landmark".equals(hierarchy)) return 0;
         if ("command".equals(hierarchy)) return 15;
         if (classification == Classification.SETTLEMENT) return 7 + Math.max(0, garrisonLimit) / 3;
         if (classification == Classification.HOSTILE) return 4 + Math.max(0, garrisonLimit) / 3;
@@ -103,7 +107,8 @@ public final class Occupation extends CampObjAndPos {
         MilitarySites.Definition definition = MilitarySites.definition(type);
         if (definition == null) return 0;
         switch (definition.layout) {
-            case "DEPOT": case "SUPPLY_TOWN": return 3;
+            case "REGIONAL_TOWN": return 5;
+            case "DEPOT": case "SUPPLY_TOWN": case "FORWARD_BASE": return 3;
             case "FARM": case "MARKET": case "CONTRACT_YARD": case "BREACH": return 2;
             default: return classification == Classification.SETTLEMENT ? 1 : 0;
         }
@@ -120,7 +125,7 @@ public final class Occupation extends CampObjAndPos {
     int pricePercent() { return sitePrice; }
     void configureRegion(int price, int staffing, String[] equipment, String[] quests) {
         sitePrice = sitePrice * price / 100;
-        garrisonLimit = Math.min(16, (garrisonLimit * staffing + 50) / 100);
+        garrisonLimit = Math.min(24, (garrisonLimit * staffing + 50) / 100);
         patrolLimit = Math.min(16, (patrolLimit * staffing + 50) / 100);
         if (equipment.length > 0) this.equipment = equipment;
         if (quests.length > 0) this.quests = quests;
@@ -204,6 +209,20 @@ public final class Occupation extends CampObjAndPos {
         tag.setTag("TraderLocations", locations);
         tag.setLong("NextReinforcement", nextReinforcement);
         tag.setLong("NextSpoils", nextSpoils);
+        if (civilianActivities.length > 0) tag.setIntArray("CivilianActivities", civilianActivities);
+        if (civilianShelters.length > 0) tag.setIntArray("CivilianShelters", civilianShelters);
+        if (!civilians.isEmpty()) {
+            NBTTagList residents = new NBTTagList();
+            for (Map.Entry<Integer, CivilianSlot> entry : civilians.entrySet()) {
+                NBTTagCompound resident = new NBTTagCompound();
+                resident.setInteger("Slot", entry.getKey());
+                if (entry.getValue().entity != null) resident.setString("Entity", entry.getValue().entity.toString());
+                resident.setLong("Replacement", entry.getValue().replacement);
+                residents.appendTag(resident);
+            }
+            tag.setTag("Civilians", residents);
+        }
+        tag.setLong("NextCivilianArrival", nextCivilianArrival);
         return tag;
     }
 
@@ -240,7 +259,7 @@ public final class Occupation extends CampObjAndPos {
         }
         if (tag.hasKey("Capturable")) result.capture = tag.getBoolean("Capturable");
         if (tag.hasKey("BeaconService")) result.beacon = tag.getBoolean("BeaconService");
-        if (tag.hasKey("GarrisonLimit")) result.garrisonLimit = MathHelper.clamp_int(tag.getInteger("GarrisonLimit"), -1, 16);
+        if (tag.hasKey("GarrisonLimit")) result.garrisonLimit = MathHelper.clamp_int(tag.getInteger("GarrisonLimit"), -1, 24);
         if (tag.hasKey("PatrolLimit")) result.patrolLimit = MathHelper.clamp_int(tag.getInteger("PatrolLimit"), -1, 16);
         if (tag.hasKey("SitePrice")) result.sitePrice = MathHelper.clamp_int(tag.getInteger("SitePrice"), 6, 1600);
         if (MilitaryRelations.validId(tag.getString("Hierarchy"))) result.hierarchy = tag.getString("Hierarchy");
@@ -262,7 +281,30 @@ public final class Occupation extends CampObjAndPos {
         }
         result.nextReinforcement = tag.getLong("NextReinforcement");
         result.nextSpoils = tag.getLong("NextSpoils");
+        result.civilianActivities = readCivilianPoints(tag, "CivilianActivities");
+        result.civilianShelters = readCivilianPoints(tag, "CivilianShelters");
+        result.nextCivilianArrival = tag.getLong("NextCivilianArrival");
+        NBTTagList residents = tag.getTagList("Civilians", 10);
+        for (int i = 0; i < Math.min(CivilianPopulation.MAX_RESIDENTS, residents.tagCount()); i++) {
+            NBTTagCompound resident = residents.getCompoundTagAt(i);
+            int slot = resident.getInteger("Slot");
+            if (slot < 0 || slot >= CivilianPopulation.MAX_RESIDENTS) continue;
+            CivilianSlot entry = new CivilianSlot();
+            entry.entity = MilitaryEconomy.parseUuid(resident.getString("Entity"));
+            entry.replacement = resident.getLong("Replacement");
+            result.civilians.putIfAbsent(slot, entry);
+        }
         return result;
+    }
+
+    private static int[] readCivilianPoints(NBTTagCompound tag, String key) {
+        int[] points = tag.getIntArray(key);
+        return points.length <= 30 && points.length % 3 == 0 ? points : new int[0];
+    }
+
+    static final class CivilianSlot {
+        UUID entity;
+        long replacement;
     }
 
     private static int[] readPoint(NBTTagCompound tag, String key) {

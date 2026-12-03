@@ -24,7 +24,7 @@ public abstract class RenderInfantry extends RenderBiped {
         this(new GVCModelGuerrilla());
     }
 
-    private RenderInfantry(GVCModelGuerrilla model) {
+    protected RenderInfantry(GVCModelGuerrilla model) {
         super(model, 0.5F);
         infantryModel = model;
     }

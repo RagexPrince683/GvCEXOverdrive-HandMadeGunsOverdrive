@@ -27,11 +27,11 @@ public final class MilitaryNetwork {
             QUEST = 16, COMMAND_SUPPORT_MENU = 17, ATLAS_REFRESH = 18, ATLAS_SITE = 19;
     public static final int COMMAND_MENU_WINDOW = -1, COMMAND_MARKER_WINDOW = -2, MANUAL_WINDOW = -3;
     public static final int ALLEGIANCE_WINDOW = -4, COMMAND_SUPPORT_WINDOW = -5;
-    public static final int ATLAS_WINDOW = -6;
+    public static final int ATLAS_WINDOW = -6, QUEST_MARKERS_WINDOW = -7;
     static final int GUI = 21;
     private static final SimpleNetworkWrapper CHANNEL = NetworkRegistry.INSTANCE.newSimpleChannel("GVCMilitary");
     private static final Map<UUID, Pending> PENDING = new ConcurrentHashMap<>();
-    private static final Map<UUID, NBTTagCompound> HUD_SNAPSHOTS = new HashMap<>();
+    private static final Map<UUID, NBTTagCompound> HUD_SNAPSHOTS = new HashMap<>(), QUEST_MARKERS = new HashMap<>();
 
     private MilitaryNetwork() {}
 
@@ -88,7 +88,15 @@ public final class MilitaryNetwork {
         }
     }
 
-    static void removeReputationHud(UUID player) { HUD_SNAPSHOTS.remove(player); }
+    static void updateQuestMarkers(EntityPlayerMP player) {
+        NBTTagCompound tag = MilitaryQuests.markerSnapshot(player);
+        if (!tag.equals(QUEST_MARKERS.put(player.getUniqueID(), tag))) send(player, QUEST_MARKERS_WINDOW, tag);
+    }
+
+    static void removeReputationHud(UUID player) {
+        HUD_SNAPSHOTS.remove(player);
+        QUEST_MARKERS.remove(player);
+    }
 
     static void drain() {
         if (PENDING.isEmpty()) return;
@@ -135,6 +143,7 @@ public final class MilitaryNetwork {
     static void clear() {
         PENDING.clear();
         HUD_SNAPSHOTS.clear();
+        QUEST_MARKERS.clear();
     }
 
     private static void deliver(MilitaryContainer container, Request request) {

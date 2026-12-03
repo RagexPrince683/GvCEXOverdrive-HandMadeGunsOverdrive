@@ -69,8 +69,9 @@ public final class RegionalForces {
 
     private static void attempt(World world, EntityPlayer player, long now, boolean night, boolean nether) {
         int px = MathHelper.floor_double(player.posX), pz = MathHelper.floor_double(player.posZ);
-        int dx = world.rand.nextInt(101) - 50, dz = world.rand.nextInt(101) - 50;
-        if (dx * dx + dz * dz < 25 * 25) return;
+        double bearing = world.rand.nextDouble() * Math.PI * 2;
+        int distance = 32 + world.rand.nextInt(36);
+        int dx = (int)Math.round(distance * Math.cos(bearing)), dz = (int)Math.round(distance * Math.sin(bearing));
         int x = px + dx, z = pz + dz;
         if (MilitarySites.loadedChunk(world, x >> 4, z >> 4) == null) return;
         String climate = MilitarySites.biome(world, x, z);
@@ -81,7 +82,7 @@ public final class RegionalForces {
         long key = regions.key(world, x, z);
         if (room(world, key) <= 0) return;
         AxisAlignedBB local = AxisAlignedBB.getBoundingBox(x - 48, y - 16, z - 48, x + 49, y + 17, z + 49);
-        if (world.getEntitiesWithinAABB(EntityMilitaryUnit.class, local).size() >= 16) return;
+        if (world.getEntitiesWithinAABB(EntityMilitaryUnit.class, local).size() >= MilitaryConfig.regionalLocalPopulation) return;
         MilitaryRegions.Region state = regions.establish(world, key);
         if (nether) {
             if (MilitaryRelations.available(MilitaryRelations.CINDER) && now >= state.nextRaid
@@ -110,12 +111,15 @@ public final class RegionalForces {
                 }
             }
         }
-        if (raiding || now < state.nextPatrol || night && !MilitaryConfig.nightPatrols
-                || !MilitaryRelations.available(power.faction) || world.rand.nextInt(100) >= MilitaryConfig.patrolChance) return;
+        if (now < state.nextPatrol || !MilitaryRelations.available(power.faction)) return;
+        if (night && !raiding && !MilitaryConfig.nightPatrols) return;
+        int activity = Math.min(24, control.logistics * 3 + (control.contested ? 10 : 0));
+        if (world.rand.nextInt(100) >= Math.min(100, MilitaryConfig.patrolChance + activity)) return;
         if (site != null && (!garrisonReady(world, site) || site.attacked)) return;
         if (site == null && power.owner == null && !MilitarySites.eligible(power.faction, climate)) return;
         if (power.owner != null && control.influence.getOrDefault(power, 0) < 2) return;
-        int count = site == null ? 2 : Math.min(4, 1 + site.regionalValue() / 3);
+        int count = raiding ? MilitaryConfig.cinderFormation
+                : site == null ? (control.contested ? 4 : 3) : Math.min(6, 3 + site.regionalValue() / 3);
         if (deploy(world, key, x, y, z, power, count, site)) {
             state.nextPatrol = now + MilitaryConfig.encounterTicks * 2L;
             regions.markDirty();

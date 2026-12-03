@@ -205,8 +205,7 @@ public final class MilitaryContainer extends Container {
         }
         Entity entity = isRecruitment() ? player.worldObj.getEntityByID(traderId) : null;
         EntityMilitaryTrader trader = entity instanceof EntityMilitaryTrader ? (EntityMilitaryTrader)entity : null;
-        String faction = entity == null ? "" : MilitaryRelations.faction(entity);
-        if (faction == null) faction = "";
+        String faction = MilitaryQuests.faction(entity);
         MilitaryEconomy economy = MilitaryEconomy.get();
         MilitaryEconomy.Account account = economy.account(owner.getUniqueID());
         long now = MilitaryEconomy.now();

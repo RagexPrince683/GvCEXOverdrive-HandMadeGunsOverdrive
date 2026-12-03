@@ -71,7 +71,7 @@ public final class MilitaryRoads extends WorldSavedData {
 
     private static boolean usable(Occupation post) {
         return post != null && post.entrance.length == 3 && post.occupied() && !post.faction().isEmpty()
-                && post.classification() == Occupation.Classification.SETTLEMENT;
+                && post.classification() != Occupation.Classification.ABANDONED && !"landmark".equals(post.hierarchy);
     }
 
     private static boolean fortress(Occupation post) {

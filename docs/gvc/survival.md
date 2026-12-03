@@ -21,7 +21,7 @@ Temperate, snowy, dry, tropical, woodland, mountain, savanna and coastal uniform
 
 ### Default diplomacy
 
-Relations are symmetric. Scores of 65 or higher mean allied. Positive scores below 65 mean friendly. Zero means neutral. Scores from ?1 to ?39 mean rivalry. Scores of ?40 or lower mean hostility. The Cinder Raiders always have ?100 against other factions. Player standing is separate and starts at zero with the Insurgency. Cinder standing is permanently hostile.
+Relations are symmetric. Positive scores are friendly. Scores of −40 or lower are hostile, and intermediate nonpositive scores are neutral. Cinder Raiders are always hostile to other factions. Player reputation stays separate. Maritime ports trade with Boreal and contest the Orkhon river routes. Dunewatch and the Crown contest the dryland wells.
 
 | | Maritime | Boreal | Insurgency | Orkhon | Northline | Free Company | Crossroads | Dunewatch | Cinder | Charter |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -72,3 +72,25 @@ Use `regions.json` to overlay faction ownership preferences or suppress procedur
 ```
 
 This overhaul is intended for fresh world and configuration directories. Save and restart persistence applies to worlds created by this version. Client and server need matching GVC Overdrive and Handmade Guns Overdrive builds. MCHeli is optional.
+
+### Regional infrastructure and quests
+
+Waystations and local works use a separate four-chunk grid. Functional installations use the eight-chunk installation grid, with frontier sectors giving defensive layouts more weight. Major towns and Cinder citadels use a separate thirty-chunk grid. Nearby small sites receive a development bonus around planned town centers. Paths connect eligible same-faction sites as their terrain becomes available. Large layouts wait for the site and adjacent decoration chunks to populate.
+
+Major towns have quartermaster, contract, weapons, ammunition, resources, general goods, and recruitment stations. Recruitment and quartermaster services also expose the existing eligible vehicle purchases. Cinder citadels have their own garrisons and depots. Use the Military.Regions settings to tune town spacing, each candidate tier, local population pressure, and manpower recovery.
+
+Roadside and settled populations share the regional cap. Local density constrains encounters even when the regional reserve has capacity. Default natural vanilla monster spawning is suppressed in the Overworld. Wildlife, scripted spawns, dungeon spawners, and other dimensions follow their existing rules. Set world.cfg_noVanillaMob to false to restore natural vanilla hostiles.
+
+No Man's Land has sparse vegetation, damaged soil, craters, and frontline works. Cinder Marches appear inside founding Cinder territory, with a blend toward hostile borders. The physical biomes check their configurable IDs against the active registry and use supported chunk biome storage. When available, UAB supplies blackstone, basalt, and magma. Ordinary terrain uses the full surface treatment. Third-party providers keep their terrain by default, with optional biome labeling where compatible. Changing faction ownership leaves physical terrain in place.
+
+Individual soldiers, traders and some adult civilians can offer one personal contract. A gold exclamation mark shows an available offer and a green check shows a turn-in for the viewing player. Offer chances vary by role and stay stable for the player and provider through an offer cycle of three in-game days by default. Trader station identity survives replacement. After the recovery period, the issuing faction's contract desk can also accept a completed contract. Smaller settlements use an available quartermaster or another quest trader as their recovery desk. Use `gvc-military/quests.json` to adjust `roleProviderPercent`, `offerRefreshDays` and `providerRecoveryTicks`. An explicit `providerPercent` supplies the default for roles without an override.
+
+### Civilians and conversation
+
+Major towns can support 16 residents by default. Farms, lodges, markets and supply settlements have smaller groups. Forward bases and depots may have one adult worker. Civilian population, arrivals and replacement use the `civilianPopulationPercent`, `civilianRegionCap`, `civilianArrivalTicks` and `civilianReplacementTicks` settings under `military.regions`. These settings use settlement resident slots and leave military manpower available for patrols and reinforcement. Civilians travel between safe local destinations and look for shelter during danger or after dark. Their appearance reflects the town's culture and climate.
+
+Faces, clothing and headgear vary by person, faction and assignment. Adult female civilians, military personnel and traders use a shaped torso with the same fabric and workwear as their outfit. Children keep their own shorter body model. Equipped chest armor takes precedence over a soldier's clothing profile.
+
+Right-click to talk to a civilian or soldier. Sneak-right-click to talk without opening a trader's services or an eligible contract. Unpledged soldiers who can be mobilized retain their existing mobilization interaction. Conversations use player standing, faction, occupation, the location and available quests. Server owners can edit `gvc-military/dialogue.json` to choose the translation keys used by each pool. Keys can address a generic context, a role and context, or a faction with an optional role and context. Put the corresponding translations under `gvc.dialogue` in a resource pack. The `talkCooldownTicks` setting limits chat per visitor.
+
+New trench networks survey both entrances and the floor of every connected corridor. They follow local contours with at most one block of rise per step, limit excavation and reinforce the bank along cut corridors. If the footprint crosses an abrupt cliff or lacks a walkable approach, generation can try a different entrance rotation or reject the site.

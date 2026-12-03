@@ -14,11 +14,13 @@ import net.minecraft.world.World;
 import net.minecraft.world.biome.BiomeGenBase;
 
 import java.util.Arrays;
+import java.util.ArrayDeque;
 import java.util.Random;
 
 final class MilitarySiteLayout {
     private enum Layout { CHECKPOINT, TOWER, BARRACKS, HEADQUARTERS, TRENCH, FARM, DEPOT, CONTRACT_YARD,
         MARKET, RELAY, LODGE, RIG, WAREHOUSE_RUIN, DERELICT_RIG, DISTRICT, VILLAGE_OFFICE, FORTRESS, SUPPLY_TOWN, BREACH,
+        REGIONAL_TOWN, FORWARD_BASE, TRENCH_NETWORK, WAYSTATION, CINDER_CITADEL,
         FIGHTING_PITS, COVERED_NEST, TRENCH_LINE, BUNKER, RIDGE_POST, BARRIER, TUNNEL_HIDEOUT, TUNNEL_COMPOUND }
     private enum Palette { ADAPTIVE, STANDARDIZED, IMPROVISED, INDUSTRIAL, SALVAGED, CIVILIAN, SANDSTONE, ALPINE, BOREAL, IMPERIAL, NETHER }
 
@@ -35,6 +37,9 @@ final class MilitarySiteLayout {
     private final boolean alternate;
     final int floor;
     private MilitaryFieldworks works;
+    private int[][] trenchGrade;
+    private static final int OUTSIDE_TRENCH = Integer.MIN_VALUE;
+    private static final int[] BANK_X = {1, -1, 0, 0}, BANK_Z = {0, 0, 1, -1};
     private int[] cache;
     static final int MAX_WIDTH = 81;
     private static final int MAX_RISE = 18;
@@ -45,6 +50,9 @@ final class MilitarySiteLayout {
             Palette.valueOf(palette.toUpperCase(java.util.Locale.ROOT));
             int minimum;
             switch (Layout.valueOf(layout)) {
+                case REGIONAL_TOWN: case CINDER_CITADEL: minimum = 61; break;
+                case FORWARD_BASE: minimum = 39; break;
+                case TRENCH_NETWORK: minimum = 31; break;
                 case DISTRICT: minimum = 37; break;
                 case FORTRESS: minimum = 57; break;
                 case SUPPLY_TOWN: minimum = 45; break;
@@ -71,7 +79,8 @@ final class MilitarySiteLayout {
         boolean offshore = "RIG".equals(site.layout) || "DERELICT_RIG".equals(site.layout);
         boolean dryRig = offshore && preview && !"ocean".equals(biome);
         boolean sea = offshore && !dryRig;
-        boolean precinct = "FORTRESS".equals(site.layout) || "SUPPLY_TOWN".equals(site.layout) || "DISTRICT".equals(site.layout);
+        boolean precinct = "FORTRESS".equals(site.layout) || "SUPPLY_TOWN".equals(site.layout) || "DISTRICT".equals(site.layout)
+                || "REGIONAL_TOWN".equals(site.layout) || "CINDER_CITADEL".equals(site.layout) || "FORWARD_BASE".equals(site.layout);
         int[][] heights = new int[site.width][site.width];
         int[][] clearance = sea ? null : new int[site.width][site.width];
         int[] samples = new int[site.width * site.width];
@@ -80,7 +89,7 @@ final class MilitarySiteLayout {
             int sx = x + dx, sz = z + dz;
             int top = surfaceTop(world, sx, sz);
             int y = top;
-            while (y > 1 && vegetation(world.getBlock(sx, y, sz))) y--;
+            while (y > 1 && vegetation(world, sx, y, sz)) y--;
             Block surface = world.getBlock(sx, y, sz);
             if (sea) {
                 if (surface.getMaterial() != Material.water || !"ocean".equals(biome)) return null;
@@ -100,9 +109,11 @@ final class MilitarySiteLayout {
                         surface = world.getBlock(sx, --y, sz);
                     } while (y > bottom && surface.getMaterial() == Material.water);
                 }
-                if (!(natural(surface, local) || precinct && ore(surface)) || top - y > (site.fieldwork ? 36 : 18)
+                if (!(natural(surface, local) || precinct && ore(surface)) || top - y > 64
                         || y >= world.getActualHeight() - MAX_RISE - (dryRig ? 4 : 0)) return null;
-                for (int dy = 1; dy <= 3; dy++) {
+
+                int foundationDepth = "TRENCH_NETWORK".equals(site.layout) ? 8 : 3;
+                for (int dy = 1; dy <= foundationDepth; dy++) {
                     Block below = world.getBlock(sx, y - dy, sz);
                     if (below.hasTileEntity(world.getBlockMetadata(sx, y - dy, sz))) return null;
                 }
@@ -121,15 +132,20 @@ final class MilitarySiteLayout {
         Arrays.sort(samples);
         int grade = samples[samples.length / 2];
         int floor = sea ? water + 4 : dryRig ? grade + 4 : grade;
-        if (!sea && (highestPocket > grade || grade - samples[0] > site.slope
-                || samples[samples.length - 1] - grade > site.slope)) return null;
+        boolean town = "REGIONAL_TOWN".equals(site.layout) || "CINDER_CITADEL".equals(site.layout);
+        int rise = site.slope + (town ? 4 : 0);
+        if (!sea && (highestPocket > grade || grade - samples[0] > rise
+                || samples[samples.length - 1] - grade > rise)) return null;
         if (dryRig && samples[0] != samples[samples.length - 1]) return null;
         MilitarySiteLayout plan = new MilitarySiteLayout(world, site, x, z, turn, r, heights, clearance,
                 floor, offshore, dryRig, biome);
         if (plan.layout.ordinal() >= Layout.FIGHTING_PITS.ordinal()) {
             plan.works = new MilitaryFieldworks(plan, biome);
             if (!plan.works.survey()) return null;
-        } else if (!offshore && (!plan.accessibleEdge(-r) || plan.layout == Layout.SUPPLY_TOWN && !plan.accessibleEdge(r))) {
+        } else if (plan.layout == Layout.TRENCH_NETWORK) {
+            if (!plan.gradeTrench()) return null;
+        } else if (!offshore && (!plan.accessibleEdge(-r)
+                || (plan.layout == Layout.SUPPLY_TOWN || plan.layout == Layout.REGIONAL_TOWN) && !plan.accessibleEdge(r))) {
             return null;
         }
         return plan;
@@ -176,14 +192,20 @@ final class MilitarySiteLayout {
             works.build(post, random);
         } else {
             if (offshore) deck();
-            else ground();
-            if (!offshore && layout != Layout.VILLAGE_OFFICE) path(-1, -r + 1, 1, r - 2);
+            else if (layout != Layout.TRENCH_NETWORK) {
+                ground();
+                clearApproach(-r);
+                if (layout == Layout.REGIONAL_TOWN || layout == Layout.SUPPLY_TOWN) clearApproach(r);
+            }
+            if (!offshore && layout != Layout.VILLAGE_OFFICE && layout != Layout.TRENCH_NETWORK) path(-1, -r + 1, 1, r - 2);
             if (!offshore && post != null) {
-                int lip = Math.max(-1, Math.min(1, surface(0, -r)));
+
+                int lip = layout == Layout.TRENCH_NETWORK ? trenchGrade[r][0] : Math.max(-1, Math.min(1, surface(0, -r)));
                 post.entrance = point(0, lip + 1, -r);
                 post.approach = turn;
-                if (layout == Layout.SUPPLY_TOWN) {
-                    lip = Math.max(-1, Math.min(1, surface(0, r)));
+
+                if (layout == Layout.SUPPLY_TOWN || layout == Layout.REGIONAL_TOWN || layout == Layout.TRENCH_NETWORK) {
+                    lip = layout == Layout.TRENCH_NETWORK ? trenchGrade[r][r * 2] : Math.max(-1, Math.min(1, surface(0, r)));
                     post.rearEntrance = point(0, lip + 1, r);
                 }
             }
@@ -210,6 +232,11 @@ final class MilitarySiteLayout {
             case FORTRESS: fortress(); break;
             case SUPPLY_TOWN: supplyTown(); break;
             case BREACH: breach(); break;
+            case REGIONAL_TOWN: regionalTown(); break;
+            case FORWARD_BASE: forwardBase(); break;
+            case TRENCH_NETWORK: trenchNetwork(); break;
+            case WAYSTATION: waystation(); break;
+            case CINDER_CITADEL: cinderCitadel(); break;
             }
         }
         if (post == null) return;
@@ -234,11 +261,15 @@ final class MilitarySiteLayout {
                 post.addTrader(location);
             }
         }
+        civilianDestinations(post);
         loot(random);
         spawnScavengers();
     }
 
-    int anchorY() { return floor + (works == null ? 1 : works.anchor()); }
+
+    int anchorY() {
+        return floor + (layout == Layout.TRENCH_NETWORK ? surface(0, 0) + 1 : works == null ? 1 : works.anchor());
+    }
 
     int surface(int px, int pz) {
         return heights[r + rotateX(px, pz, turn)][r + rotateZ(px, pz, turn)] - floor;
@@ -246,6 +277,46 @@ final class MilitarySiteLayout {
 
     int[] point(int px, int py, int pz) {
         return new int[]{x + rotateX(px, pz, turn), floor + py, z + rotateZ(px, pz, turn)};
+    }
+
+    private void civilianDestinations(Occupation post) {
+        switch (layout) {
+            case REGIONAL_TOWN:
+                post.civilianActivities = civilianPoints(-6, 0, 6, 0, -12, 4, 12, 4, 1, -18, -5, 16, 6, 16, 0, 24);
+                post.civilianShelters = civilianPoints(-9, -12, -17, -12, -9, 25, -19, 25, -15, 10);
+                break;
+            case MARKET:
+                post.civilianActivities = civilianPoints(-3, -1, 3, 1, 0, 2, 6, -2);
+                post.civilianShelters = civilianPoints(-3, 5, 4, 5);
+                break;
+            case FARM:
+                post.civilianActivities = civilianPoints(-4, -2, 4, -1, -3, 2, 0, 3);
+                post.civilianShelters = civilianPoints(-4, 3, -3, 3, 4, 4);
+                break;
+            case LODGE:
+                post.civilianActivities = civilianPoints(0, 0, 2, 1, -4, 1);
+                post.civilianShelters = civilianPoints(0, 5, -3, 4, 2, 4);
+                break;
+            case FORWARD_BASE:
+                post.civilianActivities = civilianPoints(7, -4, 13, 6, 10, -3);
+                post.civilianShelters = civilianPoints(9, -8, 10, -7);
+                break;
+            case SUPPLY_TOWN:
+                post.civilianActivities = civilianPoints(2, 4, -5, 5, 1, -4, 8, 4);
+                post.civilianShelters = civilianPoints(-8, -9, -10, 10, 8, 10);
+                break;
+            default:
+                break;
+        }
+    }
+
+    private int[] civilianPoints(int... coordinates) {
+        int[] result = new int[coordinates.length / 2 * 3];
+        for (int i = 0; i < coordinates.length / 2; i++) {
+            int[] position = point(coordinates[i * 2], 1, coordinates[i * 2 + 1]);
+            System.arraycopy(position, 0, result, i * 3, 3);
+        }
+        return result;
     }
 
     boolean hasArtilleryPad() {
@@ -271,7 +342,9 @@ final class MilitarySiteLayout {
 
     private boolean accessibleEdge(int edge) {
         for (int px = -1; px <= 1; px++) {
-            if (Math.abs(surface(px, edge)) > 2) return false;
+
+            int tolerance = layout == Layout.REGIONAL_TOWN || layout == Layout.CINDER_CITADEL ? 4 : 2;
+            if (Math.abs(surface(px, edge)) > tolerance) return false;
         }
         return true;
     }
@@ -287,7 +360,10 @@ final class MilitarySiteLayout {
                     for (int dy = ground + 1; dy < lip; dy++) put(dx, dy, dz, frame);
                     put(dx, lip, dz, walkway);
                 }
-                else if (ground >= -1 && ground <= 1) continue;
+                else if (ground >= -1 && ground <= 1) {
+                    for (int dy = ground + 1; dy <= top; dy++) put(dx, dy, dz, Blocks.air);
+                    continue;
+                }
                 else {
                     for (int dy = ground; dy < lip; dy++) put(dx, dy, dz, frame);
                     put(dx, lip, dz, frame);
@@ -299,6 +375,33 @@ final class MilitarySiteLayout {
             for (int dy = ground + 1; dy < 0; dy++) put(dx, dy, dz, frame);
             put(dx, 0, dz, ore(landscape) ? Blocks.stone : landscape);
             for (int dy = 1; dy <= top; dy++) put(dx, dy, dz, Blocks.air);
+        }
+    }
+
+    private void clearApproach(int edge) {
+        int direction = Integer.signum(edge);
+        int lanes = layout == Layout.REGIONAL_TOWN || layout == Layout.FORWARD_BASE ? 3 : 1;
+        for (int step = 1; step <= 7; step++) for (int px = -lanes - 1; px <= lanes + 1; px++) {
+            int pz = edge + direction * step;
+            int wx = x + rotateX(px, pz, turn), wz = z + rotateZ(px, pz, turn);
+            if (MilitarySites.loadedChunk(world, wx >> 4, wz >> 4) == null) continue;
+            int top = surfaceTop(world, wx, wz);
+            int bottom = top;
+            while (bottom > 1 && vegetation(world, wx, bottom, wz)) bottom--;
+            BiomeGenBase biome = world.getWorldChunkManager().getBiomeGenAt(wx, wz);
+            if (!natural(world.getBlock(wx, bottom, wz), biome) || top - bottom > 48) continue;
+            for (int dy = bottom + 1; dy <= top; dy++) {
+                if (vegetation(world, wx, dy, wz)) world.setBlock(wx, dy, wz, Blocks.air, 0, 2);
+            }
+            if (Math.abs(px) <= lanes && Math.abs(bottom - floor) <= step + 3) {
+                int grade = Math.max(floor - step, Math.min(floor + step, bottom));
+                if (Math.abs(grade - bottom) > 3) continue;
+                for (int y = bottom; y < grade; y++) world.setBlock(wx, y, wz, frame, 0, 2);
+                for (int y = grade + 1; y <= bottom; y++) {
+                    if (natural(world.getBlock(wx, y, wz), biome)) world.setBlock(wx, y, wz, Blocks.air, 0, 2);
+                }
+                world.setBlock(wx, grade, wz, walkway, 0, 2);
+            }
         }
     }
 
@@ -889,6 +992,287 @@ final class MilitarySiteLayout {
         }
     }
 
+    private void regionalTown() {
+        int edge = r - 4;
+
+        boolean industrial = palette == Palette.INDUSTRIAL || palette == Palette.STANDARDIZED || palette == Palette.BOREAL
+                || "maritime".equals(site.faction);
+        boolean courtyards = palette == Palette.IMPERIAL || palette == Palette.SANDSTONE;
+        Shape house = courtyards ? Shape.HIP : palette == Palette.IMPROVISED ? Shape.SHED : Shape.GABLE;
+        Shape hall = industrial ? Shape.MONITOR : courtyards ? Shape.HIP : Shape.GABLE;
+
+        path(-3, -r + 1, 3, r - 1);
+        path(-edge, -3, edge, 3);
+        path(-edge, -19, edge, -17);
+        path(-edge, 15, edge, 17);
+        path(-10, -9, 10, 9);
+        for (int side : new int[]{-1, 1}) {
+            int rx = side * (edge - 1);
+            path(rx - 1, -edge, rx + 1, edge);
+            for (int pz : new int[]{-25, -16, -4, 8, 16, 25}) lamp(side * 5, 1, pz);
+        }
+
+        room(-edge + 3, 0, -edge + 2, -10, 6, -20, industrial ? Shape.MONITOR : house);
+        workbench(-edge + 5, -12, -22);
+        bay(-edge + 6, -edge + 10, -edge + 2);
+        room(9, 0, -edge + 2, edge - 3, 7, -20, industrial ? Shape.BARREL : house);
+        racksForMarket(11, edge - 6, -edge + 4, -22);
+        room(-edge + 3, 0, -15, -12, 5, -6, house);
+        room(-10, 0, -15, -5, 5, -6, house);
+        room(12, 0, -15, edge - 3, 7, -6, hall);
+        commandRoom(14, 0, -13, edge - 5, -7);
+        aperture((12 + edge - 3) / 2, 0, -6, 2, 0);
+        for (int px : new int[]{-17, -9, 9, 17}) {
+            stall(px, 5, 0, accent());
+        }
+
+        room(-edge + 3, 0, 8, -8, 6, 13, industrial || alternate ? Shape.MONITOR : house);
+        shelves(-edge + 5, -10, 10, 11);
+        room(8, 0, 8, edge - 3, 6, 13, hall);
+        bunks(edge - 5, 9, 12);
+        room(-edge + 3, 0, 20, -15, 5, edge - 3, house);
+        bed(-edge + 6, 23, 0);
+        room(-13, 0, 20, -5, 5, edge - 3, house);
+        bed(-10, 23, 0);
+        managedFields(8, edge - 3, 20, edge - 3, courtyards);
+
+        if (courtyards || palette == Palette.BOREAL || palette == Palette.ALPINE) {
+            townBoundary(edge, courtyards ? wall : frame);
+            tower(-edge + 3, edge - 3, 2, 6, false);
+            tower(edge - 3, -edge + 3, 2, 6, false);
+        } else {
+            for (int px : new int[]{-edge + 3, edge - 3}) {
+                fill(px, 1, -edge + 2, px, 1, -7, Blocks.stonebrick);
+                fill(px, 1, 7, px, 1, edge - 2, Blocks.stonebrick);
+            }
+        }
+        if (palette == Palette.IMPROVISED) {
+            canopy(-6, 6, 6, 11, 4, Blocks.wool);
+            fill(-edge + 4, 1, -5, -20, 1, -5, MilitaryMaterials.SANDBAGS);
+            fill(20, 1, 5, edge - 4, 1, 5, MilitaryMaterials.SANDBAGS);
+        } else if (palette == Palette.BOREAL || palette == Palette.INDUSTRIAL) {
+            for (int px : new int[]{-edge + 5, edge - 5}) {
+                fill(px, 6, -22, px + 1, 12, -21, Blocks.brick_block);
+                fill(px - 1, 12, -23, px + 2, 12, -20, frame);
+            }
+        } else if (palette == Palette.IMPERIAL) {
+            perimeter(13, 1, -15, edge - 4, -7, frame);
+            aperture((12 + edge - 3) / 2, 0, -7, 2, 0);
+            for (int px : new int[]{13, edge - 4}) {
+                fill(px, 1, -17, px, 6, -17, frame);
+            }
+            roof(12, 7, -18, edge - 3, -16, Shape.PAGODA);
+        } else if (palette == Palette.ALPINE) {
+            for (int pz : new int[]{18, 26}) {
+                fill(7, 0, pz, edge - 3, 0, pz, Blocks.cobblestone);
+                fill(edge - 5, 1, pz, edge - 3, 1, pz, Blocks.stonebrick);
+            }
+        }
+        cache(11, 1, -edge + 4);
+    }
+
+    private void racksForMarket(int left, int right, int front, int back) {
+        for (int px = left; px <= right; px += 4) rack(px, front, back);
+    }
+
+    private void townBoundary(int edge, Block material) {
+        for (int px : new int[]{-edge, edge}) {
+            fill(px, 1, -edge, px, 2, -5, material);
+            fill(px, 1, 5, px, 2, edge, material);
+        }
+        for (int pz : new int[]{-edge, edge}) {
+            fill(-edge, 1, pz, -5, 2, pz, material);
+            fill(5, 1, pz, edge, 2, pz, material);
+        }
+    }
+
+    private void managedFields(int left, int right, int front, int back, boolean terraced) {
+        int canal = (left + right) / 2;
+        fill(canal, 0, front + 1, canal, 0, back - 1, Blocks.water);
+        for (int px = Math.max(left, canal - 4); px <= Math.min(right, canal + 4); px++) {
+            if (px == canal) continue;
+            for (int pz = front + 1; pz < back; pz++) {
+                put(px, 0, pz, Blocks.farmland, 7);
+                put(px, 1, pz, (px & 1) == 0 ? Blocks.wheat : Blocks.carrots, 4 + Math.floorMod(px + pz, 4));
+            }
+        }
+        if (terraced) fill(left, 1, front, right, 1, front, frame);
+        else {
+            fill(left, 1, front, right, 1, front, Blocks.fence);
+            put(canal, 1, front, Blocks.fence_gate);
+        }
+    }
+
+    private void forwardBase() {
+        int edge = r - 3;
+        path(-3, -r + 1, 3, edge);
+        path(-edge, 2, edge, 5);
+        townBoundary(edge, frame);
+        room(-edge + 2, 0, -edge + 2, -7, 6, -3, alternate ? Shape.GABLE : Shape.MONITOR);
+        room(7, 0, -edge + 2, edge - 2, 7, -3, Shape.BARREL);
+        bay(8, Math.min(14, edge - 3), -edge + 2);
+        maintenance(8, edge - 3, -edge + 4, -6);
+        bunks(-edge + 4, -edge + 4, -5);
+        room(-edge + 2, 0, 7, -6, 6, edge - 2, Shape.GABLE);
+        room(6, 0, 7, edge - 2, 6, edge - 2, Shape.MONITOR);
+        office(-edge + 4, -8, 0, edge - 4);
+        shelving(edge - 4, 1, 9, edge - 4);
+        tower(-edge + 1, -edge + 1, 2, alternate ? 9 : 7, false);
+        tower(edge - 1, edge - 1, 2, 7, false);
+        cache(edge - 5, 1, edge - 4);
+    }
+
+    private boolean gradeTrench() {
+        int width = r * 2 + 1;
+        trenchGrade = new int[width][width];
+        for (int[] row : trenchGrade) Arrays.fill(row, OUTSIDE_TRENCH);
+        int side = r - 4;
+        trenchSection(-side, -1, side, 1);
+        trenchSection(-side, -side + 3, -side + 2, side - 1);
+        trenchSection(side - 2, -side + 3, side, side - 1);
+        trenchSection(-side, side - 3, side, side - 1);
+        trenchSection(-2, -side, 2, side);
+        trenchSection(-7, 5, -3, 11);
+        trenchSection(-4, 0, -3, 7);
+        for (int px = -1; px <= 1; px++) for (int ramp = 0; ramp < 5; ramp++) {
+            trenchGrade[px + r][ramp] = Math.min(3, ramp);
+            trenchGrade[px + r][width - 1 - ramp] = Math.min(3, ramp);
+        }
+
+        int[][] lower = new int[width][width], upper = new int[width][width];
+        for (int px = -r; px <= r; px++) for (int pz = -r; pz <= r; pz++) {
+            int depth = trenchGrade[px + r][pz + r];
+            if (depth == OUTSIDE_TRENCH) continue;
+            int bank = surface(px, pz);
+            if (floor + bank < 9 || get(px, bank + 1, pz).getMaterial().isLiquid()) return false;
+            int min = bank - (depth == 0 ? 1 : 5), max = bank + (depth <= 1 ? 1 : 0);
+            if (depth == 0) {
+                Integer outside = approachLevel(px, pz + Integer.signum(pz));
+                if (outside == null) return false;
+                min = Math.max(min, outside - 1);
+                max = Math.min(max, outside + 1);
+            }
+            if (min > max) return false;
+            lower[px + r][pz + r] = min;
+            upper[px + r][pz + r] = max;
+            trenchGrade[px + r][pz + r] = Math.max(min, Math.min(max, bank - depth));
+        }
+        // Smooth the route itself. Neither a ravine outside the route nor a single low pocket sets the entire grade.
+        propagateTrenchSlope(lower, true);
+        propagateTrenchSlope(trenchGrade, false);
+        for (int px = 0; px < width; px++) for (int pz = 0; pz < width; pz++) {
+            if (trenchGrade[px][pz] == OUTSIDE_TRENCH) continue;
+            int grade = Math.max(lower[px][pz], trenchGrade[px][pz]);
+            if (grade > upper[px][pz]) return false;
+            trenchGrade[px][pz] = grade;
+        }
+        return true;
+    }
+
+    private Integer approachLevel(int px, int pz) {
+        int wx = x + rotateX(px, pz, turn), wz = z + rotateZ(px, pz, turn);
+        if (MilitarySites.loadedChunk(world, wx >> 4, wz >> 4) == null) return null;
+        int top = surfaceTop(world, wx, wz);
+        int y = top;
+        while (y > 1 && vegetation(world, wx, y, wz)) y--;
+        Block surface = world.getBlock(wx, y, wz);
+        BiomeGenBase biome = world.getWorldChunkManager().getBiomeGenAt(wx, wz);
+        return top - y <= 2 && (natural(surface, biome) || ore(surface)) ? y - floor : null;
+    }
+
+    private void trenchSection(int x1, int z1, int x2, int z2) {
+        for (int px = x1; px <= x2; px++) for (int pz = z1; pz <= z2; pz++) {
+            if (px != 0 || pz != 0) trenchGrade[px + r][pz + r] = 3;
+        }
+    }
+
+    private void propagateTrenchSlope(int[][] grades, boolean raise) {
+        int width = r * 2 + 1;
+        ArrayDeque<Integer> pending = new ArrayDeque<>();
+        for (int px = 0; px < width; px++) for (int pz = 0; pz < width; pz++) {
+            if (trenchGrade[px][pz] != OUTSIDE_TRENCH) pending.add(px * width + pz);
+        }
+        while (!pending.isEmpty()) {
+            int index = pending.removeFirst(), px = index / width, pz = index % width;
+            int next = grades[px][pz] + (raise ? -1 : 1);
+            for (int side = 0; side < BANK_X.length; side++) {
+                int nx = px + BANK_X[side], nz = pz + BANK_Z[side];
+                if (nx < 0 || nx >= width || nz < 0 || nz >= width || trenchGrade[nx][nz] == OUTSIDE_TRENCH) continue;
+                if (raise ? grades[nx][nz] >= next : grades[nx][nz] <= next) continue;
+                grades[nx][nz] = next;
+                pending.addLast(nx * width + nz);
+            }
+        }
+    }
+
+    private void trenchNetwork() {
+        for (int px = -r; px <= r; px++) for (int pz = -r; pz <= r; pz++) {
+            int grade = trenchGrade[px + r][pz + r];
+            if (grade != OUTSIDE_TRENCH) trenchColumn(px, pz, grade);
+        }
+        for (int px = -r + 1; px < r; px++) for (int pz = -r + 1; pz < r; pz++) {
+            int grade = trenchGrade[px + r][pz + r];
+            if (grade != OUTSIDE_TRENCH) revetBanks(px, pz, grade);
+        }
+        for (int px = -7; px <= -4; px++) for (int pz = 6; pz <= 11; pz++) {
+            put(px, trenchGrade[px + r][pz + r] + 3, pz, roof);
+        }
+        put(-6, trenchGrade[r - 6][r + 10] + 3, 10, Blocks.glowstone);
+        cache(-7, trenchGrade[r - 7][r + 9] + 1, 9);
+    }
+
+    private void revetBanks(int px, int pz, int grade) {
+        for (int side = 0; side < BANK_X.length; side++) {
+            int nx = px + BANK_X[side], nz = pz + BANK_Z[side];
+            if (nx == 0 && nz == 0 || trenchGrade[nx + r][nz + r] != OUTSIDE_TRENCH) continue;
+            int top = surface(nx, nz);
+            for (int height = grade + 1; height <= Math.min(grade + 3, top); height++) {
+                Block block = get(nx, height, nz);
+                if (natural(block, null) && !block.hasTileEntity(0)) put(nx, height, nz, height == grade + 1 ? frame : wall);
+            }
+            if (top >= grade + 2 && top <= grade + 4 && Math.floorMod(nx * 7 + nz, 4) < 2
+                    && get(nx, top + 1, nz) == Blocks.air) put(nx, top + 1, nz, MilitaryMaterials.SANDBAGS);
+        }
+    }
+
+    private void trenchColumn(int px, int pz, int y) {
+        int sx = r + rotateX(px, pz, turn), sz = r + rotateZ(px, pz, turn);
+        int clear = Math.max(y + 3, clearance[sx][sz] - floor);
+        put(px, y, pz, walkway);
+        for (int dy = y + 1; dy <= clear; dy++) put(px, dy, pz, Blocks.air);
+    }
+
+    private void waystation() {
+        room(-r + 1, 0, 1, -2, 4, r - 1, palette == Palette.SANDSTONE ? Shape.HIP : Shape.SHED);
+        canopy(1, r - 1, 2, r - 1, 4, roof);
+        path(-1, -r, 1, r - 1);
+        lamp(2, 1, -r + 2);
+        put(-r + 2, 1, r - 2, Blocks.crafting_table);
+        cache(r - 2, 1, r - 2);
+    }
+
+    private void cinderCitadel() {
+        int edge = r - 3;
+        path(-4, -r + 1, 4, edge);
+        path(-edge, -3, edge, 3);
+        townBoundary(edge, Blocks.nether_brick);
+        for (int side : new int[]{-1, 1}) {
+            tower(side * (edge - 2), -edge + 3, 3, 11, false);
+            tower(side * (edge - 2), edge - 3, 3, 9, false);
+        }
+        room(-edge + 6, 0, -edge + 4, -8, 9, -7, Shape.MONITOR);
+        room(8, 0, -edge + 4, edge - 6, 9, -7, Shape.BARREL);
+        maintenance(10, edge - 8, -edge + 6, -9);
+        room(-edge + 5, 0, 8, -7, 7, edge - 5, Shape.PARAPET);
+        room(7, 0, 8, edge - 5, 8, edge - 5, Shape.PARAPET);
+        bunks(-edge + 7, 11, edge - 9);
+        for (int px : new int[]{-12, -5, 5, 12}) {
+            fill(px, 1, 15, px, 9, 16, Blocks.nether_brick);
+            put(px, 10, 15, Blocks.glowstone);
+        }
+        cache(9, 1, edge - 7);
+    }
+
     private void spawnScavengers() {
         if (site.scavengers == 0 || world.difficultySetting == net.minecraft.world.EnumDifficulty.PEACEFUL) return;
         int count = 0;
@@ -1317,6 +1701,12 @@ final class MilitarySiteLayout {
     private static int rotateX(int x, int z, int turn) { return turn == 1 ? -z : turn == 2 ? -x : turn == 3 ? z : x; }
     private static int rotateZ(int x, int z, int turn) { return turn == 1 ? x : turn == 2 ? -z : turn == 3 ? -x : z; }
 
+    static boolean vegetation(World world, int x, int y, int z) {
+        Block block = world.getBlock(x, y, z);
+        return vegetation(block) || block.isWood(world, x, y, z) || block.isLeaves(world, x, y, z)
+                || block instanceof net.minecraftforge.common.IPlantable;
+    }
+
     static boolean vegetation(Block block) {
         Material material = block.getMaterial();
         return block == Blocks.air || block == Blocks.log || block == Blocks.log2 || block == Blocks.snow_layer
@@ -1331,7 +1721,10 @@ final class MilitarySiteLayout {
 
     static boolean natural(Block block, BiomeGenBase biome) {
         return block == Blocks.grass || block == Blocks.dirt || block == Blocks.stone || block == Blocks.sand
-                || block == Blocks.gravel || block == Blocks.snow || block == Blocks.sandstone || biome != null && block == biome.topBlock;
+
+                || block == Blocks.gravel || block == Blocks.snow || block == Blocks.sandstone
+                || block == Blocks.soul_sand || block == Blocks.netherrack || block == MilitaryMaterials.BATTLE_RUBBLE || NoMansLand.regionalStone(block)
+                || biome != null && (block == biome.topBlock || block == biome.fillerBlock);
     }
 
     static boolean ore(Block block) {

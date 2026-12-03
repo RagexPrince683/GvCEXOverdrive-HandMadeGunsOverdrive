@@ -46,11 +46,18 @@ public final class EntityMilitaryTrader extends EntityCreature {
     }
 
     public String displayFaction() { return dataWatcher.getWatchableObjectString(DISPLAY_FACTION); }
-    public int clothing() { return dataWatcher.getWatchableObjectByte(CLOTHING) & 255; }
+    public int clothing() { return dataWatcher.getWatchableObjectByte(CLOTHING) & 15; }
+    public int appearance() { return (dataWatcher.getWatchableObjectByte(CLOTHING) >>> 4) & 7; }
+    public boolean femaleAppearance() { return (dataWatcher.getWatchableObjectByte(CLOTHING) & 128) != 0; }
 
     private void updateClothing(Occupation.TraderLocation location) {
         int climate = FactionUniforms.variant(MilitarySites.biome(worldObj, location.x, location.z), getUniqueID());
-        dataWatcher.updateObject(CLOTHING, (byte)climate);
+        dataWatcher.updateObject(CLOTHING, appearanceCode(climate));
+    }
+
+    private byte appearanceCode(int climate) {
+        int cut = FactionUniforms.femaleAppearance(getUniqueID()) ? 128 : 0;
+        return (byte)(cut | Math.floorMod(getUniqueID().hashCode(), 8) << 4 | climate & 15);
     }
 
     @Override
@@ -108,7 +115,10 @@ public final class EntityMilitaryTrader extends EntityCreature {
 
     @Override
     public boolean interact(EntityPlayer player) {
-        if (!worldObj.isRemote) MilitaryRecruitment.open(player, this);
+        if (!worldObj.isRemote) {
+            NpcDialogue.speak(player, this);
+            if (!player.isSneaking() && !MilitaryRelations.hostile(this, player)) MilitaryRecruitment.open(player, this);
+        }
         return true;
     }
 
@@ -146,7 +156,7 @@ public final class EntityMilitaryTrader extends EntityCreature {
         super.readEntityFromNBT(tag);
         postId = MilitaryEconomy.parseUuid(tag.getString("MilitaryPost"));
         if (tag.hasKey("MilitaryStation", 8)) station = tag.getString("MilitaryStation");
-        dataWatcher.updateObject(CLOTHING, tag.getByte("Clothing"));
+        dataWatcher.updateObject(CLOTHING, appearanceCode(tag.getByte("Clothing")));
     }
 
     @Override

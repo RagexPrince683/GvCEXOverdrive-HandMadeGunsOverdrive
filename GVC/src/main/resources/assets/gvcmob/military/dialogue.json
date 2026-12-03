@@ -1,0 +1,275 @@
+{
+  "enabled": true,
+  "talkCooldownTicks": 55,
+  "pools": {
+    "hostile": [
+      "gvc.dialogue.line.hostile.1",
+      "gvc.dialogue.line.hostile.2",
+      "gvc.dialogue.line.hostile.3"
+    ],
+    "child.hostile": [
+      "gvc.dialogue.line.child.hostile.1",
+      "gvc.dialogue.line.child.hostile.2"
+    ],
+    "civilian.hostile": [
+      "gvc.dialogue.line.civilian.hostile.1",
+      "gvc.dialogue.line.civilian.hostile.2"
+    ],
+    "conflict": [
+      "gvc.dialogue.line.conflict.1",
+      "gvc.dialogue.line.conflict.2"
+    ],
+    "civilian.conflict": [
+      "gvc.dialogue.line.civilian.conflict.1",
+      "gvc.dialogue.line.civilian.conflict.2"
+    ],
+    "child.conflict": [
+      "gvc.dialogue.line.child.conflict.1",
+      "gvc.dialogue.line.child.conflict.2"
+    ],
+    "faction.cinder_raiders.hostile": [
+      "gvc.dialogue.line.faction.cinder_raiders.hostile.1",
+      "gvc.dialogue.line.faction.cinder_raiders.hostile.2",
+      "gvc.dialogue.line.faction.cinder_raiders.hostile.3"
+    ],
+    "quest": [
+      "gvc.dialogue.line.quest.1",
+      "gvc.dialogue.line.quest.2"
+    ],
+    "civilian.quest": [
+      "gvc.dialogue.line.civilian.quest.1",
+      "gvc.dialogue.line.civilian.quest.2"
+    ],
+    "ready": [
+      "gvc.dialogue.line.ready.1",
+      "gvc.dialogue.line.ready.2"
+    ],
+    "occupied": [
+      "gvc.dialogue.line.occupied.1",
+      "gvc.dialogue.line.occupied.2"
+    ],
+    "child.occupied": [
+      "gvc.dialogue.line.child.occupied.1",
+      "gvc.dialogue.line.child.occupied.2"
+    ],
+    "night": [
+      "gvc.dialogue.line.night.1",
+      "gvc.dialogue.line.night.2"
+    ],
+    "child.night": [
+      "gvc.dialogue.line.child.night.1",
+      "gvc.dialogue.line.child.night.2"
+    ],
+    "friendly": [
+      "gvc.dialogue.line.friendly.1",
+      "gvc.dialogue.line.friendly.2"
+    ],
+    "neutral": [
+      "gvc.dialogue.line.neutral.1",
+      "gvc.dialogue.line.neutral.2"
+    ],
+    "soldier.friendly": [
+      "gvc.dialogue.line.soldier.friendly.1",
+      "gvc.dialogue.line.soldier.friendly.2"
+    ],
+    "soldier.neutral": [
+      "gvc.dialogue.line.soldier.neutral.1",
+      "gvc.dialogue.line.soldier.neutral.2"
+    ],
+    "civilian.friendly": [
+      "gvc.dialogue.line.civilian.friendly.1",
+      "gvc.dialogue.line.civilian.friendly.2"
+    ],
+    "child.friendly": [
+      "gvc.dialogue.line.child.friendly.1",
+      "gvc.dialogue.line.child.friendly.2"
+    ],
+    "child.neutral": [
+      "gvc.dialogue.line.child.neutral.1",
+      "gvc.dialogue.line.child.neutral.2"
+    ],
+    "soldier.daily": [
+      "gvc.dialogue.line.soldier.daily.1",
+      "gvc.dialogue.line.soldier.daily.2",
+      "gvc.dialogue.line.soldier.daily.3"
+    ],
+    "officer.daily": [
+      "gvc.dialogue.line.officer.daily.1",
+      "gvc.dialogue.line.officer.daily.2"
+    ],
+    "soldier.rival_border": [
+      "gvc.dialogue.line.soldier.rival_border.1",
+      "gvc.dialogue.line.soldier.rival_border.2"
+    ],
+    "civilian.daily": [
+      "gvc.dialogue.line.civilian.daily.1",
+      "gvc.dialogue.line.civilian.daily.2",
+      "gvc.dialogue.line.civilian.daily.3"
+    ],
+    "child.daily": [
+      "gvc.dialogue.line.child.daily.1",
+      "gvc.dialogue.line.child.daily.2",
+      "gvc.dialogue.line.child.daily.3"
+    ],
+    "farmer.daily": [
+      "gvc.dialogue.line.farmer.daily.1",
+      "gvc.dialogue.line.farmer.daily.2"
+    ],
+    "worker.daily": [
+      "gvc.dialogue.line.worker.daily.1",
+      "gvc.dialogue.line.worker.daily.2"
+    ],
+    "shopkeeper.daily": [
+      "gvc.dialogue.line.shopkeeper.daily.1",
+      "gvc.dialogue.line.shopkeeper.daily.2"
+    ],
+    "place.regional_town": [
+      "gvc.dialogue.line.place.regional_town.1",
+      "gvc.dialogue.line.place.regional_town.2"
+    ],
+    "place.farm": [
+      "gvc.dialogue.line.place.farm.1",
+      "gvc.dialogue.line.place.farm.2"
+    ],
+    "place.market": [
+      "gvc.dialogue.line.place.market.1",
+      "gvc.dialogue.line.place.market.2"
+    ],
+    "place.forward_base": [
+      "gvc.dialogue.line.place.forward_base.1",
+      "gvc.dialogue.line.place.forward_base.2"
+    ],
+    "place.lodge": [
+      "gvc.dialogue.line.place.lodge.1",
+      "gvc.dialogue.line.place.lodge.2"
+    ],
+    "climate.snow": [
+      "gvc.dialogue.line.climate.snow.1",
+      "gvc.dialogue.line.climate.snow.2"
+    ],
+    "climate.desert": [
+      "gvc.dialogue.line.climate.desert.1",
+      "gvc.dialogue.line.climate.desert.2"
+    ],
+    "climate.jungle": [
+      "gvc.dialogue.line.climate.jungle.1",
+      "gvc.dialogue.line.climate.jungle.2"
+    ],
+    "climate.forest": [
+      "gvc.dialogue.line.climate.forest.1",
+      "gvc.dialogue.line.climate.forest.2"
+    ],
+    "climate.hills": [
+      "gvc.dialogue.line.climate.hills.1",
+      "gvc.dialogue.line.climate.hills.2"
+    ],
+    "climate.coast": [
+      "gvc.dialogue.line.climate.coast.1",
+      "gvc.dialogue.line.climate.coast.2"
+    ],
+    "climate.savanna": [
+      "gvc.dialogue.line.climate.savanna.1",
+      "gvc.dialogue.line.climate.savanna.2"
+    ],
+    "climate.swamp": [
+      "gvc.dialogue.line.climate.swamp.1",
+      "gvc.dialogue.line.climate.swamp.2"
+    ],
+    "climate.taiga": [
+      "gvc.dialogue.line.climate.taiga.1",
+      "gvc.dialogue.line.climate.taiga.2"
+    ],
+    "trader.trade": [
+      "gvc.dialogue.line.trader.trade.1",
+      "gvc.dialogue.line.trader.trade.2"
+    ],
+    "weapons.trade": [
+      "gvc.dialogue.line.weapons.trade.1",
+      "gvc.dialogue.line.weapons.trade.2"
+    ],
+    "ammunition.trade": [
+      "gvc.dialogue.line.ammunition.trade.1",
+      "gvc.dialogue.line.ammunition.trade.2"
+    ],
+    "recruitment.trade": [
+      "gvc.dialogue.line.recruitment.trade.1",
+      "gvc.dialogue.line.recruitment.trade.2"
+    ],
+    "quartermaster.trade": [
+      "gvc.dialogue.line.quartermaster.trade.1",
+      "gvc.dialogue.line.quartermaster.trade.2"
+    ],
+    "resources.trade": [
+      "gvc.dialogue.line.resources.trade.1",
+      "gvc.dialogue.line.resources.trade.2"
+    ],
+    "faction.maritime.daily": [
+      "gvc.dialogue.line.faction.maritime.daily.1",
+      "gvc.dialogue.line.faction.maritime.daily.2"
+    ],
+    "faction.boreal.daily": [
+      "gvc.dialogue.line.faction.boreal.daily.1",
+      "gvc.dialogue.line.faction.boreal.daily.2"
+    ],
+    "faction.insurgency.daily": [
+      "gvc.dialogue.line.faction.insurgency.daily.1",
+      "gvc.dialogue.line.faction.insurgency.daily.2"
+    ],
+    "faction.orkhon.daily": [
+      "gvc.dialogue.line.faction.orkhon.daily.1",
+      "gvc.dialogue.line.faction.orkhon.daily.2"
+    ],
+    "faction.northline.daily": [
+      "gvc.dialogue.line.faction.northline.daily.1",
+      "gvc.dialogue.line.faction.northline.daily.2"
+    ],
+    "faction.free_company.daily": [
+      "gvc.dialogue.line.faction.free_company.daily.1",
+      "gvc.dialogue.line.faction.free_company.daily.2"
+    ],
+    "faction.crossroads.daily": [
+      "gvc.dialogue.line.faction.crossroads.daily.1",
+      "gvc.dialogue.line.faction.crossroads.daily.2"
+    ],
+    "faction.dunewatch.daily": [
+      "gvc.dialogue.line.faction.dunewatch.daily.1",
+      "gvc.dialogue.line.faction.dunewatch.daily.2"
+    ],
+    "child.climate.snow": [
+      "gvc.dialogue.line.child.climate.snow.1",
+      "gvc.dialogue.line.child.climate.snow.2"
+    ],
+    "child.climate.desert": [
+      "gvc.dialogue.line.child.climate.desert.1",
+      "gvc.dialogue.line.child.climate.desert.2"
+    ],
+    "child.climate.forest": [
+      "gvc.dialogue.line.child.climate.forest.1",
+      "gvc.dialogue.line.child.climate.forest.2"
+    ],
+    "child.climate.jungle": [
+      "gvc.dialogue.line.child.climate.jungle.1",
+      "gvc.dialogue.line.child.climate.jungle.2"
+    ],
+    "child.climate.hills": [
+      "gvc.dialogue.line.child.climate.hills.1",
+      "gvc.dialogue.line.child.climate.hills.2"
+    ],
+    "child.place.regional_town": [
+      "gvc.dialogue.line.child.place.regional_town.1",
+      "gvc.dialogue.line.child.place.regional_town.2"
+    ],
+    "child.place.farm": [
+      "gvc.dialogue.line.child.place.farm.1",
+      "gvc.dialogue.line.child.place.farm.2"
+    ],
+    "faction.boreal.child.daily": [
+      "gvc.dialogue.line.faction.boreal.child.daily.1",
+      "gvc.dialogue.line.faction.boreal.child.daily.2"
+    ],
+    "faction.dunewatch.child.daily": [
+      "gvc.dialogue.line.faction.dunewatch.child.daily.1",
+      "gvc.dialogue.line.faction.dunewatch.child.daily.2"
+    ]
+  }
+}

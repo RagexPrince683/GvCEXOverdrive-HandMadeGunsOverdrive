@@ -45,6 +45,16 @@ public final class MilitarySystem implements IGuiHandler {
     private static Path directory;
     private static final MilitaryRespawn respawn = new MilitaryRespawn();
 
+    private static volatile Thread generationThread;
+
+    public static void beginWorldGeneration() {
+        generationThread = Thread.currentThread();
+    }
+
+    static boolean onGenerationThread() {
+        return Thread.currentThread() == generationThread;
+    }
+
     private MilitarySystem() {}
 
     public static void registerItems(File mainConfig) {
@@ -63,6 +73,7 @@ public final class MilitarySystem implements IGuiHandler {
         EntityRegistry.registerModEntity(EntityMilitaryTrader.class, "MilitaryTrader", 90, mod, 80, 3, true);
         EntityRegistry.registerModEntity(EntityMilitaryUnit.class, "MilitaryUnit", 91, mod, 250, 3, true);
         EntityRegistry.registerModEntity(EntityTraderMarker.class, "TraderMarker", 92, mod, 48, 10, false);
+        EntityRegistry.registerModEntity(EntityCivilian.class, "Civilian", 93, mod, 64, 3, true);
         cpw.mods.fml.common.registry.GameRegistry.registerWorldGenerator(new MilitarySites(), 15);
         MilitaryNetwork.init();
         MilitarySystem events = new MilitarySystem();
@@ -88,6 +99,7 @@ public final class MilitarySystem implements IGuiHandler {
         MilitaryVehicles.load(directory);
         MilitaryCommerce.load(directory);
         MilitaryQuests.load(directory);
+        NpcDialogue.load(directory);
         FactionStandard.recipes();
     }
 
@@ -105,8 +117,10 @@ public final class MilitarySystem implements IGuiHandler {
     }
 
     public static void stop() {
+        generationThread = null;
         respawn.clear();
         RegionalForces.clear();
+        NpcDialogue.clear();
         MilitaryVehicles.stop();
         MilitaryReputation.stop();
         MilitaryNetwork.clear();
@@ -144,6 +158,7 @@ public final class MilitarySystem implements IGuiHandler {
             MilitaryQuests.visit(player);
             if (now % 20 == 0) TerritoryAtlas.visit(player);
             if (now % 20 == 0) MilitaryNetwork.updateReputationHud(player, false);
+            if ((now + player.getEntityId()) % 25 == 0) MilitaryNetwork.updateQuestMarkers(player);
         }
         if (now % MilitaryConfig.upkeepProcessing == 0) MilitaryEconomy.get().processUpkeep(now);
     }

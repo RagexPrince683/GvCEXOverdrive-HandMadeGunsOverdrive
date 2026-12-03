@@ -5,6 +5,10 @@ import java.util.UUID;
 final class FactionUniforms {
     private FactionUniforms() {}
 
+    static boolean femaleAppearance(UUID person) {
+        return (person.getMostSignificantBits() & 1) != 0;
+    }
+
     static int variant(String biome, UUID person) {
         int climate;
         switch (biome) {

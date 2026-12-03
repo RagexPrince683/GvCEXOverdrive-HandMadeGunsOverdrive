@@ -19,7 +19,7 @@ public final class CombatContacts {
     private String lastRemoval = "none";
     private int lastRemovedId = -1;
 
-    public Contact see(Entity observer, EntityLivingBase target, Entity body, long now) {
+    public Contact see(Entity observer, Entity target, Entity body, long now) {
         Contact contact = entry(target);
         contact.local = true;
         contact.lastSeen = now;
@@ -29,7 +29,7 @@ public final class CombatContacts {
         return contact;
     }
 
-    public void report(EntityLivingBase target, int source, double x, double y, double z, long observedAt) {
+    public void report(Entity target, int source, double x, double y, double z, long observedAt) {
         Contact contact = entry(target);
         if (!contact.local && observedAt > contact.observedAt) {
             contact.update(x, y, z, source, observedAt, true);
@@ -42,7 +42,7 @@ public final class CombatContacts {
         if (contact != null) contact.local = false;
     }
 
-    public Contact get(EntityLivingBase entity) {
+    public Contact get(Entity entity) {
         Contact contact = entity == null ? null : known.get(entity.getEntityId());
         return contact != null && contact.identity.equals(entity.getUniqueID()) ? contact : null;
     }
@@ -51,10 +51,14 @@ public final class CombatContacts {
     public String lastRemoval() { return lastRemovedId + "/" + lastRemoval; }
 
     public void prune(World world, long now, int memory, Predicate<EntityLivingBase> eligible) {
+        pruneEntities(world, now, memory, target -> target instanceof EntityLivingBase && eligible.test((EntityLivingBase)target));
+    }
+
+    public void pruneEntities(World world, long now, int memory, Predicate<Entity> eligible) {
         Iterator<Contact> entries = known.values().iterator();
         while (entries.hasNext()) {
             Contact contact = entries.next();
-            EntityLivingBase target = contact.resolve(world);
+            Entity target = contact.resolveEntity(world);
             boolean allowed = target != null && eligible.test(target);
             if (!allowed || now - contact.observedAt >= memory) {
                 lastRemovedId = contact.id;
@@ -66,7 +70,7 @@ public final class CombatContacts {
         }
     }
 
-    private Contact entry(EntityLivingBase target) {
+    private Contact entry(Entity target) {
         Contact contact = get(target);
         if (contact != null) return contact;
         if (known.size() >= LIMIT && !known.containsKey(target.getEntityId())) {
@@ -94,7 +98,7 @@ public final class CombatContacts {
         public long observedAt = Long.MIN_VALUE / 2, lastSeen = Long.MIN_VALUE / 2;
         public boolean local, reported;
 
-        private Contact(EntityLivingBase entity) {
+        private Contact(Entity entity) {
             id = entity.getEntityId();
             identity = entity.getUniqueID();
         }
@@ -107,9 +111,13 @@ public final class CombatContacts {
         }
 
         public EntityLivingBase resolve(World world) {
+            Entity entry = resolveEntity(world);
+            return entry instanceof EntityLivingBase ? (EntityLivingBase)entry : null;
+        }
+
+        public Entity resolveEntity(World world) {
             Entity entry = world.getEntityByID(id);
-            return entry instanceof EntityLivingBase && entry.isEntityAlive() && identity.equals(entry.getUniqueID())
-                    ? (EntityLivingBase)entry : null;
+            return entry != null && entry.isEntityAlive() && identity.equals(entry.getUniqueID()) ? entry : null;
         }
     }
 }

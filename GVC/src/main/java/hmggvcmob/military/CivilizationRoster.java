@@ -18,13 +18,13 @@ final class CivilizationRoster {
                 "River ferries and grain ports pooled their shipyards under an elected Admiralty. Tariffs and machine shops now pay for expeditionary infantry and mobile supply columns. The Corps seeks safe harbours inland, where its charters clash with the Insurgency.",
                 "defense", "Brick warehouses and timber wharves", "Expeditionary combined arms", 13, 0x263F60, 0xD0BE91, "coast", "plains", "forest", "jungle", "savanna");
         profile("boreal", "Boreal Directorate", "A northern industrial power built around the winter road.",
-                "Taiga mining towns survived isolated winters by sharing charcoal, ore and grain. Their works councils formed a Directorate to maintain the winter road. Timber halls and masonry workshops shelter an army of mechanized infantry and engineers defending the mines and the railway grades.",
+                "Taiga mining towns survived isolated winters by sharing charcoal, ore and grain. Their works councils formed a Directorate to maintain the winter road and secured a salt-and-timber trade with Maritime ports. Timber halls and masonry workshops shelter an army of mechanized infantry and engineers defending the mines and the railway grades.",
                 "boreal", "Heavy timber, stone plinths and foundries", "Mechanized defence and artillery", 14, 0x3A4438, 0xAC6056, "taiga", "snow", "forest", "hills");
         profile("insurgency", "Insurgency", "Autonomous hill and dryland communities defended by local companies.",
                 "Upland villages formed rotating councils when port concessions began enclosing their commons. They share seed stores and repair shops, shelter fighters in reclaimed quarries and defend their passes with local guides. Each company equips itself through civilian workshops, surplus and trade.",
                 "insurgents", "Reclaimed stone, earthworks and canopy yards", "Local defence and mobile irregulars", 10, 0x544637, 0xE2B985, "hills", "desert", "savanna", "swamp", "forest");
         profile("orkhon", "Orkhon Crown", "A grassland empire that grew from relay camps into walled towns.",
-                "Horse relays carried wool and salt from the open steppe to highland carpenters. The riders' elected war leaders became the Crown's governors and adopted mountain joinery for their permanent courts. Regional garrisons secure grazing corridors and keep the relay towns supplied.",
+                "Horse relays carried wool and salt from the open steppe to highland carpenters. The riders' elected war leaders became the Crown's governors and adopted mountain joinery for their permanent courts. The Crown contests Maritime river concessions and Dunewatch wells while trading with the Free Company.",
                 "orkhon", "Dark timber courts and terraced stone walls", "Mobile columns and organised garrisons", 13, 0x312727, 0xC4A45C, "savanna", "plains", "hills", "forest", "snow");
         profile("northline", "Northline Confederation", "Independent alpine towns linked by common defence and trade.",
                 "Isolated valleys swore to keep one another's passes open through winter. Elected valley delegates arbitrate commerce in timber, salted food and safe passage. Small professional companies maintain the forts. They avoid offensive wars and sell refuge and supplies to travellers.",
@@ -36,7 +36,7 @@ final class CivilizationRoster {
                 "River crossings became free markets when farmers and carriers pooled toll revenue. Member towns elect stewards, keep grain reserves and hire their own watch. Their compact protects the road markets and lets them bargain with larger neighbours.",
                 "cooperative", "Brick markets, gardens and timber stalls", "Town watches and road escorts", 9, 0x32534C, 0xE5CEA4, "plains", "forest", "coast", "swamp", "jungle");
         profile("dunewatch", "Dunewatch", "An association of desert wells, fortified cisterns and relay markets.",
-                "Caravan wardens linked oases with sheltered waystations. Water councils regulate the wells and finance mounted escorts through trade in glass, dye and salt. New relay stations extend their reach along dry valleys toward the steppe.",
+                "Caravan wardens linked oases with sheltered waystations. Water councils regulate the wells and finance mounted escorts through trade in glass, dye and salt. New relay stations extend their reach along dry valleys, where Crown garrisons contest control of the wells.",
                 "dunewatch", "Sandstone courts and shaded flat roofs", "Relay guards and desert patrols", 15, 0x73452E, 0xECD197, "desert", "savanna", "mesa");
         profile("cinder_raiders", "Cinder Raiders", "Nether companies that seize surface land to feed their foundries.",
                 "Broken portals exposed charcoal forests and water to Nether foundries. Ash captains pushed quarry crews through the breaches, chaining their commands to furnace fortresses. They strip captured routes for fuel and metal, raid by night and treat every surface settlement as a target.",
@@ -68,16 +68,18 @@ final class CivilizationRoster {
         MilitaryRelations.setRelation("free_company", "insurgency", -50);
         MilitaryRelations.setRelation("maritime", "northline", 30);
         MilitaryRelations.setRelation("maritime", "crossroads", 35);
-        MilitaryRelations.setRelation("maritime", "boreal", -25);
-        MilitaryRelations.setRelation("maritime", "orkhon", -30);
+        MilitaryRelations.setRelation("maritime", "boreal", 25);
+        MilitaryRelations.setRelation("maritime", "orkhon", -55);
         MilitaryRelations.setRelation("boreal", "orkhon", -60);
         MilitaryRelations.setRelation("boreal", "northline", 25);
         MilitaryRelations.setRelation("boreal", "insurgency", 20);
         MilitaryRelations.setRelation("northline", "crossroads", 75);
         MilitaryRelations.setRelation("northline", "dunewatch", 20);
         MilitaryRelations.setRelation("dunewatch", "crossroads", 65);
-        MilitaryRelations.setRelation("dunewatch", "orkhon", -20);
+        MilitaryRelations.setRelation("dunewatch", "orkhon", -50);
         MilitaryRelations.setRelation("dunewatch", "insurgency", 35);
         MilitaryRelations.setRelation("orkhon", "free_company", 15);
+        MilitaryRelations.setRelation("crossroads", "insurgency", 30);
+        MilitaryRelations.setRelation("crossroads", "boreal", 20);
     }
 }

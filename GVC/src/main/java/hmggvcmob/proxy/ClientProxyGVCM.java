@@ -15,6 +15,8 @@ import hmggvcmob.entity.guerrilla.*;
 import hmggvcmob.render.*;
 import hmggvcmob.military.EntityMilitaryTrader;
 import hmggvcmob.military.EntityMilitaryUnit;
+import hmggvcmob.military.EntityCivilian;
+import hmggvcmob.military.client.RenderCivilian;
 import hmggvcmob.military.client.MilitaryClientEvents;
 import hmggvcmob.military.client.ArmyCommandScreen;
 import hmggvcmob.military.MilitaryNetwork;
@@ -50,6 +52,7 @@ public class ClientProxyGVCM extends CommonSideProxyGVCM {
 		FMLCommonHandler.instance().bus().register(overlay);
 		MinecraftForge.EVENT_BUS.register(new EventRenderPlatoonInfo());
         MinecraftForge.EVENT_BUS.register(new MilitaryClientEvents());
+        MinecraftForge.EVENT_BUS.register(new hmggvcmob.military.client.QuestMarkers());
         ArmyCommandScreen.register();
         hmggvcmob.military.client.MilitaryReputationHud.register();
 	}
@@ -70,6 +73,10 @@ public class ClientProxyGVCM extends CommonSideProxyGVCM {
         }
         scheduleClientPacket(world -> {
             Minecraft client = Minecraft.getMinecraft();
+            if (window == MilitaryNetwork.QUEST_MARKERS_WINDOW) {
+                hmggvcmob.military.client.QuestMarkers.accept(world, snapshot);
+                return;
+            }
             if (window == MilitaryNetwork.ATLAS_WINDOW) {
                 hmggvcmob.military.client.TerritoryAtlasScreen.receive(client, snapshot);
                 return;
@@ -154,6 +161,7 @@ public class ClientProxyGVCM extends CommonSideProxyGVCM {
         RenderMilitaryUnit regionalPeople = new RenderMilitaryUnit();
         RenderingRegistry.registerEntityRenderingHandler(EntityMilitaryUnit.class, regionalPeople);
         RenderingRegistry.registerEntityRenderingHandler(EntityMilitaryTrader.class, regionalPeople);
+        RenderingRegistry.registerEntityRenderingHandler(EntityCivilian.class, new RenderCivilian());
         RenderingRegistry.registerEntityRenderingHandler(hmggvcmob.military.EntityTraderMarker.class,
                 new hmggvcmob.military.client.RenderTraderMarker());
 		RenderingRegistry.registerEntityRenderingHandler(GVCEntityPMCSP.class, new GVCRenderPMCSP());

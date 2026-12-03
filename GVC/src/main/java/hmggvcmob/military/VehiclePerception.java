@@ -17,7 +17,7 @@ import java.util.UUID;
 
 /** Station knowledge survives changes in sight, weapon readiness and action target. */
 final class VehiclePerception {
-    private int[] candidates = new int[0];
+    private int[] candidates = new int[0], hulls = new int[0];
     private final List<Relay> relays = new ArrayList<>();
     private Observer[] observers = new Observer[0];
     private long nextQuery = Long.MIN_VALUE;
@@ -39,13 +39,16 @@ final class VehiclePerception {
             }
         }
         if (representative == null) return primary = null;
+        Class<? extends Entity> hullType = MilitaryVehicles.combatVehicleClass();
+        double vehicleRange = hullType == null ? range : MilitaryVehicles.vehicleAwareness(vehicle, range);
         if (now >= nextQuery) {
             nextQuery = now + MilitaryConfig.crewDecisionInterval + (vehicle.getEntityId() & 3);
             candidates = ContactSweep.snapshot(vehicle, range, (int)Math.min(range, 128));
+            if (hullType != null) hulls = ContactSweep.snapshot(vehicle, vehicleRange, 128, hullType);
             collectRelays(vehicle, representative, range);
         }
-        EntityLivingBase marked = squad.designatedContact(vehicle.worldObj);
-        EntityLivingBase threat = squad.recentThreat(vehicle.worldObj);
+        Entity marked = MilitaryVehicles.combatTarget(squad.designatedContact(vehicle.worldObj));
+        Entity threat = MilitaryVehicles.combatTarget(squad.recentThreat(vehicle.worldObj));
         Contact best = null;
         double bestScore = Double.NEGATIVE_INFINITY;
         for (int i = 0; i < observers.length; i++) {
@@ -55,14 +58,14 @@ final class VehiclePerception {
             PlatoonOBJ formation = unit.getPlatoon();
             if (formation == null) continue;
             boolean passenger = unit.isGroundPassenger();
-            EntityLivingBase designated = passenger ? formation.designatedContact(vehicle.worldObj) : marked;
-            EntityLivingBase attacker = passenger ? formation.recentThreat(vehicle.worldObj) : threat;
+            Entity designated = passenger ? MilitaryVehicles.combatTarget(formation.designatedContact(vehicle.worldObj)) : marked;
+            Entity attacker = passenger ? MilitaryVehicles.combatTarget(formation.recentThreat(vehicle.worldObj)) : threat;
             if (now >= observer.nextScan) {
                 observer.nextScan = now + MilitaryConfig.crewSightInterval;
-                observer.scan(vehicle, unit, formation, designated, attacker, range, passenger ? 0 : modes, now);
+                observer.scan(vehicle, unit, formation, designated, attacker, range, vehicleRange, hullType, passenger ? 0 : modes, now);
             }
             Contact contact = observer.action;
-            if (passenger || contact == null || contact.resolve(vehicle.worldObj) == null) continue;
+            if (passenger || contact == null || contact.resolveEntity(vehicle.worldObj) == null) continue;
             double score = rank(vehicle, contact, marked, threat, now) + (observer.effective ? 42 : 0)
                     + (primary != null && primary.id == contact.id ? 8 : 0);
             if (score > bestScore) {
@@ -94,7 +97,7 @@ final class VehiclePerception {
     }
 
     String status() {
-        StringBuilder out = new StringBuilder("discovered=").append(candidates.length)
+        StringBuilder out = new StringBuilder("discovered=").append(candidates.length).append(" hulls=").append(hulls.length)
                 .append(" discovery<=").append(MilitaryConfig.crewDecisionInterval + 3)
                 .append(" sweep=").append(MilitaryConfig.crewSightInterval).append("t");
         if (primary != null) out.append(" primary=").append(describe(primary));
@@ -103,7 +106,7 @@ final class VehiclePerception {
             if (observer == null) continue;
             out.append(" seat").append(i).append(" known=").append(observer.contacts.entries().size())
                     .append(" lastRemoval=").append(observer.contacts.lastRemoval())
-                    .append(" ").append(observer.sweep.status())
+                    .append(" ").append(observer.sweep.status()).append(" hullSweep=").append(observer.hullSweep.status())
                     .append(" priorityChecks=").append(observer.priorityChecks)
                     .append(" lastRejection=").append(observer.rejectedId).append('/').append(observer.rejection)
                     .append(" lastOpticalRejection=").append(observer.opticalRejection);
@@ -117,16 +120,26 @@ final class VehiclePerception {
                 + "/source=" + contact.source + "/age=" + (tick - contact.observedAt) + "/position=" + contact.position;
     }
 
-    private static boolean valid(Entity vehicle, EntityMilitaryUnit observer, EntityLivingBase target, double range) {
-        return AIInfantryTarget.valid(observer, target, range)
+    static boolean valid(Entity vehicle, EntityMilitaryUnit observer, Entity target, double infantryRange, double vehicleRange) {
+        if (MilitaryVehicles.isCombatVehicle(target)) {
+            return target != vehicle && target.worldObj == vehicle.worldObj
+                    && vehicle.getDistanceSqToEntity(target) <= vehicleRange * vehicleRange
+                    && MilitaryVehicles.liveCombatVehicle(target) && MilitaryVehicles.hostileVehicle(observer, target);
+        }
+        return target instanceof EntityLivingBase && AIInfantryTarget.valid(observer, (EntityLivingBase)target, infantryRange)
                 && MilitaryVehicles.vehicleOf(target.ridingEntity) != vehicle;
     }
 
-    private static double rank(Entity vehicle, Contact contact, EntityLivingBase marked, EntityLivingBase threat, long now) {
+    private static boolean ordinary(EntityMilitaryUnit unit, Entity target) {
+        return MilitaryVehicles.isCombatVehicle(target)
+                || target instanceof EntityLivingBase && AIInfantryTarget.isOrdinaryTarget(unit, (EntityLivingBase)target);
+    }
+
+    private static double rank(Entity vehicle, Contact contact, Entity marked, Entity threat, long now) {
         return (marked != null && contact.id == marked.getEntityId() ? 240 : 0)
                 + (threat != null && contact.id == threat.getEntityId() ? 45 : 0)
                 + (contact.local ? 100 : contact.reported ? 20 : 0)
-                - Math.sqrt(vehicle.getDistanceSq(contact.position.x, contact.position.y, contact.position.z)) * .5
+                - Math.sqrt(vehicle.getDistanceSq(contact.position.x, contact.position.y, contact.position.z)) * .18
                 - (now - contact.observedAt) * .16;
     }
 
@@ -141,9 +154,9 @@ final class VehiclePerception {
             EntityMilitaryUnit scout = (EntityMilitaryUnit)entity;
             EntityLivingBase target = scout.getAttackTarget();
             if (scout.isEntityAlive() && representative.faction().equals(scout.faction())
-                    && Objects.equals(representative.owner(), scout.owner()) && valid(vehicle, representative, target, range)
+                    && Objects.equals(representative.owner(), scout.owner()) && valid(vehicle, representative, target, range, range)
                     && AIInfantryTarget.hasSight(scout, target)) {
-                relays.add(new Relay(target, scout, MilitaryVehicles.combatTarget(target), tick));
+                relays.add(new Relay(target, scout, MilitaryVehicles.combatBody(target), tick));
                 if (relays.size() == 4) break;
             }
         }
@@ -152,9 +165,9 @@ final class VehiclePerception {
     private final class Observer {
         final UUID identity;
         final CombatContacts contacts = new CombatContacts();
-        final ContactSweep sweep = new ContactSweep();
+        final ContactSweep sweep = new ContactSweep(), hullSweep = new ContactSweep();
         Contact action;
-        boolean effective;
+        boolean effective, singleCheckOnHull;
         long nextScan, nextSelect, failedSince;
         int failedTarget = -1, rejectedId = -1, opticalRejection = -1, priorityChecks;
         String rejection = "none";
@@ -164,65 +177,76 @@ final class VehiclePerception {
             this.nextScan = nextScan;
         }
 
-        void scan(Entity vehicle, EntityMilitaryUnit unit, PlatoonOBJ formation, EntityLivingBase marked, EntityLivingBase threat,
-                  double range, int modes, long now) {
-            EntityLivingBase current = action == null ? null : action.resolve(vehicle.worldObj);
-            priorityChecks = check(vehicle, unit, formation, current, range, now) ? 1 : 0;
-            if (marked != current && check(vehicle, unit, formation, marked, range, now)) priorityChecks++;
-            if (threat != current && threat != marked && check(vehicle, unit, formation, threat, range, now)) priorityChecks++;
-            boolean blind = unit.isPotionActive(Potion.blindness);
-            if (!blind) {
-                sweep.advance(vehicle, candidates, MilitaryConfig.crewSightChecks, target -> {
-                    if (target == current || target == marked || target == threat) return false;
-                    if (!AIInfantryTarget.isOrdinaryTarget(unit, target)) return reject(target, "not an ordinary hostile");
-                    return check(vehicle, unit, formation, target, range, now);
+        void scan(Entity vehicle, EntityMilitaryUnit unit, PlatoonOBJ formation, Entity marked, Entity threat,
+                  double range, double vehicleRange, Class<? extends Entity> hullType, int modes, long now) {
+            Entity current = action == null ? null : action.resolveEntity(vehicle.worldObj);
+            double retention = vehicleRange + Math.min(32, vehicleRange * .1);
+            priorityChecks = check(vehicle, unit, formation, current, range, retention, now) ? 1 : 0;
+            if (marked != current && check(vehicle, unit, formation, marked, range, vehicleRange, now)) priorityChecks++;
+            if (threat != current && threat != marked && check(vehicle, unit, formation, threat, range, vehicleRange, now)) priorityChecks++;
+            if (!unit.isPotionActive(Potion.blindness)) {
+                int checks = MilitaryConfig.crewSightChecks;
+                int hullChecks = hulls.length <= 1 ? 0 : candidates.length <= 1 ? checks : (checks + 1) / 2;
+                if (checks == 1 && hullChecks == 1 && candidates.length > 1 && singleCheckOnHull) hullChecks = 0;
+                singleCheckOnHull = hullChecks > 0;
+                if (hullChecks > 0) {
+                    hullSweep.advance(vehicle, hulls, hullChecks, hullType, target -> target != current
+                            && target != marked && target != threat && check(vehicle, unit, formation, target, range, vehicleRange, now));
+                }
+                sweep.advance(vehicle, candidates, checks - hullChecks, target -> {
+                    if (target == current || target == marked || target == threat || MilitaryVehicles.combatTarget(target) != target) return false;
+                    if (!ordinary(unit, target)) return reject(target, "not an ordinary hostile");
+                    return check(vehicle, unit, formation, target, range, vehicleRange, now);
                 });
             }
-            if (now >= nextSelect || !valid(vehicle, unit, current, range)) {
+            if (now >= nextSelect || !valid(vehicle, unit, current, range, retention)) {
                 nextSelect = now + 8;
                 for (SquadSightings.Report report : formation.nearbySightings(unit)) {
-                    EntityLivingBase target = report.resolve(vehicle.worldObj);
-                    if (valid(vehicle, unit, target, range)
-                            && (AIInfantryTarget.isOrdinaryTarget(unit, target) || target == marked || target == threat)) {
+                    Entity target = MilitaryVehicles.combatTarget(report.resolve(vehicle.worldObj));
+                    if (valid(vehicle, unit, target, range, vehicleRange)
+                            && (target == marked || target == threat || ordinary(unit, target))) {
                         contacts.report(target, report.source, report.x, report.y, report.z, report.tick);
                     }
                 }
                 for (Relay relay : relays) {
-                    EntityLivingBase entity = relay.resolve(vehicle);
-                    if (valid(vehicle, unit, entity, range)) {
-                        contacts.report(entity, relay.source, relay.x, relay.y, relay.z, relay.tick);
+                    Entity target = MilitaryVehicles.combatTarget(relay.resolve(vehicle));
+                    if (valid(vehicle, unit, target, range, vehicleRange)) {
+                        contacts.report(target, relay.source, relay.x, relay.y, relay.z, relay.tick);
                     }
                 }
-                contacts.prune(vehicle.worldObj, now, MilitaryConfig.contactMemory, target -> valid(vehicle, unit, target, range)
-                        && (target == marked || target == threat || AIInfantryTarget.isOrdinaryTarget(unit, target)));
+                contacts.pruneEntities(vehicle.worldObj, now, MilitaryConfig.contactMemory,
+                        target -> valid(vehicle, unit, target, range, retention)
+                                && (target == marked || target == threat || ordinary(unit, target)));
                 choose(vehicle, unit, marked, threat, modes, now);
             }
         }
 
-        private boolean check(Entity vehicle, EntityMilitaryUnit unit, PlatoonOBJ squad, EntityLivingBase target,
-                              double range, long now) {
+        private boolean check(Entity vehicle, EntityMilitaryUnit unit, PlatoonOBJ squad, Entity target,
+                              double range, double vehicleRange, long now) {
             if (target == null) return false;
-            if (!valid(vehicle, unit, target, range)) return reject(target, "invalid, friendly, mounted here, or out of range");
+            if (!valid(vehicle, unit, target, range, vehicleRange)) return reject(target, "invalid, friendly, mounted here, or out of range");
             if (unit.isPotionActive(Potion.blindness) || !MilitaryVehicles.recognizes(vehicle, unit, target)) {
                 opticalRejection = target.getEntityId();
                 reject(target, "optical contact unavailable");
                 contacts.loseSight(target.getEntityId());
             } else {
-                Entity body = MilitaryVehicles.combatTarget(target);
                 CombatContacts.Contact previous = contacts.get(target);
-                if (previous == null || now - previous.lastSeen >= 4) squad.observe(unit, target, body);
+                Entity body = MilitaryVehicles.combatBody(target);
+                if (target instanceof EntityLivingBase && (previous == null || now - previous.lastSeen >= 4)) {
+                    squad.observe(unit, (EntityLivingBase)target, body);
+                }
                 contacts.see(unit, target, body, now);
             }
             return true;
         }
 
-        private boolean reject(EntityLivingBase target, String reason) {
+        private boolean reject(Entity target, String reason) {
             rejectedId = target.getEntityId();
             rejection = reason;
             return false;
         }
 
-        private void choose(Entity vehicle, EntityMilitaryUnit unit, EntityLivingBase marked, EntityLivingBase threat, int modes, long now) {
+        private void choose(Entity vehicle, EntityMilitaryUnit unit, Entity marked, Entity threat, int modes, long now) {
             Contact best = null;
             double bestScore = Double.NEGATIVE_INFINITY;
             // The ledger remains equipment-independent. Only a short action shortlist calls native weapon selection.
@@ -246,8 +270,8 @@ final class VehiclePerception {
             for (int i = 0; i < shortlist.length && shortlist[i] != null; i++) {
                 Contact contact = shortlist[i];
                 boolean usable = modes != 0 && contact.local
-                        && MilitaryVehicles.stationCanEngage(vehicle, unit, contact.resolve(vehicle.worldObj), modes);
-                double score = scores[i] + (usable ? 50 : 0);
+                        && MilitaryVehicles.stationCanEngage(vehicle, unit, contact.resolveEntity(vehicle.worldObj), modes);
+                double score = scores[i] + (usable ? 160 : 0);
                 if (score > bestScore) {
                     best = contact;
                     bestScore = score;

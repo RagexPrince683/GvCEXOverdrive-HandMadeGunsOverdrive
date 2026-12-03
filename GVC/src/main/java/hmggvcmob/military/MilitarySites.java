@@ -38,6 +38,9 @@ public final class MilitarySites implements IWorldGenerator {
     private static final int SITE_GAP = 12;
     // Population in 1.7.10 can decorate the next chunk to the south or east.
     private static final int DECORATION_MARGIN = 16;
+    private static final int TOWN_SITE_OFFSET = 16;
+    private static final int[][] TOWN_SITES = {{0, 0}, {-1, 0}, {0, -1}, {1, 0}, {0, 1},
+            {-1, -1}, {-1, 1}, {1, -1}, {1, 1}};
     static final String SHOWCASE_RULE = "gvcoShowcase";
 
     static void load(Path directory) {
@@ -50,6 +53,7 @@ public final class MilitarySites implements IWorldGenerator {
         addDefinitions(fieldworks);
         addDefinitions(read(directory, "supply-sites.json", Definition[].class, new Definition[0], true));
         addDefinitions(read(directory, "civilization-sites.json", Definition[].class, new Definition[0], true));
+        addDefinitions(read(directory, "regional-development.json", Definition[].class, new Definition[0], true));
         overrides = read(directory, "regions.json", Overrides.class, new Overrides(), true);
         if (overrides.regions == null) overrides.regions = new RegionOverride[0];
         if (overrides.sites == null) overrides.sites = new FixedSite[0];
@@ -60,8 +64,8 @@ public final class MilitarySites implements IWorldGenerator {
         for (FixedSite fixed : overrides.sites) {
             int half = DEFINITIONS.get(fixed.site).width / 2;
             Map<Long, List<FixedSite>> chunks = FIXED.computeIfAbsent(fixed.dimension, dimension -> new LinkedHashMap<>());
-            for (int cx = (fixed.x - half - DECORATION_MARGIN) >> 4; cx <= (fixed.x + half) >> 4; cx++) {
-                for (int cz = (fixed.z - half - DECORATION_MARGIN) >> 4; cz <= (fixed.z + half) >> 4; cz++) {
+            for (int cx = (fixed.x - half - DECORATION_MARGIN) >> 4; cx <= (fixed.x + half + DECORATION_MARGIN) >> 4; cx++) {
+                for (int cz = (fixed.z - half - DECORATION_MARGIN) >> 4; cz <= (fixed.z + half + DECORATION_MARGIN) >> 4; cz++) {
                     chunks.computeIfAbsent(ChunkCoordIntPair.chunkXZ2Int(cx, cz), chunk -> new ArrayList<>()).add(fixed);
                 }
             }
@@ -115,7 +119,7 @@ public final class MilitarySites implements IWorldGenerator {
 
     @Override
     public void generate(Random ignored, int chunkX, int chunkZ, World world, IChunkProvider generator, IChunkProvider loaded) {
-        if (world.isRemote || isShowcase(world)) return;
+        if (world.isRemote || !MilitarySystem.onGenerationThread() || isShowcase(world)) return;
         boolean regional = MilitaryRegions.enabled(world);
         if (regional) {
             MilitaryRegions regions = MilitaryRegions.get(world);
@@ -138,81 +142,143 @@ public final class MilitarySites implements IWorldGenerator {
     }
 
     private static void generateRegional(World world, int chunkX, int chunkZ) {
-        int grid = MilitaryConfig.siteSpacing;
-        int retryRange = (MilitarySiteLayout.MAX_WIDTH / 2 + DECORATION_MARGIN + 8) >> 4;
-        int x1 = Math.floorDiv(chunkX - retryRange + 1, grid), x2 = Math.floorDiv(chunkX + retryRange - 1, grid);
-        int z1 = Math.floorDiv(chunkZ - retryRange + 1, grid), z2 = Math.floorDiv(chunkZ + retryRange - 1, grid);
-        for (int cellX = x1; cellX <= x2; cellX++) for (int cellZ = z1; cellZ <= z2; cellZ++) {
-            generateCell(world, chunkX, chunkZ, grid, cellX, cellZ, retryRange);
+        MilitaryRegions regions = MilitaryRegions.get(world);
+        int reach = (MilitarySiteLayout.MAX_WIDTH / 2 + TOWN_SITE_OFFSET + DECORATION_MARGIN + 15) >> 4;
+        for (Tier tier : Tier.values()) {
+            int grid = tier.grid();
+            for (int cellX = Math.floorDiv(chunkX - reach, grid); cellX <= Math.floorDiv(chunkX + reach, grid); cellX++) {
+                for (int cellZ = Math.floorDiv(chunkZ - reach, grid); cellZ <= Math.floorDiv(chunkZ + reach, grid); cellZ++) {
+                    Plan plan = plan(world, tier, cellX, cellZ);
+                    if (Math.abs((plan.x >> 4) - chunkX) > reach || Math.abs((plan.z >> 4) - chunkZ) > reach
+                            || regions.siteSurveyed(plan.x, plan.z)) continue;
+                    Candidate candidate = selectCandidate(world, regions, plan);
+                    if (candidate == null) continue;
+
+                    int half = candidate.site.width / 2 + (tier == Tier.TOWN ? TOWN_SITE_OFFSET : 0);
+                    if (!withinFootprint(chunkX, chunkZ, plan.x, plan.z, half) || !footprintReady(world, plan.x, plan.z, half)
+                            || losesSpacing(world, regions, plan, candidate) || !regions.beginSite(plan.x, plan.z)) continue;
+                    if (tier == Tier.TOWN) placeTown(world, regions, candidate);
+                    else place(world, plan.x, plan.z, candidate.rotation, candidate.site, candidate.faction, true);
+                }
+            }
         }
     }
 
-    private static void generateCell(World world, int chunkX, int chunkZ, int grid, int cellX, int cellZ, int retryRange) {
-        Random random = random(world, cellX, cellZ, SITE_SALT);
-        if (random.nextInt(100) >= MilitaryConfig.siteDensity) return;
-        int centerChunkX = cellX * grid + 1 + random.nextInt(grid - 2);
-        int centerChunkZ = cellZ * grid + 1 + random.nextInt(grid - 2);
-        if (Math.abs(centerChunkX - chunkX) > retryRange || Math.abs(centerChunkZ - chunkZ) > retryRange) return;
-        int x = centerChunkX * 16 + 8, z = centerChunkZ * 16 + 8;
-        MilitaryRegions regions = MilitaryRegions.get(world);
-        if (regions.siteSurveyed(x, z)) return;
-        Candidate candidate = selectCandidate(world, regions, x, z, random);
-        if (candidate == null) return;
-        int half = candidate.site.width / 2;
-        if (!withinFootprint(chunkX, chunkZ, x, z, half) || !footprintReady(world, x, z, half)
-                || !regions.beginSite(x, z) || losesSpacing(world, regions, cellX, cellZ, candidate)) return;
-        place(world, x, z, candidate.rotation, candidate.site, candidate.faction,
-                candidate.site.layout.startsWith("TUNNEL_") || candidate.site.width > 47);
+    private static void placeTown(World world, MilitaryRegions regions, Candidate center) {
+        long foundingRegion = regions.key(world, center.x, center.z);
+        for (int[] offset : TOWN_SITES) {
+            int x = center.x + offset[0] * TOWN_SITE_OFFSET, z = center.z + offset[1] * TOWN_SITE_OFFSET;
+            if (regions.key(world, x, z) != foundingRegion || !proceduralAt(world, x, z)
+                    || NoMansLand.hostileEdge(world, regions, x, z, 24)
+                    || MilitaryRelations.permanentlyHostile(center.faction) && protectedStartingArea(world, x, z)
+                    || !matches(center.site, biome(world, x, z), center.faction)) continue;
+            if (place(world, x, z, center.rotation, center.site, center.faction, true) != null) return;
+        }
     }
 
-    private static Candidate selectCandidate(World world, MilitaryRegions regions, int x, int z, Random random) {
+    private static Plan plan(World world, Tier tier, int cellX, int cellZ) {
+        Random random = random(world, cellX, cellZ, SITE_SALT ^ tier.salt);
+        int grid = tier.grid();
+        int margin = tier == Tier.TOWN ? Math.max(4, grid / 4) : 1;
+        int roll = random.nextInt(100);
+        int x = (cellX * grid + margin + random.nextInt(grid - 2 * margin)) * 16 + 8;
+        int z = (cellZ * grid + margin + random.nextInt(grid - 2 * margin)) * 16 + 8;
+        return new Plan(tier, cellX, cellZ, x, z, roll, random);
+    }
+
+    private static boolean townDistrict(World world, int x, int z) {
+        if (MilitaryConfig.townPercent == 0 || MilitaryConfig.developmentBonus == 0) return false;
+        int grid = Tier.TOWN.grid() * 16;
+        Plan town = plan(world, Tier.TOWN, Math.floorDiv(x, grid), Math.floorDiv(z, grid));
+        return town.roll < MilitaryConfig.townPercent && Math.max(Math.abs(town.x - x), Math.abs(town.z - z)) <= 148;
+    }
+
+    private static Candidate selectCandidate(World world, MilitaryRegions regions, Plan plan) {
+        boolean developed = plan.tier != Tier.TOWN && townDistrict(world, plan.x, plan.z);
+        int wanted = plan.tier.chance() + (developed && plan.tier.chance() > 0 ? MilitaryConfig.developmentBonus : 0);
+        if (plan.roll >= wanted) return null;
+        int x = plan.x, z = plan.z;
         RegionOverride authored = regionOverride(world, x, z);
         if (authored != null && !authored.procedural) return null;
         String biome = biome(world, x, z);
-        long key = regions.key(world, x, z);
-        MilitaryRegions.Region region = regions.original(world, key);
+        MilitaryRegions.Region region = regions.original(world, regions.key(world, x, z));
         String faction = authored != null && authored.faction != null ? authored.faction : region.civilization;
-        if (MilitaryConfig.abandonedSites && random.nextInt(100) < 11 && authored == null
+        Random random = plan.random;
+        if (plan.tier == Tier.INSTALLATION && MilitaryConfig.abandonedSites && random.nextInt(100) < 8 && authored == null
                 && !MilitaryRelations.permanentlyHostile(faction)) faction = "";
         if (faction.isEmpty() && !MilitaryConfig.abandonedSites) return null;
-        MilitaryRelations.Faction profile = MilitaryRelations.definition(faction);
-        if (authored == null && profile != null && MilitaryRelations.permanentlyHostile(faction)
-                && protectedStartingArea(x, z)) return null;
-        int depth = regions.width() / 4;
-        if (NoMansLand.hostileEdge(world, regions, x, z, Math.min(72, regions.width() / 8))) depth = 0;
-        Definition site = chooseSite(faction, biome, random, depth * 100 / regions.width());
-        if (site == null && !region.neighbour.equals(faction) && authored == null && !faction.isEmpty()
-                && !MilitaryRelations.permanentlyHostile(faction) && !MilitaryRelations.permanentlyHostile(region.neighbour)) {
+        if (MilitaryRelations.permanentlyHostile(faction) && protectedStartingArea(world, x, z)) return null;
+        boolean frontier = NoMansLand.hostileEdge(world, regions, x, z, Math.min(72, regions.width() / 8));
+        Definition site = chooseSite(faction, biome, random, plan.tier, frontier, developed);
+        if (site == null && plan.tier == Tier.INSTALLATION && !region.neighbour.equals(faction) && authored == null
+                && !faction.isEmpty() && !MilitaryRelations.permanentlyHostile(faction) && !MilitaryRelations.permanentlyHostile(region.neighbour)) {
             faction = region.neighbour;
-            site = chooseSite(faction, biome, random, depth * 100 / regions.width());
+            site = chooseSite(faction, biome, random, plan.tier, frontier, developed);
         }
         return site == null ? null : new Candidate(x, z, random.nextInt(4), site, faction);
     }
 
-    private static boolean losesSpacing(World world, MilitaryRegions regions, int cellX, int cellZ, Candidate site) {
-        int maxSpacing = site.site.width / 2 + MilitarySiteLayout.MAX_WIDTH / 2 + SITE_GAP;
+    private static boolean losesSpacing(World world, MilitaryRegions regions, Plan plan, Candidate site) {
+        int maxSpacing = site.site.width / 2 + MilitarySiteLayout.MAX_WIDTH / 2 + SITE_GAP + TOWN_SITE_OFFSET;
         for (FixedSite fixed : overrides.sites) {
             if (fixed.dimension == world.provider.dimensionId && withinSpacing(site, fixed.x, fixed.z, DEFINITIONS.get(fixed.site))) return true;
         }
-        int grid = MilitaryConfig.siteSpacing;
-        // A candidate can only touch an adjacent cell at the minimum configured spacing.
-        // Give the earlier cell first claim even when its terrain has not yet been explored.
-        for (int dx = -1; dx <= 0; dx++) for (int dz = -1; dz <= 1; dz++) {
-            if (dx == 0 && dz >= 0) continue;
-            int cx = cellX + dx, cz = cellZ + dz;
-            Random random = random(world, cx, cz, SITE_SALT);
-            if (random.nextInt(100) >= MilitaryConfig.siteDensity) continue;
-            int x = (cx * grid + 1 + random.nextInt(grid - 2)) * 16 + 8;
-            int z = (cz * grid + 1 + random.nextInt(grid - 2)) * 16 + 8;
-            if (Math.abs(x - site.x) > maxSpacing || Math.abs(z - site.z) > maxSpacing) continue;
-            Candidate other = selectCandidate(world, regions, x, z, random);
-            if (other != null && withinSpacing(site, x, z, other.site)) return true;
+        for (Tier tier : Tier.values()) {
+            if (tier.ordinal() > plan.tier.ordinal()) break;
+            int grid = tier.grid() * 16;
+            for (int cx = Math.floorDiv(site.x - maxSpacing, grid); cx <= Math.floorDiv(site.x + maxSpacing, grid); cx++) {
+                for (int cz = Math.floorDiv(site.z - maxSpacing, grid); cz <= Math.floorDiv(site.z + maxSpacing, grid); cz++) {
+                    if (tier == plan.tier && (cx > plan.cellX || cx == plan.cellX && cz >= plan.cellZ)) continue;
+                    Plan other = plan(world, tier, cx, cz);
+                    if (Math.abs(site.x - other.x) > maxSpacing || Math.abs(site.z - other.z) > maxSpacing) continue;
+                    Candidate neighbor = selectCandidate(world, regions, other);
+
+                    if (neighbor != null && withinSpacing(site, other.x, other.z, neighbor.site,
+                            tier == Tier.TOWN && plan.tier != Tier.TOWN ? TOWN_SITE_OFFSET : 0)) return true;
+                }
+            }
         }
         return false;
     }
 
+    private enum Tier {
+        TOWN(0x4C62D89BL), INSTALLATION(0L), MINOR(0x5F47CA09L);
+
+        final long salt;
+        Tier(long salt) { this.salt = salt; }
+
+        int grid() {
+            return this == TOWN ? MilitaryConfig.townSpacing : this == INSTALLATION ? MilitaryConfig.siteSpacing : MilitaryConfig.minorSiteSpacing;
+        }
+
+        int chance() {
+            return this == TOWN ? MilitaryConfig.townPercent : this == INSTALLATION ? MilitaryConfig.siteDensity : MilitaryConfig.minorSitePercent;
+        }
+    }
+
+    private static final class Plan {
+        final Tier tier;
+        final int cellX, cellZ, x, z, roll;
+        final Random random;
+
+        Plan(Tier tier, int cellX, int cellZ, int x, int z, int roll, Random random) {
+            this.tier = tier;
+            this.cellX = cellX;
+            this.cellZ = cellZ;
+            this.x = x;
+            this.z = z;
+            this.roll = roll;
+            this.random = random;
+        }
+    }
+
     private static boolean withinSpacing(Candidate site, int x, int z, Definition other) {
-        int spacing = site.site.width / 2 + Math.max(7, other.width / 2) + SITE_GAP;
+
+        return withinSpacing(site, x, z, other, 0);
+    }
+
+    private static boolean withinSpacing(Candidate site, int x, int z, Definition other, int extra) {
+        int spacing = site.site.width / 2 + Math.max(7, other.width / 2) + SITE_GAP + extra;
         return Math.abs(x - site.x) <= spacing && Math.abs(z - site.z) <= spacing;
     }
 
@@ -258,12 +324,14 @@ public final class MilitarySites implements IWorldGenerator {
     }
 
     private static boolean withinFootprint(int chunkX, int chunkZ, int x, int z, int half) {
-        return chunkX >= ((x - half - DECORATION_MARGIN) >> 4) && chunkX <= ((x + half) >> 4)
-                && chunkZ >= ((z - half - DECORATION_MARGIN) >> 4) && chunkZ <= ((z + half) >> 4);
+        int buffered = half + DECORATION_MARGIN;
+        return chunkX >= ((x - buffered) >> 4) && chunkX <= ((x + buffered) >> 4)
+                && chunkZ >= ((z - buffered) >> 4) && chunkZ <= ((z + buffered) >> 4);
     }
 
     private static boolean footprintReady(World world, int x, int z, int half) {
-        return populated(world, x - half - DECORATION_MARGIN, z - half - DECORATION_MARGIN, x + half, z + half);
+        int buffered = half + DECORATION_MARGIN;
+        return populated(world, x - buffered, z - buffered, x + buffered, z + buffered);
     }
 
     static Random random(World world, int x, int z, long salt) {
@@ -332,21 +400,22 @@ public final class MilitarySites implements IWorldGenerator {
         return false;
     }
 
-    private static int siteWeight(Definition site, String biome, String faction, int depth) {
-        if (!matches(site, biome, faction)) return 0;
-        if ("command".equals(site.hierarchy)) return depth < 12 ? 0 : site.weight * (depth >= 24 ? 6 : 2);
-        if (site.classification == Occupation.Classification.SETTLEMENT) return site.weight * (depth >= 22 ? 3 : 1);
-        return site.weight * (depth < 12 && site.fieldwork ? 3 : 2);
+    private static int siteWeight(Definition site, String biome, String faction, Tier tier, boolean frontier, boolean developed) {
+        if (site.tier() != tier || !matches(site, biome, faction)) return 0;
+        if (tier == Tier.TOWN) return frontier ? 0 : site.weight;
+        if (frontier && (site.fieldwork || "TRENCH_NETWORK".equals(site.layout) || "CHECKPOINT".equals(site.layout) || "FORWARD_BASE".equals(site.layout))) return site.weight * 3;
+        if (developed && ("FARM".equals(site.layout) || "DEPOT".equals(site.layout) || "MARKET".equals(site.layout))) return site.weight * 3;
+        return site.weight;
     }
 
-    private static Definition chooseSite(String faction, String biome, Random random, int depth) {
+    private static Definition chooseSite(String faction, String biome, Random random, Tier tier, boolean frontier, boolean developed) {
         List<Definition> options = POOLS.get(faction);
         if (options == null) return null;
         int weight = 0;
-        for (Definition site : options) weight += siteWeight(site, biome, faction, depth);
+        for (Definition site : options) weight += siteWeight(site, biome, faction, tier, frontier, developed);
         if (weight == 0) return null;
         int draw = random.nextInt(weight);
-        for (Definition site : options) if ((draw -= siteWeight(site, biome, faction, depth)) < 0) return site;
+        for (Definition site : options) if ((draw -= siteWeight(site, biome, faction, tier, frontier, developed)) < 0) return site;
         return null;
     }
 
@@ -462,6 +531,7 @@ public final class MilitarySites implements IWorldGenerator {
     static final class Definition {
         String id, faction = "", layout, palette = "adaptive";
         String hierarchy = "local";
+        String generationTier = "";
         String guardPreset = "";
         Occupation.Classification classification;
         String[] biomes = {}, loot = {}, equipment = {}, quests = {};
@@ -471,14 +541,21 @@ public final class MilitarySites implements IWorldGenerator {
         boolean capture = true, beacon = false;
         boolean fieldwork, borderOnly;
 
+        private Tier tier() {
+            if ("town".equals(generationTier)) return Tier.TOWN;
+            if ("minor".equals(generationTier)) return Tier.MINOR;
+            return Tier.INSTALLATION;
+        }
+
         boolean valid() {
             if (!MilitaryRelations.validId(id) || faction == null || !faction.isEmpty() && !MilitaryRelations.isFaction(faction)
                     || classification == null || !MilitarySiteLayout.supports(layout, palette, width) || biomes == null || loot == null
+                    || generationTier == null || !Arrays.asList("", "town", "installation", "minor").contains(generationTier)
                     || !MilitaryRelations.validId(hierarchy) || !validPool(equipment) || !validPool(quests)
                     || guardPreset == null || !guardPreset.isEmpty() && !MilitaryRelations.validId(guardPreset)
                     || pricePercent < 25 || pricePercent > 400 || traders == null || traders.length > 8
                     || weight < 0 || weight > 1000 || slope < 0 || slope > 12 || radius < 8 || radius > 128
-                    || patrolRadius < 4 || patrolRadius > radius || garrison < 0 || garrison > 16 || patrol < 0 || patrol > 16
+                    || patrolRadius < 4 || patrolRadius > radius || garrison < 0 || garrison > 24 || patrol < 0 || patrol > 16
                     || scavengers < 0 || scavengers > 4 || scavengers > 0 && classification != Occupation.Classification.ABANDONED
                     || classification == Occupation.Classification.ABANDONED && !faction.isEmpty()) return false;
             java.util.Set<String> keys = new java.util.HashSet<>();

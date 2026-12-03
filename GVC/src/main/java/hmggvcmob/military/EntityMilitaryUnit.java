@@ -29,7 +29,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     private UUID owner, post;
     private UUID territorialOwner;
     long regionalKey, regionalExpiry;
-    private static final int UNIFORM = 27;
+    private static final int APPEARANCE = 26, UNIFORM = 27;
     private UUID groundVehicle;
     private Entity lastGroundVehicle;
     private int groundSeat = -1;
@@ -81,6 +81,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         dataWatcher.addObject(GROUND_OPERATOR, (byte)0);
         dataWatcher.addObject(GROUND_AIM, NO_GROUND_AIM);
         dataWatcher.addObject(UNIFORM, 0);
+        dataWatcher.addObject(APPEARANCE, (byte)0);
     }
 
     public void configure(UnitPresets.Preset definition, UUID owner, Occupation post) {
@@ -92,6 +93,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         this.tenure = post == null ? 0 : post.tenure;
         this.territorialOwner = post == null ? null : post.owner;
         dataWatcher.updateObject(FACTION, definition.faction);
+        updateAppearance();
         setCustomNameTag(definition.name);
         getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(definition.health);
         getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(movespeed = definition.speed);
@@ -120,6 +122,21 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     UUID territorialOwner() { return territorialOwner; }
     public int uniform() { return dataWatcher.getWatchableObjectInt(UNIFORM) & 255; }
     public int uniformColor() { return dataWatcher.getWatchableObjectInt(UNIFORM) >>> 8; }
+    public int appearance() { return dataWatcher.getWatchableObjectByte(APPEARANCE) & 7; }
+    public boolean femaleAppearance() { return (dataWatcher.getWatchableObjectByte(APPEARANCE) & 64) != 0; }
+
+    public int uniformRole() {
+        return dataWatcher.getWatchableObjectByte(GROUND_OPERATOR) != 0 ? 4
+                : (dataWatcher.getWatchableObjectByte(APPEARANCE) >>> 3) & 7;
+    }
+
+    private void updateAppearance() {
+        int role = preset == null ? 0 : preset.rank > 0 ? 1
+                : preset.classification.equals("rifleman") ? (post == null ? 0 : 3) : 2;
+        int cut = !MilitaryRelations.CINDER.equals(faction()) && FactionUniforms.femaleAppearance(getUniqueID()) ? 64 : 0;
+        dataWatcher.updateObject(APPEARANCE, (byte)(cut | role << 3 | Math.floorMod(getUniqueID().hashCode(), 8)));
+    }
+
 
     void regional(long key, long expiry, UUID patron) {
         regionalKey = key;
@@ -305,8 +322,10 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     public boolean interact(EntityPlayer player) {
         if (!worldObj.isRemote && regionalExpiry > 0 && player.isSneaking()
                 && player.getUniqueID().equals(territorialOwner)) return MilitaryRecruitment.mobilize(player, this);
-        if (!canBeCommandedBy(player)) return !worldObj.isRemote && MilitaryQuests.open(player, this);
-        return super.interact(player);
+        if (canBeCommandedBy(player) && super.interact(player)) return true;
+        if (worldObj.isRemote) return true;
+        boolean spoke = NpcDialogue.speak(player, this);
+        return !player.isSneaking() && MilitaryQuests.open(this, player) || spoke;
     }
 
     void talkWith(EntityPlayer player) {
@@ -390,6 +409,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         preset = UnitPresets.get(presetId);
         String faction = tag.getString("MilitaryFaction");
         if (MilitaryRelations.validId(faction)) dataWatcher.updateObject(FACTION, faction);
+        updateAppearance();
         if (preset != null) movespeed = preset.speed;
         holdingSecondary = tag.getBoolean("SecondaryActive");
         if (tag.hasKey("StowedWeapon")) stowedWeapon = ItemStack.loadItemStackFromNBT(tag.getCompoundTag("StowedWeapon"));

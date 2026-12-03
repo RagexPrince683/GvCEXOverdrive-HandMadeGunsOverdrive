@@ -566,3 +566,26 @@ Developer/backend
 - Give No Man's Land its own copies of the vanilla Plains spawn tables. Default new configurations to biome ID 88, validate the selected slot against the active registry, and use compatible chunk biome storage without replacing another biome.
 - Keep physical frontiers independent of conquest and custom-provider terrain changes. Use a stable generation buffer and recognize climate tags and fallback values on modded biomes.
 - Settle conflicting procedural site footprints by grid order and wait for adjacent decoration to finish. Skip completed site surveys, count regional personnel when their chunks load, and return manpower for failed deployments. Clear pending respawns when the integrated server stops.
+
+2026-12-03 02:59 — Restore long-range ground vehicle combat
+
+- Discover and retain loaded MCHeli hulls as vehicle contacts. Resolve allegiance from the operating crew or vehicle owner, and let vehicle weapons defend their station beyond the infantry perimeter.
+- Extend ground-vehicle awareness according to configured mounted weapon reach. Keep sight checks bounded, continue tracking temporarily obscured contacts, and hold a usable firing position under Attack orders.
+
+2026-12-03 03:30 — Expand civilization generation and individual quest providers
+
+- Plan minor sites, functional installations, and major towns on separate grids. Add settlement infrastructure, forward bases, connected trenches, and Cinder citadels. Clear and grade approaches after nearby terrain decoration finishes.
+- Increase regional activity and supply recovery, give natural Overworld hostile spawning to the civilization sandbox, and simplify functional diplomacy to friendly, neutral, and hostile. Weather new frontier terrain and establish a registry-safe Cinder Marches biome.
+- Bind quests to individual soldiers or trader stations. Synchronize available and completed quest icons per viewer, and let eligible traders recover completed contracts after the provider recovery interval.
+- Replace tinted personnel textures with original 64-pixel faction uniforms, distinct roles, and individual faces.
+
+2026-12-03 09:30 — Add civilian residents, contextual dialogue, and hillside trench grades
+
+- Populate towns and civilian workplaces from separate, persistent resident budgets. Add distinct adult and child models and clothing, local activity and shelter destinations, and noncombatant behavior.
+- Add localized NPC conversation and role-based personal quest availability. Keep military and commercial services connected to the original interactions.
+- Survey trench entrances and bound the depth and grade of connected cuts. Follow hillside contours and reinforce exposed banks where the route fits the terrain.
+
+2026-12-03 10:04 — Refine regional NPC faces and uniforms
+
+- Redraw faction uniforms with distinct field gear, caps, coats, gloves and boots. Give civilians two tailored wardrobes per appearance category and add clothing details for farmers, workers and shopkeepers.
+- Vary adult and child faces with natural skin and individual features. Add distinctive swept cuts, bobs, plaits and tied-back hairstyles, including visible side and rear details. Render a clothed adult female torso profile using the current garment and native biped animation.

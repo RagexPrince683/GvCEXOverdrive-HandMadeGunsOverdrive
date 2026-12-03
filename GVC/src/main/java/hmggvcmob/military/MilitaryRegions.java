@@ -171,7 +171,7 @@ public final class MilitaryRegions extends WorldSavedData {
             markDirty();
         } else if (now - region.lastSupply >= 100) {
             int support = Math.min(8, control(world, key).logistics);
-            int spacing = Math.max(100, MilitaryConfig.encounterTicks * 4 / (8 + support));
+            int spacing = Math.max(40, MilitaryConfig.regionalSupplyInterval * 8 / (8 + support));
             long credits = (now - region.lastSupply) / spacing;
             if (credits > 0) {
                 region.manpower = (int)Math.min(budget, region.manpower + credits);

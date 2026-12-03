@@ -4,6 +4,8 @@
   "maxActive": 4,
   "discoveryRadius": 28,
   "searchRadius": 384,
+  "offerRefreshDays": 3,
+  "roleProviderPercent": {},
   "definitions": [
     {
       "id": "field_rations",
