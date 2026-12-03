@@ -14,7 +14,7 @@ import net.minecraft.world.World;
 import java.util.UUID;
 
 public final class EntityMilitaryTrader extends EntityCreature {
-    private static final int DISPLAY_FACTION = 20, DISPLAY_ROLE = 21;
+    private static final int DISPLAY_FACTION = 20, DISPLAY_ROLE = 21, CLOTHING = 22;
     private UUID postId;
     private String station = "main";
 
@@ -29,6 +29,7 @@ public final class EntityMilitaryTrader extends EntityCreature {
         postId = post.id;
         station = location.key;
         updateIdentity(post.traderFaction(location), location.role);
+        updateClothing(location);
     }
 
     @Override
@@ -36,11 +37,20 @@ public final class EntityMilitaryTrader extends EntityCreature {
         super.entityInit();
         dataWatcher.addObject(DISPLAY_FACTION, "");
         dataWatcher.addObject(DISPLAY_ROLE, "");
+        dataWatcher.addObject(CLOTHING, (byte)0);
     }
 
     private void updateIdentity(String faction, String role) {
         dataWatcher.updateObject(DISPLAY_FACTION, faction);
         dataWatcher.updateObject(DISPLAY_ROLE, role);
+    }
+
+    public String displayFaction() { return dataWatcher.getWatchableObjectString(DISPLAY_FACTION); }
+    public int clothing() { return dataWatcher.getWatchableObjectByte(CLOTHING) & 255; }
+
+    private void updateClothing(Occupation.TraderLocation location) {
+        int climate = FactionUniforms.variant(MilitarySites.biome(worldObj, location.x, location.z), getUniqueID());
+        dataWatcher.updateObject(CLOTHING, (byte)climate);
     }
 
     @Override
@@ -70,6 +80,7 @@ public final class EntityMilitaryTrader extends EntityCreature {
     }
 
     String faction() {
+        if (worldObj.isRemote) return displayFaction();
         Occupation post = post();
         Occupation.TraderLocation location = post == null ? null : post.trader(station);
         return location == null ? "" : post.traderFaction(location);
@@ -135,6 +146,7 @@ public final class EntityMilitaryTrader extends EntityCreature {
         super.readEntityFromNBT(tag);
         postId = MilitaryEconomy.parseUuid(tag.getString("MilitaryPost"));
         if (tag.hasKey("MilitaryStation", 8)) station = tag.getString("MilitaryStation");
+        dataWatcher.updateObject(CLOTHING, tag.getByte("Clothing"));
     }
 
     @Override
@@ -142,5 +154,6 @@ public final class EntityMilitaryTrader extends EntityCreature {
         super.writeEntityToNBT(tag);
         if (postId != null) tag.setString("MilitaryPost", postId.toString());
         tag.setString("MilitaryStation", station);
+        tag.setByte("Clothing", (byte)clothing());
     }
 }

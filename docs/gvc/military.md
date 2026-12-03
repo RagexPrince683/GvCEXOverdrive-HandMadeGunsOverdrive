@@ -13,7 +13,7 @@ Open the **Field Manual** from Overview or run `/military manual`. You can also 
 
 In **Treasury**, shift-click coins into the deposit slot or choose **Deposit all coins** to deposit coins from your inventory at once. Enter a withdrawal amount or choose a common amount, review the physical coin mix, then confirm. In **Supplies**, shift-click food into the deposit slot to preview its nutritional value and the time it will add to your reserves.
 
-Right-click a Military Trader at a base or village outpost. Select an offer to see its equipment, tier, discounted price, upkeep, and eligibility. Locked offers show their reputation or allegiance requirements. Confirm the hire from the selected offer. The unit arrives with its preset equipment and follows its owner. Coin items can come from hostile infantry, raid supply crates, modpack loot, quests, or server rewards.
+Right-click a Military Trader at a faction settlement or base. Select an offer to see its equipment, tier, discounted price, upkeep, and eligibility. Locked offers show their reputation or allegiance requirements. Confirm the hire from the selected offer. The unit arrives with its preset equipment and follows its owner. Coin items can come from hostile infantry, raid supply crates, modpack loot, quests, or server rewards.
 
 ### Battlefield controls
 
@@ -53,13 +53,13 @@ The command wheel follows the press-and-hold selection pattern used in Battlefie
 
 A flag anchors a permanent post record. The record keeps its faction, any saved player owner, boundary, trader stations, reinforcement schedule, and garrison and patrol squad IDs. Native camps and compatible structure packs use the same record. Raid supply beacons retain their raid and resupply behavior. A settlement works while its flag chunk is loaded. Reinforcement waves need a nearby player and use saved squad membership to enforce their caps.
 
-Hostile players and their forces contest the beacon when they outnumber the defenders. At zero control, the beacon stops reinforcing. By default the site is **Neutralized**. A server can instead leave it **Disabled** pending a decision. An unaligned commander can free an occupied site without gaining a player-owned base or replacements.
+Right-click a capturable beacon to open the **Outpost** page of the Field Atlas. Select **Start capture** and hold within twelve blocks. Takeover has two phases. Lowering the defending colours and raising your own each take 30 seconds at one point of net pressure. Nearby friendly players and units add pressure, defenders subtract it, and the multiplier is capped at four. A tie or competing assault pauses progress. An empty position only needs the raising phase. Leaving for ten seconds or choosing **Cancel capture** resets the attempt. Hostile NPC formations can also capture a beacon.
 
-A pledged player with claim rights can approach the defeated beacon, open **Military → Factions → Nearby settlement**, then choose **Claim for faction** and confirm. The site becomes **Faction-controlled**. Its military trader and future patrols and garrisons serve the new faction. A permitted commander can leave it neutralized, or choose **Neutralize settlement** at a disabled site. Active, contested, disabled, and captured sites retain their state through unloads and restarts.
+The phase timings follow the Forge 1.7.10 City Center implementation in XenoFactions. GVC applies unit pressure to an existing beacon through its own occupation system. [XenoFactions City Center source](https://github.com/mchelioverdrive/Xenofactions-Multiversion/blob/09066c4/versions/1.7.10/src/main/java/com/hfr/tileentity/clowder/TileEntityFlag.java)
 
-A village can generate a fortified occupation office as a native village piece. Its guarded gravel court leads to a covered entrance, a public counter, and a rear work area. Offices use faction building materials and follow vanilla village rotation, collision checks, and ground alignment. [Housesteads fort plans](https://www.english-heritage.org.uk/siteassets/home/visit/places-to-visit/housesteads-roman-fort/history/housesteads-roman-fort-phased-plans.pdf)
+Pledged commanders capture for their faction. Unpledged commanders establish their own territory. Local reinforcements begin after a consolidation delay. Standing army units keep their direct orders and upkeep. Regional forces patrol on their own and draw on the local budget. Sneak-right-click an eligible independent guard to pay and mobilize that soldier into your standing army. Crew members and mounted units cannot be mobilized this way.
 
-Villagers within an occupied village can refuse trade based on each player’s reputation with the occupying faction. An open trading screen closes if the player becomes hostile. Military offers are checked again at purchase. A neutralized or disabled outpost lifts its occupation restrictions on civilian trade. A claimed site uses the new faction’s relations.
+Use `/military charter <primary RRGGBB> <secondary RRGGBB> <name>` to set your independent faction's name and colours. See the [regional settlement guide](survival.md) for building styles, the atlas and the diplomatic matrix.
 
 | Mode | Respawn behavior |
 | --- | --- |
@@ -99,7 +99,7 @@ Infantry and vehicle crews under fire look for an accessible position with block
 - The Recruit tab at a surface recruitment post lists crewed vehicles from the trader's faction roster. Each offer includes the vehicle and personnel for all native operating stations. The price combines the configured vehicle price with each crew member's recruitment fee. View the quoted total and crew upkeep before hiring. A successful hire parks the vehicle nearby, assigns it to the player, and adds the mounted crew to their roster. When the post cannot provide clear, level parking, the hire leaves the player's coins and roster alone.
 - Use `/military crew dismount` to release your crew from their stations. Move a qualified crew near another vehicle you own and use `/military crew assign <squad UUID>` to reassign it. Capture an intact unassigned vehicle with `/military crew capture`. Use `/military crew release` to relinquish ownership of an empty vehicle.
 - Bring an owned military group next to your transport and use `/military crew board <group UUID>`. Available passenger seats fill first and additional personnel stay outside. Issue Move or Regroup to the crew to carry boarded troops to the destination. They dismount on arrival, and `/military crew unload` deploys them manually. Stationed faction transports can carry nearby patrol troops from their own site toward the patrol waypoint. Passengers keep their infantry squad throughout the trip.
-- Operators can look at a placed vehicle and run `/militaryadmin crew faction <faction>` to staff it from an enabled faction's loaded personnel presets. For example, `/militaryadmin crew faction cinder` assigns Cinder Raiders. Use `/militaryadmin crew spawn <faction> <category>` while looking at a clear, level surface within eight blocks to deploy and staff a vehicle from that faction's configured roster.
+- Operators can look at a placed vehicle and run `/militaryadmin crew faction <faction>` to staff it from an enabled faction's loaded personnel presets. For example, `/militaryadmin crew faction cinder_raiders` assigns Cinder Raiders. Use `/militaryadmin crew spawn <faction> <category>` while looking at a clear, level surface within eight blocks to deploy and staff a vehicle from that faction's configured roster.
 - New admin crews use the same faction relations, native vehicle controller, and initial supplies as site crews. Mobile crews start on Defend at their station and static crews start on Hold. `/militaryadmin crew station` gives an existing crew that order at its current position and restores starting supplies to the vehicle. The `hostile`, `friendly`, and `hired [player|UUID]` shortcuts use Insurgents, Defense Corps, and Free Company respectively. The hired option defaults to the operator and uses the selected player's personnel capacity and upkeep.
 - Use `/militaryadmin crew dismount` to remove assigned GVCO personnel from their stations. Aim at an occupied vehicle and run `/militaryadmin crew debug` to inspect its order, crew stations, navigation intent, route, requested and actual heading, last replanning reason, contact source and age, and per-station weapon status. Selecting any member of a vehicle crew for a GVCO order sends the order to its crew squad.
 - `Military.GroundVehicles` enables integration, `siteCrews` for automatic staffing, `crewControls` for native NPC operation, `capture`, and `infantryTransport`. These default to `true`, as do `seatReplacement`, `directFire`, `indirectFire`, and `guidedFire`. Candidate discovery runs about every 24 ticks by default (`decisionInterval`). Each station checks up to six new candidates every four ticks (`sightChecks`, `sightInterval`). The `targetRange` default for new configs is 192 blocks, with a 512-block maximum. Existing configured ranges are retained. Local routing defaults to a minimum 28 ticks between searches per vehicle (`routeInterval`), up to 192 chassis poses expanded per search (`routeNodes`), and at most two search updates per dimension per tick (`routesPerTick`). When the compatible MCHeli build is present, `config/gvc-military/ground-vehicles.json` defines one bare MCHeli content ID per faction and category. Leave a category empty to skip it. A site defines weights in `categories` and site-local parking `x`, `z`, and `turn`. Turn 0 faces the front gate and 1–3 rotate clockwise in quarter turns. Invalid or mismatched IDs are logged and excluded.
@@ -155,16 +155,10 @@ The following categories are written into the ordinary GVCMob Forge config. Pres
 | | garrisonSize, patrolSize | legacy beacon strength divided by 2 and 4 respectively (8 and 4 for new configs) |
 | | garrisonReplacementRate, patrolReplacementRate | 2 and 1 per wave |
 | | territoryRadius, patrolRadius | 48 and 24 blocks |
-| | captureStrength | 1000 |
-| | neutralizeOnDefeat, factionCapture, allowAlignedNeutralization | true, true, true |
-| | updateInterval, tradeCheckInterval | 20 ticks each |
-| | factionRelations | union,pmc=30, union,allies=-50, pmc,allies=-50 |
+| | captureStrength, territoryHoldTicks | 1000 display points, 600 ticks per phase |
+| | factionCapture, updateInterval | true, 20 ticks |
+| | factionRelations | Built-in matrix unless overridden. |
 | | playerRespawnMode, respawnSearchRadius, blockBeaconOnlyBedSleep | VANILLA, 192 blocks, false |
-| Military.Villages | enabled, restrictHostileTrade | true, true |
-| | outpostWeight, outpostWidth | 8, 21 blocks |
-| | hostileOccupationPercent, initialFaction | 25, union |
-| | territoryRadius, garrisonSize, patrolSize | 64 blocks, 4, 3 |
-| | occupiedMessage | empty, uses the localized default |
 | Military.Economy | denominations, maxWithdrawal | [1, 10, 100, 1000], 100000 |
 | | hostileCoinDrop | up to 4 base-denomination coins |
 | | hungerMultiplier, saturationMultiplier | 2, 1 |
@@ -180,7 +174,7 @@ The config accepts food entries in mod:item or mod:item@metadata form, with =poi
 
 ## Reputation and allegiance
 
-Faction identity stays with the faction’s units and settlements. Each player’s reputation with that faction determines which interactions are open. Initial personal reputation is 10 with Defense Corps (`union`) and Free Company (`pmc`), and −150 with Insurgents (`allies`). Faction-to-faction scores run from −100 to 100 and use symmetric `faction,faction=score` entries under `Military.Occupation.factionRelations`. Gains come from factions with a negative relationship to the defeated faction. Losses go to the defeated faction. Target tier, classification and rank affect the amount. A soldier can retaliate against a recent attacker independently of long-term standing.
+Faction identity follows soldiers and stations. Player standing determines which trades, contracts and pledges are available. Insurgency standing starts neutral. Cinder standing stays permanently hostile. Faction-to-faction scores use symmetric `faction,faction=score` entries under `Military.Occupation.factionRelations`. War opponents can award reputation for defeating a soldier, while the defeated faction applies losses. Target tier, class and rank affect the amount. A soldier can retaliate against a recent attacker independently of long-term standing.
 
 | Minimum reputation | Standing | Highest recruitment tier | Discount |
 | ---: | --- | ---: | ---: |
@@ -213,13 +207,13 @@ Only recorded attackers can receive participation credit. When enabled, indirect
 
 ### Custom factions
 
-Edit the server’s `config/gvc-military/factions.json` array and restart. Preserve IDs across saves. The `camp` property chooses an existing beacon appearance. A new faction keeps its own identity for standings, treaties, trader offers, and reinforcement presets. Add custom IDs to `factionRelations` to define alliances or opposition and assign the same ID to a unit preset. For natural village outposts use the ID as `Military.Villages.initialFaction`.
+Edit the server’s `config/gvc-military/factions.json` array and restart. Preserve IDs across saves. The `camp` property chooses an existing beacon appearance. A new faction keeps its own identity for standings, treaties, trader offers, and reinforcement presets. Add custom IDs to `factionRelations` to define alliances or opposition and assign the same ID to a unit preset. Set its preferred climates and create regional sites using the new ID.
 
     {
       "id": "frontier",
       "name": "Frontier Guard",
       "description": "Militia defending remote villages.",
-      "camp": "union",
+      "camp": "regular",
       "color": 7788672,
       "initialReputation": 0,
       "hostileBelow": -100,
@@ -235,7 +229,7 @@ Edit the server’s `config/gvc-military/factions.json` array and restart. Prese
       "memberInfrastructure": true
     }
 
-For this example, `frontier,union=40` makes the factions allies and `frontier,allies=-75` makes them enemies. Define recruitable and reinforcement presets for Frontier Guard to supply its traders and garrisons.
+For this example, `frontier,maritime=40` makes the factions friendly and `frontier,insurgency=-75` makes them enemies. Define recruitable and reinforcement presets for Frontier Guard to supply its traders and garrisons.
 
 ## Custom presets and weapon overrides
 
@@ -246,8 +240,8 @@ Example array entry:
     {
       "id": "frontier_guard",
       "name": "Frontier Guard",
-      "description": "Defense Corps infantry for village outposts.",
-      "faction": "union",
+      "description": "Maritime infantry for frontier garrisons.",
+      "faction": "maritime",
       "classification": "heavy",
       "tier": 3,
       "primary": "HandmadeGuns:M16A4",
@@ -291,13 +285,9 @@ Use weapon-overrides.json to set a firearm's classification, opt into a complian
 
 weapon-compatibility.json is rewritten at startup. It lists every registered HMG firearm, including content packs, with modes, magazine IDs, projectile type, compatibility status and reasons. A supported classification indicates that the registered weapon fits the handheld NPC integration. An unsupported or unclassified row explains missing data or compatibility restrictions. Physical tests are separately recorded for the weapons exercised.
 
-## Existing worlds and mod integration
+## Mod integration
 
-The old entity, flag, equipment and platoon IDs are retained. GVCO converts old per-chunk flag records into one occupation per beacon position, keeping the saved faction and progress from the existing tile entity. Existing camps can receive traders and managed reinforcements when loaded. Village outposts are new village pieces generated in new terrain. Existing village buildings remain intact.
-
-Existing hires keep their account, inventory, upkeep schedule, squad and orders. They start in the unassigned pool until added to a custom group. Existing explicit reputation scores keep their saved numeric values. New thresholds determine what those values mean. Existing occupied settlements keep their saved faction and optional player owner. Removing a custom faction definition makes its offers and privileges unavailable until the ID is restored. The entity and settlement records retain the ID.
-
-Legacy Free Company units without military account records can use the original command device when it is enabled. Legacy deployment recipes and survival hiring remain separate settings in `Military.Recruitment`. Faction names and insignia are presentation changes. Saved faction IDs and legacy registry names carry forward. Use matching GVCO and HMG builds on clients and servers.
+Use matching current artifacts on the client and server. The civilization overhaul uses its own canonical faction IDs and a fresh-world save format. Start with a fresh configuration directory when moving from a development build with the previous factions.
 
 External mods can use `MilitaryEconomy.balance(UUID)` and `MilitaryEconomy.adjustBalance(UUID, long)` on the server thread. `MilitaryRelations` exposes faction identities, inter-faction scores, per-player reputation, and allegiance. `MilitarySupplies.coinItem(int)` exposes the four physical items for loot and quests, and `registerFoodAdapter` accepts stack-aware conversion and container handling for unusual food implementations.
 
@@ -306,7 +296,7 @@ External mods can use `MilitaryEconomy.balance(UUID)` and `MilitaryEconomy.adjus
 - The overworld military account stores currency, food, personnel UUIDs, custom groups, standing, allegiance, and the reputation reward budget. Group assignment lives with the personnel record and is reapplied when a unit loads.
 - The wheel, quick overlay, slash commands, and optional device send orders through one server command path. It resolves owned personnel and destinations on the server thread. The existing per-dimension platoon data stores active formation orders and layout.
 - Faction definitions supply starting values and lookup tables. A player's saved account supplies their current standing. AI uses those values on existing target checks. Combat attribution records damage participants only when needed and aggregates notification updates.
-- The beacon registry owns the settlement's faction and state. The tile renders and synchronizes its status. Traders, spawned garrisons, and patrol replacements use the same settlement record. Neutralized records remain in the index for later claims.
+- The beacon registry owns the settlement's faction and state. The tile renders and synchronizes its status. Traders, spawned garrisons, and patrol replacements use the same settlement record. The separate region index derives control from live occupation records. The atlas stores discoveries with the player's account.
 - Management screens receive revision-based pages and summaries. Command overlays request compact group summaries on opening. The client draws accepted order markers and uses the interpolated living-render coordinates for status labels.
 
 ## Player interface development standard

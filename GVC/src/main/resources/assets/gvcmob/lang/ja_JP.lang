@@ -66,7 +66,7 @@ item.arenaUnit.name=アリーナ＿ユニット
 
 achievement.No_place_to_HIDE=隠れる場所は無い
 achievement.killedGuerrilla=摂理
-achievement.union=連邦
+achievement.maritime=連邦
 achievement.Old_soldiers_never_fade=老兵は去らず
 achievement.power_of_number=数の力
 achievement.unmanned_Craft=無人機
@@ -79,7 +79,7 @@ achievement.beacon_defensive=ビーコン防衛
 
 achievement.No_place_to_HIDE.desc=初めてゲリラと交戦した。さあ、塹壕を掘ろう。
 achievement.killedGuerrilla.desc=初めてゲリラに殺された。
-achievement.union.desc=連邦軍が展開中
+achievement.maritime.desc=連邦軍が展開中
 achievement.Old_soldiers_never_fade.desc=遥か昔の戦争で戦った老兵は、未だ戦場を駆け回る。
 achievement.power_of_number.desc=戦争は数だよ兄貴。
 achievement.unmanned_Craft.desc=これからの世界の覇者に遭遇した。

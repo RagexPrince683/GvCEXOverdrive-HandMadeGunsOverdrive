@@ -5,7 +5,6 @@ import cpw.mods.fml.common.FMLLog;
 import hmggvcmob.entity.util.PlatoonOBJ;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -69,6 +68,31 @@ final class MilitaryRecruitment {
         return (int) Math.max(1, ((long) preset.recruitmentCost * (100 - MilitaryRelations.discount(player, preset.faction)) + 99) / 100);
     }
 
+    static boolean mobilize(EntityPlayer player, EntityMilitaryUnit unit) {
+        UnitPresets.Preset preset = unit.preset();
+        String response = "unavailable";
+        if (preset != null && preset.recruitable && unit.owner() == null && unit.isEntityAlive()
+                && unit.groundVehicle() == null && unit.ridingEntity == null && unit.getAttackTarget() == null
+                && player.getDistanceSqToEntity(unit) < 36) {
+            MilitaryEconomy economy = MilitaryEconomy.get();
+            MilitaryEconomy.Account account = economy.account(player.getUniqueID());
+            response = lock(player, preset);
+            int cost = price(account.owner, preset);
+            if (response.isEmpty()) {
+                if (account.activeCount() >= MilitaryConfig.playerLimit) response = "limit";
+                else if (account.currency < cost) response = "funds";
+                else {
+                    account.currency -= cost;
+                    unit.mobilize(player);
+                    economy.recruit(unit, preset);
+                    response = "hired";
+                }
+            }
+        }
+        player.addChatComponentMessage(new ChatComponentTranslation("gvc.military.result." + response));
+        return true;
+    }
+
     static String lock(EntityPlayer player, UnitPresets.Preset preset) {
         int score = MilitaryRelations.playerRelation(player, preset.faction);
         if (score < MilitaryRelations.requirement(preset) || preset.minimumReputation == null
@@ -88,8 +112,7 @@ final class MilitaryRecruitment {
     }
 
     static void refused(EntityPlayer player) {
-        player.addChatComponentMessage(MilitaryConfig.occupiedMessage.isEmpty()
-                ? new ChatComponentTranslation("gvc.military.trade.denied") : new ChatComponentText(MilitaryConfig.occupiedMessage));
+        player.addChatComponentMessage(new ChatComponentTranslation("gvc.military.trade.denied"));
     }
 
     static boolean assign(EntityPlayer player, UUID followerId, UUID leaderId) {

@@ -2,7 +2,7 @@
   {
     "id": "corps_nest_gunner",
     "name": "Defense Corps Machine Gunner",
-    "faction": "union",
+    "faction": "maritime",
     "classification": "support",
     "behavior": "support",
     "primary": "HandmadeGuns:FN M249 (Minimi)",
@@ -16,7 +16,7 @@
   {
     "id": "company_site_gunner",
     "name": "Free Company Support Gunner",
-    "faction": "pmc",
+    "faction": "free_company",
     "classification": "support",
     "behavior": "support",
     "primary": "HandmadeGuns:FN M249 (Minimi)",
@@ -28,9 +28,9 @@
     "recruitable": false
   },
   {
-    "id": "cinder_nest_gunner",
+    "id": "cinder_raiders_nest_gunner",
     "name": "Cinder Machine Gunner",
-    "faction": "cinder",
+    "faction": "cinder_raiders",
     "classification": "support",
     "behavior": "support",
     "primary": "HandmadeGuns:PKM",

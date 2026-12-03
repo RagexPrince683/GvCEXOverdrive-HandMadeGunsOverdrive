@@ -106,7 +106,7 @@ public final class MilitaryRoads extends WorldSavedData {
         return forward >= 0 ? 0 : 20;
     }
 
-    static boolean rough(String faction) { return "allies".equals(faction) || "cinder".equals(faction); }
+    static boolean rough(String faction) { return "insurgency".equals(faction) || "cinder_raiders".equals(faction); }
 
     private static int distance(int x, int z, int toX, int toZ) {
         return (int)Math.ceil(Math.hypot(toX - x, toZ - z));

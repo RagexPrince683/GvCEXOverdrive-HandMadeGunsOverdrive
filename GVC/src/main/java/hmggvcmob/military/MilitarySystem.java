@@ -10,7 +10,6 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.common.network.IGuiHandler;
 import cpw.mods.fml.common.network.NetworkRegistry;
 import cpw.mods.fml.common.registry.EntityRegistry;
-import cpw.mods.fml.relauncher.ReflectionHelper;
 import hmggvcmob.GVCMobPlus;
 import hmggvcmob.entity.IGVCmob;
 import hmggvcmob.entity.IPlatoonable;
@@ -22,18 +21,14 @@ import hmggvcmob.world.WorldSavedData_Flag;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.IMerchant;
 import net.minecraft.entity.item.EntityItem;
-import net.minecraft.entity.passive.EntityVillager;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.inventory.ContainerMerchant;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.DamageSource;
 import net.minecraft.world.World;
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.entity.player.EntityInteractEvent;
 import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
@@ -41,14 +36,12 @@ import net.minecraftforge.event.world.ChunkEvent;
 
 import java.io.File;
 import java.io.IOException;
-import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
 public final class MilitarySystem implements IGuiHandler {
     private static volatile Thread serverThread;
-    private static final Field MERCHANT = ReflectionHelper.findField(ContainerMerchant.class, "theMerchant", "field_75178_e");
     private static Path directory;
 
     private MilitarySystem() {}
@@ -57,6 +50,8 @@ public final class MilitarySystem implements IGuiHandler {
         directory = mainConfig.toPath().getParent().resolve("gvc-military");
         MilitarySupplies.registerItems();
         MilitaryMaterials.register();
+        TerritoryAtlas.register();
+        FactionStandard.register();
         cpw.mods.fml.common.registry.GameRegistry.registerItem(new ItemStructurePlan(), "structure_plan");
         FieldManualItem.register("FieldManual", "gvco_field_manual", GVCMobPlus.tabgvcm, net.minecraft.init.Items.paper,
                 true, () -> GVCMobPlus.proxy.openFieldManual());
@@ -69,7 +64,6 @@ public final class MilitarySystem implements IGuiHandler {
         EntityRegistry.registerModEntity(EntityTraderMarker.class, "TraderMarker", 92, mod, 48, 10, false);
         cpw.mods.fml.common.registry.GameRegistry.registerWorldGenerator(new MilitarySites(), 15);
         MilitaryNetwork.init();
-        VillageOutpost.register();
         MilitarySystem events = new MilitarySystem();
         MilitaryRespawn respawn = new MilitaryRespawn();
         NetworkRegistry.INSTANCE.registerGuiHandler(mod, events);
@@ -80,6 +74,7 @@ public final class MilitarySystem implements IGuiHandler {
     }
 
     public static void loadDefinitions() {
+        NoMansLand.register();
         try {
             Files.createDirectories(directory);
         } catch (IOException failure) {
@@ -93,6 +88,7 @@ public final class MilitarySystem implements IGuiHandler {
         MilitaryVehicles.load(directory);
         MilitaryCommerce.load(directory);
         MilitaryQuests.load(directory);
+        FactionStandard.recipes();
     }
 
     public static void beforeWorldLoad() {
@@ -109,6 +105,7 @@ public final class MilitarySystem implements IGuiHandler {
     }
 
     public static void stop() {
+        RegionalForces.clear();
         MilitaryVehicles.stop();
         MilitaryReputation.stop();
         MilitaryNetwork.clear();
@@ -144,15 +141,18 @@ public final class MilitarySystem implements IGuiHandler {
         for (Object entry : MinecraftServer.getServer().getConfigurationManager().playerEntityList) {
             EntityPlayerMP player = (EntityPlayerMP)entry;
             MilitaryQuests.visit(player);
+            if (now % 20 == 0) TerritoryAtlas.visit(player);
             if (now % 20 == 0) MilitaryNetwork.updateReputationHud(player, false);
         }
-        if (now % MilitaryConfig.tradeInterval == 0) closeHostileTrade();
         if (now % MilitaryConfig.upkeepProcessing == 0) MilitaryEconomy.get().processUpkeep(now);
     }
 
     @SubscribeEvent
     public void worldTick(TickEvent.WorldTickEvent event) {
-        if (event.phase == TickEvent.Phase.END && Thread.currentThread() == serverThread) MilitaryRoads.tick(event.world);
+        if (event.phase == TickEvent.Phase.END && Thread.currentThread() == serverThread) {
+            MilitaryRoads.tick(event.world);
+            RegionalForces.tick(event.world);
+        }
     }
 
     @SubscribeEvent
@@ -167,19 +167,11 @@ public final class MilitarySystem implements IGuiHandler {
         if (event.world.isRemote || Thread.currentThread() != serverThread) return;
         for (List section : event.getChunk().entityLists) {
             for (Object entity : section) {
-                if (entity instanceof EntityMilitaryUnit && ((EntityMilitaryUnit)entity).owner() != null) {
-                    MilitaryEconomy.get().unload((EntityMilitaryUnit)entity);
-                }
+                if (!(entity instanceof EntityMilitaryUnit)) continue;
+                EntityMilitaryUnit unit = (EntityMilitaryUnit)entity;
+                RegionalForces.untrack(unit);
+                if (unit.owner() != null) MilitaryEconomy.get().unload(unit);
             }
-        }
-    }
-
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public void interact(EntityInteractEvent event) {
-        if (!event.entityPlayer.worldObj.isRemote && event.target instanceof EntityVillager
-                && deniesTrade(event.entityPlayer, (EntityVillager)event.target)) {
-            event.setCanceled(true);
-            MilitaryRecruitment.refused(event.entityPlayer);
         }
     }
 
@@ -238,31 +230,6 @@ public final class MilitarySystem implements IGuiHandler {
             source = ((HMGEntityBulletBase)source).thrower;
         }
         return source instanceof EntityLivingBase ? (EntityLivingBase)source : null;
-    }
-
-    static void closeHostileTrade() {
-        if (!MilitaryConfig.restrictVillagers || !MilitaryConfig.occupation) return;
-        for (Object entry : MinecraftServer.getServer().getConfigurationManager().playerEntityList) {
-            EntityPlayerMP player = (EntityPlayerMP) entry;
-            if (!(player.openContainer instanceof ContainerMerchant)) continue;
-            IMerchant merchant;
-            try {
-                merchant = (IMerchant) MERCHANT.get(player.openContainer);
-            } catch (IllegalAccessException failure) {
-                throw new IllegalStateException(failure);
-            }
-            if (merchant instanceof EntityVillager && deniesTrade(player, (EntityVillager)merchant)) {
-                player.closeScreen();
-                MilitaryRecruitment.refused(player);
-            }
-        }
-    }
-
-    private static boolean deniesTrade(EntityPlayer player, EntityVillager villager) {
-        if (!MilitaryConfig.restrictVillagers || !MilitaryConfig.occupation) return false;
-        Occupation post = WorldSavedData_Flag.get(villager.worldObj).atOccupiedTerritory(villager.posX, villager.posZ, true);
-        return post != null && !player.getUniqueID().equals(post.owner)
-                && MilitaryRelations.hostileToPlayer(player.getUniqueID(), post.faction());
     }
 
     @Override

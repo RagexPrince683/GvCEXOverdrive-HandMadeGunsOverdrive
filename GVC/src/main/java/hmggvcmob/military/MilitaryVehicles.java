@@ -54,6 +54,7 @@ public final class MilitaryVehicles {
     private static final Map<Item, String> vehicleItems = new LinkedHashMap<>();
     private static final Map<String, Item> itemsById = new LinkedHashMap<>();
     private static final Map<String, Bay> bays = new LinkedHashMap<>();
+    private static final Map<String, Map<String, String>> camouflage = new LinkedHashMap<>();
     private static final Map<Entity, Control> controls = new WeakHashMap<>();
     private static final java.util.function.Predicate<Entity> OPERATOR_PRESENTATION = entity ->
             entity instanceof EntityMilitaryUnit && ((EntityMilitaryUnit)entity).showsGroundOperator();
@@ -80,6 +81,7 @@ public final class MilitaryVehicles {
         vehicleItems.clear();
         itemsById.clear();
         bays.clear();
+        camouflage.clear();
         if (!MilitaryConfig.groundVehicles || !Loader.isModLoaded("mcheli")) return;
         try {
             bridge = new Bridge();
@@ -95,6 +97,9 @@ public final class MilitaryVehicles {
         else FMLLog.warning("[GVC military] Native ground crew AI needs the matching MCHeli Overdrive build");
         call(bridge.registerAttackListener, null, ATTACK_LISTENER);
         Settings settings = MilitarySites.read(directory, "ground-vehicles.json", Settings.class, new Settings(), true);
+        if (settings.camouflage != null) settings.camouflage.forEach((vehicle, skins) -> {
+            if (vehicle != null && skins != null) camouflage.put(vehicle, skins);
+        });
         int loaded = 0;
         if (settings.factions != null) for (Map.Entry<String, Map<String, String>> entry : settings.factions.entrySet()) {
             if (!MilitaryRelations.isFaction(entry.getKey()) || entry.getValue() == null) continue;
@@ -286,15 +291,40 @@ public final class MilitaryVehicles {
         Entity vehicle = indirect ? call(bridge.placeIndirect, null, layout.world, id, spot[0], spot[1], spot[2], yaw, bounds, rejection)
                 : call(bridge.place, null, layout.world, id, spot[0], spot[1], spot[2], yaw, bounds);
         if (vehicle != null) {
+            applyCamouflage(vehicle, id, MilitarySites.biome(layout.world, spot[0], spot[2]));
             vehicle.getEntityData().setString(SITE_FACTION, faction);
             vehicle.getEntityData().setString(SITE_POST, post.id.toString());
-            int crew = MilitaryConfig.autoCrewAtSites ? staff(vehicle, faction, null) : 0;
+            int crew = MilitaryConfig.autoCrewAtSites ? staffRegional(vehicle, post, true) : 0;
             if (indirect && MilitaryConfig.autoCrewAtSites && crew == 0) {
                 artilleryPlacementDiagnostic(layout, id, "equipment placed but crew initialization failed");
             } else if (MilitaryConfig.diagnostics) FMLLog.info("[GVC military] Parked %s for %s at %s (%d crew)",
                     id, faction, layout.site.id, crew);
         } else if (!indirect && MilitaryConfig.diagnostics) {
             FMLLog.info("[GVC military] Parking blocked for %s at %s (%d, %d, %d)", id, layout.site.id, spot[0], spot[1], spot[2]);
+        }
+    }
+
+    private static void applyCamouflage(Entity vehicle, String id, String climate) {
+        Map<String, String> skins = camouflage.get(id);
+        String expected = skins == null ? null : skins.get(climate);
+        if (expected == null || expected.length() > 96) return;
+        try {
+            Class<?> type = vehicle.getClass();
+            String current = (String)type.getMethod("getTextureName").invoke(vehicle);
+            Object definition = type.getMethod("getAcInfo").invoke(vehicle);
+            if (current == null || current.isEmpty() || definition == null) return;
+            Method next = definition.getClass().getMethod("getNextTextureName", String.class);
+            String candidate = current;
+            for (int i = 0; i < 24; i++) {
+                if (expected.equalsIgnoreCase(candidate)) {
+                    type.getMethod("setTextureName", String.class).invoke(vehicle, candidate);
+                    return;
+                }
+                candidate = (String)next.invoke(definition, candidate);
+                if (candidate == null || candidate.equals(current)) return;
+            }
+        } catch (ReflectiveOperationException | LinkageError unavailable) {
+            // Some content integrations expose only the placement and staffing API.
         }
     }
 
@@ -370,6 +400,37 @@ public final class MilitaryVehicles {
     }
 
     private static int staff(Entity vehicle, UnitPresets.Preset preset, UUID owner, long cost, boolean patrol) {
+        return staff(vehicle, preset, owner, cost, patrol, null);
+    }
+
+    private static int staffRegional(Entity vehicle, Occupation site, boolean initial) {
+        if (!initial && MilitaryConfig.regionalVehicleChance == 0) return 0;
+        UnitPresets.Preset preset = preset(site.faction(), false);
+        return preset == null ? 0 : staff(vehicle, preset, null, 0, true, site);
+    }
+
+    static void replenish(World world, Occupation site) {
+        if (bridge == null || !bays.containsKey(site.type)) return;
+        int chance = MilitaryConfig.regionalVehicleChance * (MilitaryRelations.permanentlyHostile(site.faction()) ? 3 : 1);
+        if (chance == 0 || world.rand.nextInt(100) >= chance) return;
+        int[] p = site.flagPos;
+        int radius = site.radius;
+        AxisAlignedBB area = AxisAlignedBB.getBoundingBox(p[0] - radius, p[1] - 12, p[2] - radius,
+                p[0] + radius, p[1] + 12, p[2] + radius);
+        for (Object entry : world.getEntitiesWithinAABB(Entity.class, area)) {
+            Entity vehicle = (Entity)entry;
+            if (vehicle.isDead || !site.id.toString().equals(vehicle.getEntityData().getString(SITE_POST))
+                    || !vehicle.getEntityData().hasKey(SITE_FACTION) || call(bridge.owner, null, vehicle) != null) continue;
+            PlatoonOBJ squad = assignedSquad(vehicle);
+            if (squad != null && squad.size() > 0 && !site.faction().equals(vehicle.getEntityData().getString(CREW_FACTION))) continue;
+            if (staffRegional(vehicle, site, false) > 0) {
+                vehicle.getEntityData().setString(SITE_FACTION, site.faction());
+                return;
+            }
+        }
+    }
+
+    private static int staff(Entity vehicle, UnitPresets.Preset preset, UUID owner, long cost, boolean patrol, Occupation site) {
         int[] seats = call(bridge.vacant, new int[0], vehicle);
         if (seats.length == 0) return 0;
         MilitaryEconomy economy = MilitaryEconomy.get();
@@ -391,14 +452,24 @@ public final class MilitaryVehicles {
             assignedOccupants++;
         }
         if (squad != null && squad.size() > assignedOccupants) return 0;
+        long key = 0;
+        if (site != null) {
+            MilitaryRegions regions = MilitaryRegions.get(vehicle.worldObj);
+            key = regions.key(vehicle.worldObj, site.flagPos[0], site.flagPos[2]);
+            if (!RegionalForces.reserve(vehicle.worldObj, key, seats.length)) return 0;
+        }
         List<EntityMilitaryUnit> crew = new ArrayList<>();
         String qualification = crewType(vehicle);
         for (int seat : seats) {
             EntityMilitaryUnit unit = new EntityMilitaryUnit(vehicle.worldObj);
             unit.setLocationAndAngles(vehicle.posX, vehicle.posY, vehicle.posZ, vehicle.rotationYaw, 0);
-            unit.configure(preset, owner, null);
+            unit.configure(preset, owner, site);
+            if (site != null) unit.regional(key, vehicle.worldObj.getTotalWorldTime() + 54000, site.owner);
             boolean spawned = vehicle.worldObj.spawnEntityInWorld(unit);
-            if (spawned) crew.add(unit);
+            if (spawned) {
+                crew.add(unit);
+                if (site != null) RegionalForces.track(unit);
+            }
             if (!spawned || !mount(vehicle, unit, seat)) {
                 for (EntityMilitaryUnit member : crew) {
                     if (member.ridingEntity != null) member.mountEntity(null);
@@ -1124,7 +1195,7 @@ public final class MilitaryVehicles {
         if (!faction.equals(vehicle.getEntityData().getString(SITE_FACTION))) return null;
         hmggvcmob.world.WorldSavedData_Flag posts = hmggvcmob.world.WorldSavedData_Flag.get(vehicle.worldObj);
         UUID id = MilitaryEconomy.parseUuid(vehicle.getEntityData().getString(SITE_POST));
-        Occupation post = id == null ? posts.atTerritory(vehicle.posX, vehicle.posZ, false) : posts.byId(id);
+        Occupation post = id == null ? posts.atTerritory(vehicle.posX, vehicle.posZ) : posts.byId(id);
         if (post == null || !faction.equals(post.faction())) return null;
         if (id == null) vehicle.getEntityData().setString(SITE_POST, post.id.toString());
         return post;
@@ -1226,6 +1297,7 @@ public final class MilitaryVehicles {
 
     private static final class Settings {
         Map<String, Map<String, String>> factions;
+        Map<String, Map<String, String>> camouflage;
         Map<String, Bay> sites;
     }
 

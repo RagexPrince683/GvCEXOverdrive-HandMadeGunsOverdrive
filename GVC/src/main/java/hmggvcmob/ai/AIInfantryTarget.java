@@ -151,7 +151,7 @@ public class AIInfantryTarget extends EntityAIBase {
         if (target instanceof EntityPlayer || MilitaryRelations.faction(target) != null) {
             return MilitaryRelations.hostile(soldier, target);
         }
-        if (MilitaryRelations.factionRelation(MilitaryRelations.faction(soldier), "union") < 0) {
+        if (MilitaryRelations.atWar(MilitaryRelations.faction(soldier), "maritime")) {
             return target instanceof EntityVillager || target instanceof EntityGolem || target instanceof GVCEntityFlag;
         }
         return target instanceof IMob;

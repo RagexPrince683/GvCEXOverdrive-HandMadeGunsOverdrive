@@ -34,6 +34,7 @@ public final class UnitPresets {
         load(directory, "unit-presets.json");
         load(directory, "regional-unit-presets.json");
         load(directory, "field-unit-presets.json");
+        load(directory, "civilization-units.json");
         FMLLog.info("[GVC military] Loaded %d military presets", PRESETS.size());
     }
 
@@ -90,7 +91,7 @@ public final class UnitPresets {
 
     static List<Preset> pool(String faction, boolean reinforcement) {
         List<Preset> available = new ArrayList<>();
-        if (!MilitaryRelations.available(faction)) return available;
+        if (!MilitaryRelations.available(faction) || !reinforcement && MilitaryRelations.permanentlyHostile(faction)) return available;
         String[] recruitment = MilitaryRelations.definition(faction).recruitment;
         for (Preset preset : PRESETS.values()) {
             if (!faction.equals(preset.faction)) continue;
@@ -101,7 +102,7 @@ public final class UnitPresets {
     }
 
     public static final class Preset {
-        public String id, name, description = "", faction = "pmc", classification = "rifleman";
+        public String id, name, description = "", faction = "free_company", classification = "rifleman";
         public String primary = "", secondary = "", behavior = "rifle";
         public String[] primaryPools = new String[0], secondaryPools = new String[0], equipment = new String[0];
         public String ammunition = "";

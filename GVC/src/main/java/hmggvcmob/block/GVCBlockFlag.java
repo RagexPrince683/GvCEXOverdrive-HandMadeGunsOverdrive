@@ -94,9 +94,10 @@ public class GVCBlockFlag extends BlockContainer {
     @Override
     public boolean onBlockActivated(World world, int x, int y, int z, EntityPlayer player,
                                     int side, float hitX, float hitY, float hitZ) {
-        if (!player.isSneaking()) return false;
         TileEntity tile = world.getTileEntity(x, y, z);
-        return tile instanceof TileEntityFlag && MilitaryRespawn.bind(player, (TileEntityFlag) tile);
+        if (!(tile instanceof TileEntityFlag)) return false;
+        return player.isSneaking() ? MilitaryRespawn.bind(player, (TileEntityFlag) tile)
+                : hmggvcmob.military.TerritoryCapture.open(player, (TileEntityFlag)tile);
     }
 
     @Override

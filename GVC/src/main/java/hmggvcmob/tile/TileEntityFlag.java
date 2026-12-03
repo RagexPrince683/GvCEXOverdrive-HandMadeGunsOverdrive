@@ -5,14 +5,10 @@ import cpw.mods.fml.relauncher.SideOnly;
 import hmggvcmob.block.GVCBlockFlag;
 import hmggvcmob.camp.CampObj;
 import hmggvcmob.camp.CampObjAndPos;
-import hmggvcmob.entity.IGVCmob;
-import hmggvcmob.entity.IflagBattler;
-import hmggvcmob.entity.guerrilla.EntityGBases;
 import hmggvcmob.military.MilitaryConfig;
 import hmggvcmob.military.MilitaryOccupation;
 import hmggvcmob.military.Occupation;
 import hmggvcmob.world.WorldSavedData_Flag;
-import littleMaidMobX.LMM_LittleMaidMobX;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.player.EntityPlayer;
@@ -33,12 +29,10 @@ import java.util.function.Predicate;
 
 import static handmadeguns.HandmadeGunsCore.islmmloaded;
 import static hmggvcmob.GVCMobPlus.campsHash;
-import static hmggvcmob.GVCMobPlus.forPlayer;
 
 public class TileEntityFlag extends TileEntity {
     private static final int UPDATE_INTERVAL = 10;
     private static final int REINFORCEMENT_LIMIT = 16;
-    private static final int RAID_LIMIT = 48;
     private static final int RAID_ATTEMPTS = 50;
     private static final int RAID_RADIUS = 160;
 
@@ -89,7 +83,7 @@ public class TileEntityFlag extends TileEntity {
         NBTTagCompound tag = new NBTTagCompound();
         writeToNBT(tag);
         if (territory != null && !territory.campObj.isRaidType) {
-            tag.setString("MilitaryFactionName", hmggvcmob.military.MilitaryRelations.displayName(territory.faction()));
+            tag.setString("MilitaryFactionName", hmggvcmob.military.TerritoryAtlas.powerName(territory.faction(), territory.owner));
             tag.setBoolean("MilitarySiteMarker", !territory.hasBeaconService());
             tag.setBoolean("UndergroundSite", territory.isUnderground());
         }
@@ -150,8 +144,7 @@ public class TileEntityFlag extends TileEntity {
                 && (MilitaryConfig.occupation || MilitaryConfig.recruitment)) {
             MilitaryOccupation.update(this, territory, worldObj);
         }
-        if ((MilitaryConfig.occupation && !vehicleBaseType && !campObj.isOneTime && !campObj.isRaidType)
-                || territory.isRegionalSite()) return;
+        if (!campObj.isRaidType || territory.isRegionalSite()) return;
         if (worldObj.difficultySetting == EnumDifficulty.PEACEFUL) {
             territory.attacked = false;
             return;
@@ -165,70 +158,10 @@ public class TileEntityFlag extends TileEntity {
         int maxY = Math.min(256, ((yCoord >> 4) + 2) * 16);
         AxisAlignedBB area = AxisAlignedBB.getBoundingBox((chunkX - 1) * 16, minY, (chunkZ - 1) * 16,
                 (chunkX + 2) * 16, maxY, (chunkZ + 2) * 16);
-        int allies = 0;
-        int enemies = 0;
-        int captureRate = 0;
         int supplyBoxes = worldObj.getEntitiesWithinAABB(hmggvcmob.entity.EntitySupplyBox.class, area).size();
-        CampObj nextCamp = campObj;
-        for (Object candidate : worldObj.getEntitiesWithinAABB(EntityLiving.class, area)) {
-            if (!(candidate instanceof IflagBattler) || !((EntityLiving) candidate).isEntityAlive()) continue;
-            IflagBattler battler = (IflagBattler) candidate;
-            if (battler.isThisFriendCamp(campObj)) {
-                allies++;
-                captureRate++;
-            } else if (battler.isThisAttackAbleCamp(campObj)) {
-                enemies++;
-                captureRate--;
-                nextCamp = battler.getCampObj();
-            }
-        }
-        for (Object nearby : worldObj.getEntitiesWithinAABB(EntityPlayer.class, area)) {
-            if (!((EntityPlayer) nearby).isEntityAlive()) continue;
-            if (campObj.playerIsFriend) {
-                allies += 10;
-                captureRate += 10;
-            } else {
-                enemies++;
-                captureRate -= 10;
-                if (nextCamp == campObj) nextCamp = forPlayer;
-            }
-        }
-        if (islmmloaded) {
-            for (Object nearby : worldObj.getEntitiesWithinAABB(LMM_LittleMaidMobX.class, area)) {
-                if (!((EntityLiving) nearby).isEntityAlive()) continue;
-                if (campObj.playerIsFriend) {
-                    allies += 10;
-                    captureRate += 10;
-                } else {
-                    enemies++;
-                    captureRate -= 10;
-                    if (nextCamp == campObj) nextCamp = forPlayer;
-                }
-            }
-        }
-        territory.attacked = enemies > 0;
-        int previousHeight = flagHeight;
-        flagHeight = Math.min(campObj.maxFlagHeight, flagHeight + captureRate * UPDATE_INTERVAL);
-        if (flagHeight < 0) {
-            if (campObj.isOneTime) {
-                worldObj.setBlockToAir(xCoord, yCoord, zCoord);
-            } else if (nextCamp != campObj) {
-                worldObj.setBlock(xCoord, yCoord, zCoord, nextCamp.campsBlock);
-                TileEntity tile = worldObj.getTileEntity(xCoord, yCoord, zCoord);
-                if (tile instanceof TileEntityFlag) {
-                    TileEntityFlag replacement = (TileEntityFlag) tile;
-                    replacement.flagHeight = 0;
-                    replacement.setFlagData();
-                    replacement.markDirty();
-                    worldObj.markBlockForUpdate(xCoord, yCoord, zCoord);
-                }
-            }
-            return;
-        }
-
-        boolean spawnable = !vehicleBaseType && campObj.teamEntityClasses != null && allies >= enemies;
-        int room = REINFORCEMENT_LIMIT - allies - enemies - supplyBoxes;
-        boolean launchingRaid = campObj.isRaidType && raidMode;
+        boolean spawnable = !vehicleBaseType && campObj.teamEntityClasses != null;
+        int room = REINFORCEMENT_LIMIT - supplyBoxes;
+        boolean launchingRaid = raidMode;
         boolean spawned = false;
         boolean countingDown = spawnable && (launchingRaid || room > 0);
         if (countingDown) {
@@ -240,7 +173,7 @@ public class TileEntityFlag extends TileEntity {
                 } else {
                     int count = Math.min(room, groupSize(campObj.spawnEntitiesAve));
                     for (int attempt = 0; attempt < count; attempt++) {
-                        spawn(campObj.teamEntityClasses, xCoord + 0.5, yCoord + 1, zCoord + 0.5, false);
+                        spawn(campObj.teamEntityClasses, xCoord + 0.5, yCoord + 1, zCoord + 0.5);
                     }
                     if (campObj.isRaidType) raidMode = true;
                 }
@@ -249,7 +182,7 @@ public class TileEntityFlag extends TileEntity {
             }
             markDirty();
         }
-        if (previousHeight != flagHeight || spawned || wasCountingDown != countingDown
+        if (spawned || wasCountingDown != countingDown
                 || (countingDown && Math.floorMod(staggeredTick, 20) == 0)) {
             markDirty();
             worldObj.markBlockForUpdate(xCoord, yCoord, zCoord);
@@ -284,25 +217,17 @@ public class TileEntityFlag extends TileEntity {
     }
 
     private int groupSize(int average) {
-        return Math.max(0, Math.min(RAID_LIMIT, average) - 4 + worldObj.rand.nextInt(8));
+        return Math.min(16, Math.max(1, average + worldObj.rand.nextInt(3) - 1));
     }
 
     private void spawnRaid() {
-        if (campObj.raiderEntityClasses == null || campObj.raiderEntityClasses.length == 0) return;
-        AxisAlignedBB area = AxisAlignedBB.getBoundingBox(xCoord - RAID_RADIUS, 0, zCoord - RAID_RADIUS,
-                xCoord + RAID_RADIUS + 1, 256, zCoord + RAID_RADIUS + 1);
-        int remaining = RAID_LIMIT - worldObj.getEntitiesWithinAABB(EntityGBases.class, area).size();
         int groups = Math.min(campObj.raiderGroupNum, 8);
-        for (int group = 0; group < groups && remaining > 0; group++) {
+        for (int group = 0; group < groups; group++) {
             Vector3d location = findRaiderSpawnPoint();
             if (location == null) break;
-            int count = Math.min(groupSize(campObj.spawnRaiderEntitiesAve), remaining);
-            int spawned = 0;
-            for (int attempt = 0; attempt < count; attempt++) {
-                if (spawn(campObj.raiderEntityClasses, location.x, location.y, location.z, true)) spawned++;
-            }
-            if (spawned == 0) continue;
-            remaining -= spawned;
+            if (!hmggvcmob.military.RegionalForces.supplyRaid(worldObj, MathHelper.floor_double(location.x),
+                    MathHelper.floor_double(location.y), MathHelper.floor_double(location.z), groupSize(campObj.spawnRaiderEntitiesAve),
+                    xCoord, yCoord + 1, zCoord)) continue;
             for (Object candidate : worldObj.playerEntities) {
                 EntityPlayer player = (EntityPlayer) candidate;
                 if (player.getDistanceSq(xCoord, yCoord, zCoord) < RAID_RADIUS * RAID_RADIUS) {
@@ -313,14 +238,13 @@ public class TileEntityFlag extends TileEntity {
         }
     }
 
-    private boolean spawn(Class<? extends Entity>[] types, double x, double y, double z, boolean raider) {
+    private boolean spawn(Class<? extends Entity>[] types, double x, double y, double z) {
         if (types.length == 0) return false;
         x += worldObj.rand.nextDouble() * 4 - 2;
         z += worldObj.rand.nextDouble() * 4 - 2;
         int bx = MathHelper.floor_double(x);
         int bz = MathHelper.floor_double(z);
         if (!worldObj.getChunkProvider().chunkExists(bx >> 4, bz >> 4)) return false;
-        if (raider) y = worldObj.getTopSolidOrLiquidBlock(bx, bz);
         if (y < 1 || y >= 255) return false;
         try {
             Entity entity = types[worldObj.rand.nextInt(types.length)].getConstructor(World.class).newInstance(worldObj);
@@ -328,7 +252,6 @@ public class TileEntityFlag extends TileEntity {
             if (entity.isEntityInsideOpaqueBlock() || !worldObj.checkNoEntityCollision(entity.boundingBox)
                     || worldObj.isAnyLiquid(entity.boundingBox)) return false;
             if (entity instanceof EntityLiving) ((EntityLiving) entity).onSpawnWithEgg(null);
-            if (raider && entity instanceof IGVCmob) ((IGVCmob) entity).setCanDespawn(false);
             return worldObj.spawnEntityInWorld(entity);
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Invalid registered camp spawn type", failure);
@@ -343,7 +266,7 @@ public class TileEntityFlag extends TileEntity {
             int x = MathHelper.floor_double(xCoord + Math.cos(angle) * radius);
             int z = MathHelper.floor_double(zCoord + Math.sin(angle) * radius);
             if (!worldObj.getChunkProvider().chunkExists(x >> 4, z >> 4)) continue;
-            CampObjAndPos claimed = data.atTerritory(x + .5, z + .5, false);
+            CampObjAndPos claimed = data.atTerritory(x + .5, z + .5);
             if (claimed != null && campObj.raiderIgnoreList != null) {
                 boolean ignored = false;
                 for (CampObj ignoredCamp : campObj.raiderIgnoreList) ignored |= claimed.campObj == ignoredCamp;

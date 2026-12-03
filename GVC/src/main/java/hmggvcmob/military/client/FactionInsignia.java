@@ -47,7 +47,7 @@ public enum FactionInsignia {
             "....#a#....",
             ".....#....."
     }),
-    RAIDERS(0xA26391, 0xF4D7C5, new String[]{
+    RAIDERS(0xA24735, 0xF28A44, new String[]{
             "##.......##", "#a#.....#a#", ".#a#...#a#.", "..#a#.#a#..", "...#aba#...",
             "....#b#....", "...#aba#...", "..#a#.#a#..", ".#a#...#a#.", "#a#.....#a#", "##.......##"
     }),
@@ -62,6 +62,14 @@ public enum FactionInsignia {
     NORTHLINE(0x91AFD9, 0xF3F2EA, new String[]{
             ".....#.....", "....#b#....", "...#bbb#...", "...#aba#...", "..#aabaa#..",
             "..#abbba#..", ".#aabaaab#.", ".#aaaaaab#.", "#aaaaaaaab#", "#aaaaaaaaa#", "###########"
+    }),
+    BOREAL(0x758750, 0xE1D6AA, new String[]{
+            "....###....", "...#aba#...", "..#abbba#..", "...#aba#...", "..#abbba#..",
+            ".#abbaabba#", "..#abbba#..", ".#abbaabba#", "#aaabBbaa##", "....#a#....", "....###...."
+    }),
+    ORKHON(0x9F433D, 0xC4A45C, new String[]{
+            ".....#.....", "....#b#....", "..###b###..", ".#bbbbbbb#.", "##aaaaaaa##",
+            "..###a###..", ".#bbbbbbb#.", "##aaaaaaa##", "...#aaa#...", "...#bbb#...", "...#####..."
     }),
     INDEPENDENT(0x899CA8, 0xEEEBDD, new String[]{
             "..#######..",
@@ -97,9 +105,24 @@ public enum FactionInsignia {
             case "company": return COMPANY;
             case "raiders": return RAIDERS;
             case "cooperative": return COOPERATIVE;
-            case "dune": return DUNE;
+            case "dunewatch": return DUNE;
             case "northline": return NORTHLINE;
+            case "boreal": return BOREAL;
+            case "orkhon": return ORKHON;
             default: return INDEPENDENT;
+        }
+    }
+
+    void stamp(Tessellator mesh, double left, double top, double z, double scale, int primary, int trim) {
+        for (int row = 0; row < pixels.length; row++) for (int col = 0; col < pixels[row].length(); col++) {
+            char pixel = pixels[row].charAt(col);
+            if (pixel == '.') continue;
+            mesh.setColorOpaque_I(pixel == 'a' ? primary : pixel == 'b' ? trim : OUTLINE);
+            double x = left + col * scale, y = top - row * scale;
+            mesh.addVertex(x, y - scale, z);
+            mesh.addVertex(x + scale, y - scale, z);
+            mesh.addVertex(x + scale, y, z);
+            mesh.addVertex(x, y, z);
         }
     }
 

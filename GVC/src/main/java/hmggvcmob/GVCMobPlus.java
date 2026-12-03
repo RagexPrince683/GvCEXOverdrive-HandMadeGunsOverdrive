@@ -29,7 +29,6 @@ import java.util.Map;
 import java.util.Random;
 
 import hmggvcmob.util.SpotObj;
-import hmggvcmob.world.WWorld;
 import hmggvcutil.GVCUtils;
 import net.minecraft.block.Block;
 import net.minecraft.creativetab.CreativeTabs;
@@ -57,23 +56,17 @@ public class GVCMobPlus
     @SidedProxy(clientSide="hmggvcmob.proxy.ClientProxyGVCM", serverSide="hmggvcmob.proxy.CommonSideProxyGVCM")
     public static CommonSideProxyGVCM proxy;
     public static boolean isDebugMessage = true;
-    public static boolean cfg_setCamp = true;
     public static boolean cfg_guerrillacanusePlacedGun = true;
     public static boolean cfg_mob_setCamp = true;
     @Mod.Instance(modid)
     public static GVCMobPlus INSTANCE;
     public static boolean cfg_modeGorC = true;
     public static final CreativeTabs tabgvcm = new GVMTab("GVCmobs");
-    public static int cfg_creatCamp;
     public static double cfg_guerrillasrach;
     public static int cfg_infantryReactionTicks;
     public static double cfg_infantryAimError;
     public static double cfg_infantryAggression;
     public static boolean cfg_infantryCombatDiagnostics;
-    public static int cfg_guerrillaspawnnomal;
-    public static int cfg_guerrillaspawntank;
-    public static boolean cfg_guerrillaspawndrawn;
-    public static float cfg_soldierspawnnormal;
     public static boolean cfg_noVanillaMob;
     public static int cfg_beaconSpawnLevel;
     public static int cfg_beaconSpawnInterval;
@@ -82,15 +75,11 @@ public class GVCMobPlus
     public static boolean cfg_noGuerrillaSpawnAsInfantry;
     public static boolean cfg_noGuerrillaSpawnAsTanker;
     public static boolean cfg_noGuerrillaSpawnAsPlane;
-    public static boolean cfg_canspawnguerrilla;
-    public static boolean cfg_canspawnsolider;
     public static boolean cfg_cansetIED;
     public static boolean cfg_blockdestory;
     public static Map<String, Integer> ignoreSoTargetEntity = new HashMap();
     public static Map<String, CampObj> campsHash = new HashMap();
     public static boolean cfg_throwngrenade;
-    public static boolean cfg_canspawnhell;
-    public static boolean cfg_canspawnsky;
     public static Block fn_Gcamp;
     public static Block fn_Gcamp2;
     public static Block fn_Gcamp3;
@@ -187,7 +176,7 @@ public class GVCMobPlus
 
     public static Achievement No_place_to_HIDE;
     public static Achievement killedGuerrilla;
-    public static Achievement Union_Army;
+    public static Achievement Maritime_Service;
     public static Achievement Old_soldiers_never_fade;
     public static Achievement power_of_number;
     public static Achievement unmanned_Craft;
@@ -201,7 +190,7 @@ public class GVCMobPlus
 
     public static String id_of_No_place_to_HIDE =           "achievement.No_place_to_HIDE";
     public static String id_of_killedGuerrilla =            "achievement.killedGuerrilla";
-    public static String id_of_union =                      "achievement.union";
+    public static String id_of_maritime =                      "achievement.maritime";
     public static String id_of_Old_soldiers_never_fade =    "achievement.Old_soldiers_never_fade";
     public static String id_of_power_of_number =            "achievement.power_of_number";
     public static String id_of_unmanned_Craft =             "achievement.unmanned_Craft";
@@ -220,9 +209,7 @@ public class GVCMobPlus
         configFile = pEvent.getSuggestedConfigurationFile();
         Configuration lconf = new Configuration(configFile);
         lconf.load();
-        cfg_setCamp = lconf.get("world", "cfg_setCamp", true).getBoolean(true);
         cfg_mob_setCamp = lconf.get("world", "cfg_mob_setCamp", true).getBoolean(true);
-        cfg_creatCamp = lconf.get("world", "cfg_creatCamp", 160).getInt(160);
         cfg_noVanillaMob = lconf.get("world", "cfg_noVanillaMob", false).getBoolean(false);
         cfg_modeGorC = lconf.get("render", "cfg_ModeGorC", true).getBoolean(true);
         cfg_infantryReactionTicks = lconf.getInt("reactionTicks", "Infantry AI", 14, 4, 60,
@@ -235,11 +222,8 @@ public class GVCMobPlus
                 "Logs infantry combat transitions, stalled actions and ammunition gains on the server.",
                 "gvc.config.infantry.diagnostics");
         cfg_guerrillasrach = lconf.get("Guerrilla", "cfg_GuerrillaMobSrach", 60).getDouble(60.0D);
-        cfg_guerrillaspawnnomal = Math.max(0, Math.min(1000, lconf.get("Guerrilla", "cfg_GuerrillaSpawnNomal", 5).getInt(5)));
-        cfg_guerrillaspawndrawn = lconf.get("Guerrilla", "cfg_CanSpawndrawn", true).getBoolean(true);
         cfg_guerrillacanusePlacedGun = lconf.get("Guerrilla", "cfg_CanusePlacedGun", true).getBoolean(true);
 
-        cfg_soldierspawnnormal = (float)lconf.get("Soldier", "cfg_SoldierSpawnNormal", 2).getDouble(2.0D);
         String ignoretgtmobs = lconf.get("Soldier", "ignoreSoldierTargetEntityClass", "").getString();
         String[] ignoretgtmob = ignoretgtmobs.split(",");
         for (int i = 0; i < ignoretgtmob.length; i++) {
@@ -290,10 +274,6 @@ public class GVCMobPlus
 
         cfg_throwngrenade = lconf.get("Guerrilla", "cfg_throwngrenade", true).getBoolean(true);
 
-        cfg_canspawnguerrilla = lconf.get("CanSpawn", "cfg_CanSpawnGuerrilla", true).getBoolean(true);
-        cfg_canspawnsolider = lconf.get("CanSpawn", "cfg_CanSpawnSolider", true).getBoolean(true);
-        cfg_canspawnhell = lconf.get("CanSpawn", "cfg_canspawnhell", true).getBoolean(true);
-        cfg_canspawnsky = lconf.get("CanSpawn", "cfg_canspawnsky", true).getBoolean(true);
 
         lconf.save();
 
@@ -323,8 +303,8 @@ public class GVCMobPlus
 //        APCspawner.mobname = "GVCMob.APC";
 //        GameRegistry.registerBlock(APCspawner, "MobSpawnerKai_APC");
         soldiers = new CampObj();
-        soldiers.campName = "UNION";
-        soldiers.translationKey = "gvc.faction.union";
+        soldiers.campName = "maritime";
+        soldiers.translationKey = "gvc.faction.maritime";
         soldiers.campBlockTextureModel= "gvcmob:textures/model/pflagtexture.png";
         soldiers.playerIsFriend = true;
         campsHash.put(soldiers.campName,soldiers);
@@ -336,7 +316,7 @@ public class GVCMobPlus
 
 
         forPlayer = new CampObj();
-        forPlayer.campName = "for Player";
+        forPlayer.campName = "independent";
         forPlayer.translationKey = "gvc.faction.player";
         forPlayer.campBlockTextureModel= "gvcmob:textures/model/sflagtexture.png";
         forPlayer.teamEntityClasses = null;
@@ -350,11 +330,10 @@ public class GVCMobPlus
         GameRegistry.registerBlock(fn_PlayerFlag, "SupplyFlagBlock");
 
         boxes_withRaid = new CampObj();
-        boxes_withRaid.campName = "Raid Target";
+        boxes_withRaid.campName = "supply_raid";
         boxes_withRaid.translationKey = "gvc.faction.raid";
         boxes_withRaid.campBlockTextureModel= "gvcmob:textures/model/sflagtexture.png";
         boxes_withRaid.teamEntityClasses = new Class[]{ EntitySupplyBox.class };
-        boxes_withRaid.raiderEntityClasses = new Class[]{ GVCEntityGuerrilla.class,GVCEntityGuerrilla.class,GVCEntityGuerrilla.class,GVCEntityGuerrilla.class, GVCEntityGuerrillaMG.class,GVCEntityGuerrillaMG.class, GVCEntityGuerrillaSP.class, GVCEntityGuerrillaRPG.class };
         boxes_withRaid.isRaidType = true;
         boxes_withRaid.flagWidth = 2;
         boxes_withRaid.flagSpawnInterval = 12000;
@@ -369,8 +348,8 @@ public class GVCMobPlus
 
         guerrillas = new CampObj();
         guerrillas.campBlockTextureModel= "gvcmob:textures/model/gflagtexture.png";
-        guerrillas.campName = "ALLIES Radical Party";
-        guerrillas.translationKey = "gvc.faction.allies";
+        guerrillas.campName = "insurgency";
+        guerrillas.translationKey = "gvc.faction.insurgency";
         campsHash.put(guerrillas.campName,guerrillas);
         guerrillas.teamEntityClasses = new Class[]{ GVCEntityGuerrilla.class,GVCEntityGuerrilla.class,GVCEntityGuerrilla.class,GVCEntityGuerrilla.class, GVCEntityGuerrillaMG.class,GVCEntityGuerrillaMG.class, GVCEntityGuerrillaSP.class, GVCEntityGuerrillaRPG.class };
         fn_Guerrillaflag = new GVCBlockFlag(guerrillas).setBlockName("GuerrillaBaseFlagBlock").setBlockTextureName("gvcmob:mobspawner");
@@ -547,27 +526,9 @@ public class GVCMobPlus
         ++id;
         if (VEHICLES_ENABLED) EntityRegistry.registerModEntity(TU95.class, "TU95", id, this, 250, 3, true);
 
-        //spawn
-        {
-            BiomeGenBase[] biomeList = null;
-            biomeList = BiomeGenBase.getBiomeGenArray();
-            for(BiomeGenBase biome : biomeList)
-            {
-                if(biome!=null)
-                {
-                    if(biome == BiomeGenBase.hell){
-                        if(cfg_canspawnhell){
-                            this.addspawnHell(biome);
-                        }
-                    }else
-                    if(biome == BiomeGenBase.sky){
-                        if(cfg_canspawnsky){
-                            if (cfg_canspawnguerrilla) {
-                                EntityRegistry.addSpawn(GVCEntityGuerrilla_ender.class, cfg_guerrillaspawnnomal * 3, 1, 4, EnumCreatureType.monster, new BiomeGenBase[]{biome});
-                            }
-                        }
-                    }else this.spawn(biome);
-                }
+        if (cfg_noVanillaMob) {
+            for (BiomeGenBase biome : BiomeGenBase.getBiomeGenArray()) {
+                if (biome != null && biome != BiomeGenBase.hell && biome != BiomeGenBase.sky) configureVanillaSpawns(biome);
             }
         }
 
@@ -665,9 +626,6 @@ public class GVCMobPlus
 
         MilitarySystem.register(this);
         proxy.initSome();
-        if (cfg_setCamp == true) {
-            GameRegistry.registerWorldGenerator(new WWorld(), 10);
-        }
 
         proxy.registerClientEvents();
         MinecraftForge.EVENT_BUS.register(new GVCMSpawnEvent());
@@ -679,7 +637,7 @@ public class GVCMobPlus
 
         killedGuerrilla = new Achievement(id_of_killedGuerrilla, "killedGuerrilla", 1, 1, new ItemStack(GVCUtils.fn_ak74 == null ? Items.iron_ingot : GVCUtils.fn_ak74), No_place_to_HIDE).initIndependentStat().registerStat();
 
-        Union_Army = new Achievement(id_of_union, "Union_Army", 1, 2, new ItemStack(fn_soldierbmpegg, 1, 15), No_place_to_HIDE).initIndependentStat().registerStat();
+        Maritime_Service = new Achievement(id_of_maritime, "Maritime_Service", 1, 2, new ItemStack(fn_soldierbmpegg, 1, 15), No_place_to_HIDE).initIndependentStat().registerStat();
 
         Old_soldiers_never_fade = new Achievement(id_of_Old_soldiers_never_fade, "Old_soldiers_never_fade", 1, 3, new ItemStack(fn_tankegg, 1, 15), No_place_to_HIDE).initIndependentStat().registerStat();
 
@@ -699,7 +657,7 @@ public class GVCMobPlus
 
         beacon_defensive = new Achievement(id_of_beacon_defensive, "beacon_defensive", 5, 0, new ItemStack(GVCUtils.fn_boxegg, 1, 15), null).initIndependentStat().registerStat();
         
-        Achievement[] achievements = new Achievement[] { No_place_to_HIDE, killedGuerrilla,Union_Army,Old_soldiers_never_fade,power_of_number,unmanned_Craft,war_has_changed,unending_war,METAL_GEAR,spear_the_gungnir,Gun_of_the_Lost_Country,beacon_defensive};
+        Achievement[] achievements = new Achievement[] { No_place_to_HIDE, killedGuerrilla,Maritime_Service,Old_soldiers_never_fade,power_of_number,unmanned_Craft,war_has_changed,unending_war,METAL_GEAR,spear_the_gungnir,Gun_of_the_Lost_Country,beacon_defensive};
         AchievementPage.registerAchievementPage(new AchievementPage("Guerrilla VS Command mod : HD Edition", achievements));
     }
 
@@ -725,61 +683,7 @@ public class GVCMobPlus
         MilitarySystem.stop();
     }
 
-    public void spawn(BiomeGenBase biome)
-    {
-        if (cfg_canspawnguerrilla && cfg_guerrillaspawnnomal > 0)
-        {
-            if(!cfg_noGuerrillaSpawnAsInfantry) {
-                EntityRegistry.addSpawn(GVCEntityGuerrilla.class, cfg_guerrillaspawnnomal * 3, 1, 4, EnumCreatureType.monster, new BiomeGenBase[]{biome});
-
-                EntityRegistry.addSpawn(GVCEntityGuerrillaSP.class, cfg_guerrillaspawnnomal * 2, 1, 4, EnumCreatureType.monster, new BiomeGenBase[]{biome});
-
-                EntityRegistry.addSpawn(GVCEntityGuerrillaRPG.class, cfg_guerrillaspawnnomal * 2, 1, 4, EnumCreatureType.monster, new BiomeGenBase[]{biome});
-
-                EntityRegistry.addSpawn(GVCEntityGuerrillaSG.class, cfg_guerrillaspawnnomal * 3, 1, 4, EnumCreatureType.monster, new BiomeGenBase[]{biome});
-
-                EntityRegistry.addSpawn(GVCEntityGuerrillaBM.class, cfg_guerrillaspawnnomal * 3, 1, 4, EnumCreatureType.monster, new BiomeGenBase[]{biome});
-
-                EntityRegistry.addSpawn(GVCEntityGuerrillaM.class, cfg_guerrillaspawnnomal * 1, 1, 4, EnumCreatureType.monster, new BiomeGenBase[]{biome});
-            }else {
-                EntityRegistry.addSpawn(GVCEntityGuerrillaRPG.class, cfg_guerrillaspawnnomal * 2, 1, 4, EnumCreatureType.monster, new BiomeGenBase[]{biome});
-            }
-            if(cfg_blockdestory)EntityRegistry.addSpawn(GVCEntityGuerrilla_Flamer.class, cfg_guerrillaspawnnomal * 1, 1, 4, EnumCreatureType.monster, new BiomeGenBase[] { biome });
-
-            EntityRegistry.addSpawn(GVCEntityGK.class, cfg_guerrillaspawntank * 6, cfg_guerrillaspawntank * 2, cfg_guerrillaspawntank * 3, EnumCreatureType.monster, new BiomeGenBase[] { biome });
-
-//            EntityRegistry.addSpawn(GVCEntityTank.class, cfg_guerrillaspawntank * 4, cfg_guerrillaspawntank, cfg_guerrillaspawntank, EnumCreatureType.monster, new BiomeGenBase[] { biome });
-
-//            EntityRegistry.addSpawn(GVCEntityJeep.class, cfg_guerrillaspawntank * 6, cfg_guerrillaspawntank * 2, cfg_guerrillaspawntank * 6, EnumCreatureType.monster, new BiomeGenBase[] { biome });
-
-//            EntityRegistry.addSpawn(GVCEntityAPC.class, cfg_guerrillaspawntank * 6, cfg_guerrillaspawntank, cfg_guerrillaspawntank * 4, EnumCreatureType.monster, new BiomeGenBase[] { biome });
-            if (biome != BiomeGenBase.hell) {
-//                EntityRegistry.addSpawn(GVCEntityHeli.class, cfg_guerrillaspawntank * 4, cfg_guerrillaspawntank * 2, cfg_guerrillaspawntank * 5, EnumCreatureType.monster, new BiomeGenBase[] { biome });
-            }
-            if ((cfg_guerrillaspawndrawn) && (biome != BiomeGenBase.hell)) {
-                if (VEHICLES_ENABLED) EntityRegistry.addSpawn(GVCEntityDrawn.class, cfg_guerrillaspawntank * 5, 1, 1, EnumCreatureType.monster, new BiomeGenBase[] { biome });
-//                EntityRegistry.addSpawn(GVCEntityWZ10AttackHeli.class, cfg_guerrillaspawntank * 1, cfg_guerrillaspawntank, cfg_guerrillaspawntank, EnumCreatureType.monster, new BiomeGenBase[] { biome });
-            }
-//            EntityRegistry.addSpawn(GVCEntityTankT90.class, cfg_guerrillaspawntank * 1, cfg_guerrillaspawntank, cfg_guerrillaspawntank, EnumCreatureType.monster, new BiomeGenBase[] { biome });
-            
-        }
-        if (cfg_canspawnsolider)
-        {
-            EntityRegistry.addSpawn(GVCEntitySoldier.class, (int)(cfg_soldierspawnnormal * 6.0F), 4, 1, EnumCreatureType.monster, new BiomeGenBase[] { biome });
-
-            EntityRegistry.addSpawn(GVCEntitySoldierSP.class, (int)(cfg_soldierspawnnormal * 6.0F), 1, 1, EnumCreatureType.monster, new BiomeGenBase[] { biome });
-
-            EntityRegistry.addSpawn(GVCEntitySoldierMG.class, (int)(cfg_soldierspawnnormal * 6.0F), 2, 1, EnumCreatureType.monster, new BiomeGenBase[] { biome });
-
-            EntityRegistry.addSpawn(GVCEntitySoldierRPG.class, (int)(cfg_soldierspawnnormal * 6.0F), 1, 1, EnumCreatureType.monster, new BiomeGenBase[] { biome });
-
-//            EntityRegistry.addSpawn(GVCEntitySoldierTank.class, (int)(cfg_soldierspawntank * 4.0F), 1, 1, EnumCreatureType.monster, new BiomeGenBase[] { biome });
-
-//            EntityRegistry.addSpawn(GVCEntitySoldierBMP.class, (int)(cfg_soldierspawntank * 6.0F), 1, 1, EnumCreatureType.monster, new BiomeGenBase[] { biome });
-
-//            EntityRegistry.addSpawn(GVCEntitySoldierHeli.class, (int)(cfg_soldierspawntank * 2.0F), 1, 1, EnumCreatureType.monster, new BiomeGenBase[] { biome });
-        }
-
+    private void configureVanillaSpawns(BiomeGenBase biome) {
         if(cfg_noVanillaMob){
             EntityRegistry.removeSpawn(EntityZombie.class, EnumCreatureType.monster, biome);
             EntityRegistry.removeSpawn(EntityCreeper.class, EnumCreatureType.monster, biome);
@@ -788,13 +692,6 @@ public class GVCMobPlus
             EntityRegistry.removeSpawn(EntitySlime.class, EnumCreatureType.monster, biome);
             EntityRegistry.removeSpawn(EntitySpider.class, EnumCreatureType.monster, biome);
             EntityRegistry.removeSpawn(EntityWitch.class, EnumCreatureType.monster, biome);
-        }
-    }
-    public void addspawnHell(BiomeGenBase biome)
-    {
-        if (cfg_canspawnguerrilla)
-        {
-            EntityRegistry.addSpawn(GVCEntityGuerrillaSkeleton.class, cfg_guerrillaspawnnomal * 3, 1, 4, EnumCreatureType.monster, new BiomeGenBase[] { biome });
         }
     }
 }

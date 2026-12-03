@@ -35,7 +35,7 @@ public final class MilitaryScreen extends GuiContainer {
     private static final int WIDTH = 288, HEIGHT = 234;
     private static final int INK = 0xEEEBDD, MUTED = 0xBABDAC, GOLD = 0xE7CE87;
     private static final int GREEN = 0x9BCD96, YELLOW = 0xEAC36F, RED = 0xF09885;
-    private static final int FRAME = 0xFF242824, PANEL = 0xFF343C33, INSET = 0xFF292F29;
+    private static final int PANEL = 0xFF343C33, INSET = 0xFF292F29;
     private static final int LINE = 0xFF576354, PICKED = 0xFF4B5947;
     private static final int LIST_X = 11, LIST_Y = 65, LIST_W = 125, ROW_H = 23, SCROLL_X = 138;
     private static final int RIGHT = 150;
@@ -625,10 +625,7 @@ public final class MilitaryScreen extends GuiContainer {
     }
 
     @Override protected void drawGuiContainerBackgroundLayer(float partialTicks, int mouseX, int mouseY) {
-        background(0, 0, WIDTH, HEIGHT, 0xFF161A16);
-        background(1, 1, WIDTH - 1, HEIGHT - 1, FRAME);
-        background(2, 2, WIDTH - 2, 3, LINE);
-        background(3, 3, WIDTH - 3, 26, 0xFF30382F);
+        FieldMenuStyle.frame(mc, guiLeft, guiTop, WIDTH, HEIGHT, 27);
         if (hasList() || !recruiting && tab == FACTIONS || allegianceView) background(149, LIST_Y, 278, 224, PANEL);
         if (trading()) commerce.background();
         if (questView()) {
@@ -1329,7 +1326,10 @@ public final class MilitaryScreen extends GuiContainer {
                 : post.getBoolean("Claim") ? "claim_available" : state.equals("NEUTRALIZED") ? "neutralized_site" : "capture_site_hint";
         wrapped(label(detail), 156, 113, 115, 5, confirmation >= 0 ? GOLD : MUTED);
         if (confirmation < 0) {
-            title(label("site_class." + post.getString("Classification")), 156, 147, 118, MUTED);
+            if (state.equals("CONTESTED")) {
+                int progress = post.getInteger("CaptureTicks") * 100 / Math.max(1, post.getInteger("HoldTicks"));
+                title(label("capture_progress", progress), 156, 147, 118, GOLD);
+            } else title(label("site_class." + post.getString("Classification")), 156, 147, 118, MUTED);
             title(label("site_stations", post.getInteger("TraderStations")), 156, 158, 118, MUTED);
         }
         if (!feedback.isEmpty()) title(result(feedback), 156, 210, 115, feedbackColor());
@@ -1496,7 +1496,7 @@ public final class MilitaryScreen extends GuiContainer {
     private int feedbackColor() {
         switch (feedback) {
             case "deposited": case "supplied": case "withdrawn": case "hired": case "crew_vehicle_hired": case "group_saved":
-            case "pledged": case "renounced": case "occupied": case "neutralized": return GREEN;
+            case "pledged": case "renounced": case "occupied": case "capture_started": case "capture_cancelled": return GREEN;
             case "confirm_withdraw": case "confirm_delete_group": return YELLOW;
             default: return RED;
         }

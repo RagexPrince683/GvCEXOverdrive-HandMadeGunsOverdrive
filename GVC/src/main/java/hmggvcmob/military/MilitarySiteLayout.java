@@ -18,9 +18,9 @@ import java.util.Random;
 
 final class MilitarySiteLayout {
     private enum Layout { CHECKPOINT, TOWER, BARRACKS, HEADQUARTERS, TRENCH, FARM, DEPOT, CONTRACT_YARD,
-        MARKET, RELAY, LODGE, RIG, WAREHOUSE_RUIN, DERELICT_RIG, DISTRICT, VILLAGE_OFFICE, FORTRESS, SUPPLY_TOWN,
+        MARKET, RELAY, LODGE, RIG, WAREHOUSE_RUIN, DERELICT_RIG, DISTRICT, VILLAGE_OFFICE, FORTRESS, SUPPLY_TOWN, BREACH,
         FIGHTING_PITS, COVERED_NEST, TRENCH_LINE, BUNKER, RIDGE_POST, BARRIER, TUNNEL_HIDEOUT, TUNNEL_COMPOUND }
-    private enum Palette { ADAPTIVE, STANDARDIZED, IMPROVISED, INDUSTRIAL, SALVAGED, CIVILIAN, SANDSTONE, ALPINE }
+    private enum Palette { ADAPTIVE, STANDARDIZED, IMPROVISED, INDUSTRIAL, SALVAGED, CIVILIAN, SANDSTONE, ALPINE, BOREAL, IMPERIAL, NETHER }
 
     final World world;
     final MilitarySites.Definition site;
@@ -28,6 +28,7 @@ final class MilitarySiteLayout {
     final int x, z, turn, r;
     private final int[][] heights, clearance;
     private final Palette palette;
+    private final String climate;
     private final Block wall, frame, roof, walkway;
     private final boolean offshore;
     private final boolean dryRig;
@@ -149,6 +150,7 @@ final class MilitarySiteLayout {
         this.dryRig = dryRig;
         alternate = MilitarySites.random(world, x, z, 0x6E69A562B77CD1C3L).nextBoolean();
         layout = Layout.valueOf(site.layout);
+        climate = biome;
         Palette configured = Palette.valueOf(site.palette.toUpperCase(java.util.Locale.ROOT));
         palette = configured != Palette.ADAPTIVE ? configured
                 : "desert".equals(biome) ? Palette.SANDSTONE : "snow".equals(biome) ? Palette.ALPINE : Palette.SALVAGED;
@@ -159,6 +161,12 @@ final class MilitarySiteLayout {
             case CIVILIAN: wall = Blocks.brick_block; frame = Blocks.log; roof = Blocks.wooden_slab; walkway = Blocks.gravel; break;
             case SANDSTONE: wall = Blocks.sandstone; frame = Blocks.sandstone; roof = Blocks.stone_slab; walkway = Blocks.sandstone; break;
             case ALPINE: wall = Blocks.log; frame = Blocks.cobblestone; roof = Blocks.wooden_slab; walkway = Blocks.cobblestone; break;
+            case BOREAL: wall = cold() ? Blocks.log : Blocks.brick_block; frame = Blocks.stonebrick;
+                roof = Blocks.wooden_slab; walkway = Blocks.cobblestone; break;
+            case IMPERIAL: wall = dry() ? Blocks.hardened_clay : Blocks.stained_hardened_clay; frame = Blocks.stonebrick;
+                roof = Blocks.nether_brick; walkway = Blocks.gravel; break;
+            case NETHER: wall = Blocks.nether_brick; frame = Blocks.obsidian; roof = MilitaryMaterials.STEEL_PLATE;
+                walkway = MilitaryMaterials.BATTLE_RUBBLE; break;
             default: wall = Blocks.mossy_cobblestone; frame = Blocks.log; roof = Blocks.wooden_slab; walkway = Blocks.gravel;
         }
     }
@@ -201,6 +209,7 @@ final class MilitarySiteLayout {
                 break;
             case FORTRESS: fortress(); break;
             case SUPPLY_TOWN: supplyTown(); break;
+            case BREACH: breach(); break;
             }
         }
         if (post == null) return;
@@ -210,6 +219,11 @@ final class MilitarySiteLayout {
         TileEntity flag = world.getTileEntity(x, anchorY(), z);
         if (flag instanceof TileEntityFlag) ((TileEntityFlag)flag).designate(site.id);
         if (works != null) return;
+        FactionStandard.place(this, post);
+        if (MilitaryRelations.permanentlyHostile(post.faction())) {
+            loot(random);
+            return;
+        }
         for (MilitarySites.Trader entry : site.traders) {
             // Stations are immovable. Authored positions must have a walkable floor and clear headroom.
             if (get(entry.x, 0, entry.z).getMaterial().isSolid()
@@ -554,7 +568,7 @@ final class MilitarySiteLayout {
 
     private void market() {
         int edge = r - 2;
-        boolean desert = palette == Palette.SANDSTONE;
+        boolean desert = palette == Palette.SANDSTONE || dry();
         room(-edge, 0, 3, -2, 5, edge, desert ? Shape.PARAPET : Shape.HIP);
         room(2, 0, alternate ? 4 : 3, edge, 5, edge, desert ? Shape.PARAPET : Shape.SHED);
         path(-edge, -7, edge, 2);
@@ -937,6 +951,9 @@ final class MilitarySiteLayout {
     }
 
     private void roof(int x1, int y, int z1, int x2, int z2, Shape shape) {
+        if (palette == Palette.IMPERIAL && shape != Shape.SHED) shape = dry() ? Shape.HIP : Shape.PAGODA;
+        else if (palette == Palette.BOREAL && cold()) shape = Shape.GABLE;
+        else if (dry() && shape == Shape.GABLE && palette != Palette.BOREAL) shape = Shape.PARAPET;
         boolean acrossZ = shape != Shape.BARREL && x2 - x1 > z2 - z1;
         new SiteRoof(this::put, shape == Shape.BARREL ? MilitaryMaterials.CORRUGATED : roof, frame, turn)
                 .build(x1, y, z1, x2, z2, -r + 1, r - 1, shape, acrossZ);
@@ -955,8 +972,39 @@ final class MilitarySiteLayout {
             case IMPROVISED: return 13;
             case CIVILIAN: return 9;
             case SANDSTONE: return 1;
+            case BOREAL: return cold() ? 0 : 13;
+            case IMPERIAL: return 14;
+            case NETHER: return 1;
             default: return 7;
         }
+    }
+
+    private boolean cold() { return "snow".equals(climate) || "taiga".equals(climate); }
+    private boolean dry() { return "desert".equals(climate) || "savanna".equals(climate) || "mesa".equals(climate); }
+
+    private void breach() {
+        int edge = r - 2;
+        path(-2, -edge, 2, edge);
+        perimeter(-edge, 1, -edge, edge, edge, Blocks.nether_brick_fence);
+        aperture(-2, 0, -edge, 4, 0);
+        room(-edge, 0, 2, -3, 5, edge, Shape.PARAPET);
+        aperture(-5, 0, 2, 1, 0);
+        bunks(-edge + 1, 4, edge - 1);
+        shelving(-4, 1, 4, edge - 1);
+        room(3, 0, 2, edge, 6, edge, Shape.MONITOR);
+        aperture(4, 0, 2, 2, 0);
+        fill(4, 1, edge - 1, edge - 1, 1, edge - 1, Blocks.furnace);
+        put(edge - 1, 1, edge - 2, Blocks.crafting_table);
+        cache(4, 1, 5);
+        for (int side : new int[]{-1, 1}) {
+            fill(side * 3, 1, -5, side * 3, 5, -5, Blocks.obsidian);
+            put(side * 3, 5, -5, Blocks.glowstone);
+            for (int z = -edge + 1; z < -2; z += 3) {
+                put(side * (edge - 1), 0, z, dry() ? Blocks.hardened_clay : Blocks.soul_sand);
+                put(side * (edge - 1), 1, z, Blocks.nether_brick_fence);
+            }
+        }
+        fill(-2, 5, -5, 2, 5, -5, Blocks.nether_brick);
     }
 
     private void aperture(int px, int base, int pz, int width, int depth) {

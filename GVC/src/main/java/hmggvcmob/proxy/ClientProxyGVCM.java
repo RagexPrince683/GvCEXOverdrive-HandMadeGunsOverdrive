@@ -70,6 +70,10 @@ public class ClientProxyGVCM extends CommonSideProxyGVCM {
         }
         scheduleClientPacket(world -> {
             Minecraft client = Minecraft.getMinecraft();
+            if (window == MilitaryNetwork.ATLAS_WINDOW) {
+                hmggvcmob.military.client.TerritoryAtlasScreen.receive(client, snapshot);
+                return;
+            }
             if (window == MilitaryNetwork.MANUAL_WINDOW) {
                 openFieldManual();
                 return;
@@ -147,8 +151,9 @@ public class ClientProxyGVCM extends CommonSideProxyGVCM {
 		
 		
 		RenderingRegistry.registerEntityRenderingHandler(GVCEntityPMC.class, new GVCRenderPMC());
-        RenderingRegistry.registerEntityRenderingHandler(EntityMilitaryUnit.class, new RenderMilitaryUnit());
-        RenderingRegistry.registerEntityRenderingHandler(EntityMilitaryTrader.class, new GVCRenderPMC());
+        RenderMilitaryUnit regionalPeople = new RenderMilitaryUnit();
+        RenderingRegistry.registerEntityRenderingHandler(EntityMilitaryUnit.class, regionalPeople);
+        RenderingRegistry.registerEntityRenderingHandler(EntityMilitaryTrader.class, regionalPeople);
         RenderingRegistry.registerEntityRenderingHandler(hmggvcmob.military.EntityTraderMarker.class,
                 new hmggvcmob.military.client.RenderTraderMarker());
 		RenderingRegistry.registerEntityRenderingHandler(GVCEntityPMCSP.class, new GVCRenderPMCSP());
@@ -184,6 +189,8 @@ public class ClientProxyGVCM extends CommonSideProxyGVCM {
     }
     @Override
     public void registerTileEntity() {
+        ClientRegistry.bindTileEntitySpecialRenderer(hmggvcmob.military.FactionStandard.StandardTile.class,
+                new hmggvcmob.military.client.RenderFactionStandard());
 		ClientRegistry.registerTileEntity(TileEntityFlag.class, "FlagTile", new RenderTileFlag());//※ついで
 		GameRegistry.registerTileEntity(TileEntityMobSpawner_Extend.class, "MobspawnerEX");//※ついで
 		GameRegistry.registerTileEntity(TileEntityMobSpawner_OneTime.class, "MobspawnerOneTime");//※ついで

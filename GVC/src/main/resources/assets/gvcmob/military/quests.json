@@ -70,9 +70,9 @@
       "rewardReputation": 7,
       "item": "minecraft:leather",
       "factions": [
-        "dune",
+        "dunewatch",
         "crossroads",
-        "allies"
+        "insurgency"
       ],
       "roles": [
         "general",
@@ -119,7 +119,7 @@
       "amount": 3,
       "currency": 36,
       "rewardReputation": 10,
-      "target": "cinder",
+      "target": "cinder_raiders",
       "roles": [
         "soldier",
         "officer",

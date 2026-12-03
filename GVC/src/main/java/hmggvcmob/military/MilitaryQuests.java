@@ -185,11 +185,11 @@ final class MilitaryQuests {
             boolean canContest = MilitaryRelations.hostileToPlayer(account.owner, post.faction());
             boolean fit;
             switch (definition.type) {
-                case CLEAR: fit = canContest && post.classification() == Occupation.Classification.INFLUENCE && hostileSite(faction, post); break;
+                case CLEAR: fit = canContest && post.classification() != Occupation.Classification.SETTLEMENT && hostileSite(faction, post); break;
                 case CAPTURE: fit = post.classification() == Occupation.Classification.SETTLEMENT && hostileSite(faction, post)
                         && canContest && faction.equals(account.allegiance) && MilitaryConfig.factionCapture
                         && MilitaryRelations.definition(faction).settlementCapture; break;
-                case LIBERATE: fit = canContest && post.isVillage() && hostileSite(faction, post); break;
+                case LIBERATE: fit = canContest && faction.equals(post.civilization()) && hostileSite(faction, post); break;
                 case DISCOVER: fit = !account.discovered.containsKey(post.id); break;
                 case VISIT: fit = post.occupied() && post.classification() == Occupation.Classification.SETTLEMENT
                         && MilitaryRelations.available(post.faction()) && MilitaryRelations.factionRelation(faction, post.faction()) >= 0; break;
@@ -209,7 +209,7 @@ final class MilitaryQuests {
 
     private static boolean hostileSite(String faction, Occupation site) {
         return MilitaryConfig.occupation && site.occupied() && site.capturable() && MilitaryRelations.available(site.faction())
-                && MilitaryRelations.factionRelation(faction, site.faction()) < 0;
+                && MilitaryRelations.atWar(faction, site.faction());
     }
 
     static String accept(EntityPlayer player, Entity provider, Contract contract) {
@@ -294,18 +294,18 @@ final class MilitaryQuests {
         }
     }
 
-    static void control(World world, Occupation post, UUID player, String former, boolean own) {
+    static void control(World world, Occupation post, UUID player, String former) {
         if (!settings.enabled || player == null) return;
         MilitaryEconomy economy = MilitaryEconomy.get();
         MilitaryEconomy.Account account = economy.account(player);
-        if (!former.isEmpty()) increment(own ? account.captured : account.neutralized, former);
+        if (!former.isEmpty()) increment(account.captured, former);
         boolean notice = false;
         long now = MilitaryEconomy.now();
         for (Contract quest : account.contracts.values()) {
             if (!post.id.equals(quest.site) || quest.progress > 0 || quest.dimension != world.provider.dimensionId
-                    || quest.expired(now) || MilitaryRelations.factionRelation(quest.faction, quest.targetFaction) >= 0) continue;
-            if (own ? quest.type == Type.CAPTURE && quest.faction.equals(post.faction())
-                    : former.equals(quest.targetFaction) && (quest.type == Type.CLEAR || quest.type == Type.LIBERATE)) {
+                    || quest.expired(now) || !MilitaryRelations.atWar(quest.faction, quest.targetFaction)) continue;
+            if (former.equals(quest.targetFaction) && (quest.type == Type.CLEAR || quest.type == Type.LIBERATE
+                    || quest.type == Type.CAPTURE && quest.faction.equals(post.faction()))) {
                 quest.progress = 1;
                 notice = true;
             }
@@ -318,7 +318,7 @@ final class MilitaryQuests {
     static void visit(EntityPlayerMP player) {
         if (!settings.enabled || (player.ticksExisted + player.getEntityId()) % 20 != 0) return;
         MilitaryEconomy economy = MilitaryEconomy.get();
-        Occupation post = WorldSavedData_Flag.get(player.worldObj).atTerritory(player.posX, player.posZ, false);
+        Occupation post = WorldSavedData_Flag.get(player.worldObj).atTerritory(player.posX, player.posZ);
         if (post == null || player.getDistanceSq(post.flagPos[0] + .5, post.flagPos[1], post.flagPos[2] + .5)
                 > settings.discoveryRadius * settings.discoveryRadius) {
             MilitaryEconomy.Account existing = economy.findAccount(player.getUniqueID());

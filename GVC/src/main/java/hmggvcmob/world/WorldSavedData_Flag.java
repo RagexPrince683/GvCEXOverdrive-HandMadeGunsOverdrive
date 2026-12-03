@@ -3,7 +3,6 @@ package hmggvcmob.world;
 
 import hmggvcmob.GVCMobPlus;
 import hmggvcmob.camp.CampObj;
-import hmggvcmob.camp.CampObjAndPos;
 import hmggvcmob.military.Occupation;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -14,6 +13,7 @@ import net.minecraft.world.World;
 import net.minecraft.world.WorldSavedData;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,9 +24,7 @@ public class WorldSavedData_Flag extends WorldSavedData {
     private final Map<ChunkCoordinates, Occupation> positions = new HashMap<>();
     private final Map<UUID, Occupation> settlements = new HashMap<>();
     private final Map<ChunkCoordIntPair, List<Occupation>> territory = new HashMap<>();
-
-    /** Cached compatibility view of the post nearest to each chunk center. */
-    @Deprecated public final HashMap<ChunkCoordIntPair, CampObjAndPos> campObjHashMap = new HashMap<>();
+    private final Map<Long, List<Occupation>> sectors = new HashMap<>();
 
     public WorldSavedData_Flag(String name) {
         super(name);
@@ -67,6 +65,10 @@ public class WorldSavedData_Flag extends WorldSavedData {
         if (post == null) return;
         settlements.remove(post.id);
         updateCoverage(post, false);
+        long sector = sector(x, z);
+        List<Occupation> posts = sectors.get(sector);
+        posts.remove(post);
+        if (posts.isEmpty()) sectors.remove(sector);
         markDirty();
     }
 
@@ -94,30 +96,43 @@ public class WorldSavedData_Flag extends WorldSavedData {
         return results;
     }
 
+    public List<Occupation> inBounds(int minX, int minZ, int maxX, int maxZ) {
+        List<Occupation> results = new ArrayList<>();
+        for (int x = minX >> 8; x <= maxX >> 8; x++) for (int z = minZ >> 8; z <= maxZ >> 8; z++) {
+            for (Occupation post : sectors.getOrDefault(ChunkCoordIntPair.chunkXZ2Int(x, z), Collections.emptyList())) {
+                int[] p = post.flagPos;
+                if (p[0] >= minX && p[0] <= maxX && p[2] >= minZ && p[2] <= maxZ) results.add(post);
+            }
+        }
+        return results;
+    }
+
+    private static long sector(int x, int z) { return ChunkCoordIntPair.chunkXZ2Int(x >> 8, z >> 8); }
+
     private static long distance(Occupation post, int x, int z) {
         long dx = (long)post.flagPos[0] - x, dz = (long)post.flagPos[2] - z;
         return dx * dx + dz * dz;
     }
 
-    public Occupation atTerritory(double x, double z, boolean villageOnly) {
-        return atTerritory(x, z, villageOnly, false);
+    public Occupation atTerritory(double x, double z) {
+        return atTerritory(x, z, false);
     }
 
-    public Occupation atOccupiedTerritory(double x, double z, boolean villageOnly) {
-        return atTerritory(x, z, villageOnly, true);
+    public Occupation atOccupiedTerritory(double x, double z) {
+        return atTerritory(x, z, true);
     }
 
-    private Occupation atTerritory(double x, double z, boolean villageOnly, boolean occupiedOnly) {
+    private Occupation atTerritory(double x, double z, boolean occupiedOnly) {
         ChunkCoordIntPair chunk = new ChunkCoordIntPair(MathHelper.floor_double(x) >> 4, MathHelper.floor_double(z) >> 4);
-        return nearest(territory.get(chunk), x, z, villageOnly, occupiedOnly);
+        return nearest(territory.get(chunk), x, z, occupiedOnly);
     }
 
-    private static Occupation nearest(List<Occupation> posts, double x, double z, boolean villageOnly, boolean occupiedOnly) {
+    private static Occupation nearest(List<Occupation> posts, double x, double z, boolean occupiedOnly) {
         if (posts == null) return null;
         Occupation best = null;
         double distance = Double.POSITIVE_INFINITY;
         for (Occupation post : posts) {
-            if (villageOnly && !post.isVillage() || occupiedOnly && !post.occupied() || !post.contains(x, z)) continue;
+            if (occupiedOnly && !post.occupied() || !post.contains(x, z)) continue;
             double dx = x - post.flagPos[0] - .5;
             double dz = z - post.flagPos[2] - .5;
             double score = dx * dx + dz * dz;
@@ -133,6 +148,7 @@ public class WorldSavedData_Flag extends WorldSavedData {
         positions.put(new ChunkCoordinates(post.flagPos[0], post.flagPos[1], post.flagPos[2]), post);
         settlements.put(post.id, post);
         updateCoverage(post, true);
+        sectors.computeIfAbsent(sector(post.flagPos[0], post.flagPos[2]), ignored -> new ArrayList<>()).add(post);
     }
 
     private void updateCoverage(Occupation post, boolean add) {
@@ -145,9 +161,6 @@ public class WorldSavedData_Flag extends WorldSavedData {
                 if (add) covered.add(post);
                 else covered.remove(post);
                 if (covered.isEmpty()) territory.remove(chunk);
-                Occupation closest = nearest(covered, cx * 16 + 8, cz * 16 + 8, false, false);
-                if (closest == null) campObjHashMap.remove(chunk);
-                else campObjHashMap.put(chunk, closest);
             }
         }
     }
@@ -157,21 +170,11 @@ public class WorldSavedData_Flag extends WorldSavedData {
         positions.clear();
         settlements.clear();
         territory.clear();
-        campObjHashMap.clear();
-        if (tag.hasKey("Settlements")) {
-            NBTTagList list = tag.getTagList("Settlements", 10);
-            for (int i = 0; i < list.tagCount(); i++) {
-                Occupation post = Occupation.read(list.getCompoundTagAt(i));
-                if (post != null && byId(post.id) == null && atBeacon(post.flagPos[0], post.flagPos[1], post.flagPos[2]) == null) add(post);
-            }
-            return;
-        }
-        // The legacy save repeats the same flag once for each claimed chunk.
-        for (int i = 0; i < tag.getInteger("CampObjNum"); i++) {
-            CampObj camp = GVCMobPlus.campsHash.get(tag.getString("CampObj" + i));
-            if (camp == null) continue;
-            getOrCreate(tag.getInteger("CampObjBlockX" + i), tag.getInteger("CampObjBlockY" + i),
-                    tag.getInteger("CampObjBlockZ" + i), camp, camp.isRaidType ? "raid" : "base");
+        sectors.clear();
+        NBTTagList list = tag.getTagList("Settlements", 10);
+        for (int i = 0; i < list.tagCount(); i++) {
+            Occupation post = Occupation.read(list.getCompoundTagAt(i));
+            if (post != null && byId(post.id) == null && atBeacon(post.flagPos[0], post.flagPos[1], post.flagPos[2]) == null) add(post);
         }
     }
 

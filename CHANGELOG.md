@@ -553,3 +553,10 @@ Developer/backend
 - Use reserved open-air artillery pads when the Insurgent Regional Redoubt or Free Company Regional Bastion draws an artillery vehicle. Validate the native footprint, operating station, and overhead clearance.
 - Retire the old support request recipes, supply drops, and projectile-spawning marker while preserving their save identifiers.
 - Keep autonomous crews on fresh shared observations and make the existing squad and nearby infantry communication ranges configurable.
+
+2026-12-02 22:32 — Establish civilizations, regional territory and beacon capture
+
+- Give civilizations their own canonical IDs, lore, diplomacy, uniforms, standards and functional settlements. Preserve the Insurgency's ordinary standing and make the Nether-born Cinder Raiders permanently hostile.
+- Assign original civilizations from the world seed and local climate. Derive regional control from site ownership and infrastructure. Add No Man's Land, day and night patrols, regional manpower and a craftable atlas.
+- Use a dedicated Field Atlas for territory, faction dossiers and outpost actions. Capture runs through separate lowering and raising phases with a bounded troop advantage. Give independent charters autonomous territorial forces and paid mobilization while keeping the standing army under direct command.
+- Remove vanilla village occupation generation and legacy faction migration. Use fresh worlds and configs with the new roster.

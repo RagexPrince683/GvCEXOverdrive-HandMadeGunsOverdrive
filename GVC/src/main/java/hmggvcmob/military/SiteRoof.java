@@ -5,7 +5,7 @@ import net.minecraft.init.Blocks;
 
 /** Roof geometry in building-local coordinates. The caller owns world rotation. */
 final class SiteRoof {
-    enum Shape { FLAT, PARAPET, GABLE, HIP, SHED, BARREL, MONITOR }
+    enum Shape { FLAT, PARAPET, GABLE, HIP, SHED, BARREL, MONITOR, PAGODA }
 
     interface Placer {
         void put(int x, int y, int z, Block block, int metadata);
@@ -23,7 +23,7 @@ final class SiteRoof {
         boolean timber = cover == Blocks.wooden_slab;
         boolean sandstone = cover == Blocks.stone_slab;
         this.cover = timber ? Blocks.planks : sandstone ? Blocks.sandstone : cover;
-        stairs = timber ? Blocks.spruce_stairs : sandstone ? Blocks.sandstone_stairs : null;
+        stairs = timber ? Blocks.spruce_stairs : sandstone ? Blocks.sandstone_stairs : cover == Blocks.nether_brick ? Blocks.nether_brick_stairs : null;
         slab = timber || sandstone ? cover : null;
     }
 
@@ -66,7 +66,7 @@ final class SiteRoof {
             int support = level;
             if (offset > 0) support = Math.min(support, rise(shape, offset - 1, span, end));
             if (offset < span) support = Math.min(support, rise(shape, offset + 1, span, end));
-            if (shape == Shape.HIP && end > 0) support = Math.min(support, rise(shape, offset, span, end - 1));
+            if ((shape == Shape.HIP || shape == Shape.PAGODA) && end > 0) support = Math.min(support, rise(shape, offset, span, end - 1));
             for (int i = endWall ? 0 : support; i < level; i++) full(x, y + i, z);
             if (stairs != null && step && !endWall && shape != Shape.HIP) {
                 int direction = acrossZ ? inward == 1 ? 2 : 0 : inward == 1 ? 1 : 3;
@@ -85,6 +85,9 @@ final class SiteRoof {
         int side = Math.min(offset, span - offset);
         switch (shape) {
             case HIP: return Math.min(4, Math.min(side, end) / 2);
+            case PAGODA:
+                int inset = Math.min(side, end);
+                return inset < 2 ? 0 : Math.min(4, inset - 1);
             case SHED: return offset * Math.min(4, span / 2) / Math.max(span, 1);
             case BARREL:
                 double normalized = (offset * 2.0 - span) / Math.max(span, 1);

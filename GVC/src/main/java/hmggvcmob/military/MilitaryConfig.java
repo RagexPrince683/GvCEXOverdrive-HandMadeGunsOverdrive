@@ -11,34 +11,32 @@ public final class MilitaryConfig {
 
     private static final String RECRUITMENT = "Military.Recruitment";
     private static final String OCCUPATION = "Military.Occupation";
-    private static final String VILLAGES = "Military.Villages";
     private static final String ECONOMY = "Military.Economy";
     private static final String UPKEEP = "Military.Upkeep";
 
     public static boolean legacyRecipes, legacyHiring, recruitment, invulnerableTraders;
-    public static boolean occupation, reinforceContested, villages, restrictVillagers, blockBeaconOnlyBedSleep;
+    public static boolean occupation, reinforceContested, blockBeaconOnlyBedSleep;
     public static boolean upkeepUnloaded, upkeepOffline, penalizeUnpaid, penalizeHungry, desertion, diagnostics;
     public static int playerLimit, traderReplacement, reinforcementInterval, reinforcementDistance, reputationPerKill;
     public static int garrisonSize, patrolSize, garrisonRate, patrolRate, territoryRadius, patrolRadius, captureStrength;
-    public static int villageWeight, villageOccupation, villageRadius, villageGarrison, villagePatrol, outpostWidth;
     public static int upkeepInterval, upkeepProcessing, graceIntervals, desertionIntervals, maxWithdrawal, hostileCoinDrop;
     public static int[] denominations;
     public static float hungerMultiplier, saturationMultiplier, wageMultiplier, rationMultiplier;
-    public static String initialVillageFaction, occupiedMessage;
+    public static String occupiedMessage;
     public static String[] foodOverrides, foodBlacklist;
     public static String[] factionRelations;
     public static Respawn respawn;
     public static int respawnDistance;
     public static boolean legacyDevice, radialMenu, quickCommands, requireOfficer, enforceCapacity;
     public static int groupLimit, groupSize, commandRange, targetingRange, markerTicks, commandTimeout, commandCooldown;
-    public static boolean neutralize, factionCapture, alignedNeutralize;
-    public static int occupationInterval, tradeInterval;
+    public static boolean factionCapture;
+    public static int occupationInterval;
     public static boolean attributePlayer, attributeHired, attributeSquad, attributeVehicle, attributeIndirect, shareReputation;
     public static boolean rewardOwned, rewardReinforcements, rewardTraders, reputationNotices;
     public static int reputationLoss, ownFactionPenalty, reputationWindow, reputationKillLimit, assistTicks, noticeTicks;
     public static int allegianceCooldown, allegiancePenalty, retaliationTicks;
     public static String[] militaryStandings, classificationValues;
-    public static boolean regionalSites, abandonedSites, traderMarkers, legacySurfaceCamps;
+    public static boolean regionalSites, abandonedSites, traderMarkers;
     public static int regionSize, siteSpacing, siteDensity, influenceStrength, spawnBuffer, reinforcementPercent;
     public static boolean fieldworks, borderWorks, factionRoads;
     public static boolean groundVehicles, autoCrewAtSites, operateGroundVehicles, captureGroundVehicles, infantryTransport;
@@ -48,6 +46,10 @@ public final class MilitaryConfig {
     public static float infantryEngagementScale;
     public static int borderPercent, roadLength, roadsPerHub;
     public static int weaponLoot, ammunitionLoot, supplyLoot, reinforcementLootCooldown;
+    public static boolean nightPatrols, atlasDiscovery, borderBiome, customBorderProviders;
+    public static int encounterTicks, patrolChance, cinderChance, cinderFormation, regionalPopulation, regionalVehicleChance;
+    public static int borderBiomeId, borderBiomeWidth, borderBiomePercent, captureHoldTicks;
+    public static int[] regionalDimensions;
 
     private MilitaryConfig() {}
 
@@ -127,12 +129,25 @@ public final class MilitaryConfig {
         crewRoutesPerTick = config.getInt("routesPerTick", "Military.GroundVehicles", 2, 1, 8, "Maximum route search updates per dimension per tick.");
         crewDecisionInterval = config.getInt("decisionInterval", "Military.GroundVehicles", 24, 10, 100, "Ticks between local vehicle crew decisions.");
         crewReplacementTicks = config.getInt("seatReplacementTicks", "Military.GroundVehicles", 60, 20, 600, "Minimum ticks between automatic seat changes.");
-        legacySurfaceCamps = config.getBoolean("legacySurfaceCamps", regions, false, "Also generate the previous Overworld flag camps while regional sites are enabled.");
         abandonedSites = config.getBoolean("abandonedSites", regions, true, "Include unoccupied ruins and abandoned industrial sites.");
         regionSize = config.getInt("regionSizeChunks", regions, 48, 12, 512, "Width of a deterministic faction influence region.");
         siteSpacing = config.getInt("siteGridChunks", regions, 9, 5, 48, "Width of each grid cell eligible for a site.");
         siteDensity = config.getInt("candidatePercent", regions, 90, 0, 100, "Percentage of site cells considered before terrain checks.");
-        influenceStrength = config.getInt("influencePercent", regions, 74, 0, 100, "Chance a site uses one of its region's leading factions.");
+        influenceStrength = config.getInt("influencePercent", regions, 74, 0, 100, "Strength of neighbouring climate and faction influence on regional assignment.");
+        regionalDimensions = config.get(regions, "dimensions", new int[]{0}, "Dimensions eligible for procedural faction civilization and ordinary patrols.").getIntList();
+        encounterTicks = config.getInt("encounterInterval", regions, 400, 100, 7200, "Ticks between encounter attempts for a nearby player.");
+        patrolChance = config.getInt("patrolPercent", regions, 28, 0, 100, "Percentage chance per ordinary encounter attempt.");
+        nightPatrols = config.getBoolean("ordinaryNightPatrols", regions, true, "Allow ordinary regional forces to patrol at night.");
+        cinderChance = config.getInt("cinderNightPercent", regions, 45, 0, 100, "Chance per Overworld night encounter attempt outside Cinder territory.");
+        cinderFormation = config.getInt("cinderRegionalFormationSize", regions, 6, 2, 16, "Maximum size of a Cinder-controlled regional formation.");
+        regionalPopulation = config.getInt("regionalPopulationCap", regions, 28, 4, 128, "Maximum loaded regional personnel per region.");
+        regionalVehicleChance = config.getInt("regionalVehiclePercent", regions, 12, 0, 100, "Chance for an eligible installation to dispatch a supported vehicle.");
+        atlasDiscovery = config.getBoolean("atlasDiscoveryRequired", regions, true, "Require visiting a chart sector before it is visible on the atlas.");
+        borderBiome = config.getBoolean("noMansLand", regions, true, "Generate the physical No Man's Land biome on eligible Overworld frontiers.");
+        borderBiomeId = config.getInt("noMansLandBiomeId", regions, 122, 40, 254, "Legacy biome slot. Occupied slots disable physical No Man's Land instead of replacing another biome.");
+        borderBiomeWidth = config.getInt("noMansLandHalfWidth", regions, 19, 4, 48, "Approximate half-width of the border in blocks.");
+        borderBiomePercent = config.getInt("noMansLandPercent", regions, 62, 0, 100, "Percentage of eligible hostile frontier segments that change biome.");
+        customBorderProviders = config.getBoolean("customNoMansLandProviders", regions, false, "Allow physical biome writes from third-party generators with verified legacy biome storage.");
         spawnBuffer = config.getInt("hostileSpawnBufferBlocks", regions, 256, 0, 2048,
                 "Keep hostile procedural sites this far from world spawn and the origin.");
         reinforcementPercent = config.getInt("reinforcementPercent", regions, 100, 0, 200, "Population capacity of newly generated sites relative to their definitions.");
@@ -143,11 +158,8 @@ public final class MilitaryConfig {
         roadLength = config.getInt("maximumRoadLength", regions, 288, 48, 384, "Maximum distance between supply road gates.");
         roadsPerHub = config.getInt("roadsPerHub", regions, 3, 1, 6, "Maximum direct roads from a regional seat or settlement.");
         reinforceContested = config.getBoolean("reinforceWhileContested", OCCUPATION, false, "Allow an occupied post to receive reinforcements during an attack.");
-        neutralize = config.getBoolean("neutralizeOnDefeat", OCCUPATION, true, "Neutralize a defeated post before an explicit claim. Otherwise the defeated post becomes disabled and stops reinforcing.");
         factionCapture = config.getBoolean("factionCapture", OCCUPATION, true, "Allow pledged players to claim defeated settlements for their faction.");
-        alignedNeutralize = config.getBoolean("allowAlignedNeutralization", OCCUPATION, true, "Allow pledged players to leave a defeated post neutralized.");
         occupationInterval = config.getInt("updateInterval", OCCUPATION, 20, 5, 100, "Ticks between staggered occupation updates.");
-        tradeInterval = config.getInt("tradeCheckInterval", OCCUPATION, 20, 1, 100, "Ticks between checks of open civilian trade windows.");
         reinforcementInterval = config.getInt("reinforcementInterval", OCCUPATION, cap(legacyInterval, 20, 72000), 20, 72000, "Ticks between replacement waves for active settlements.");
         reinforcementDistance = config.getInt("reinforcementDistance", OCCUPATION, 96, 16, 256, "A player must be within this distance to activate reinforcements.");
         garrisonSize = config.getInt("garrisonSize", OCCUPATION, cap(legacyStrength / 2, 0, 16), 0, 16, "Maximum personnel in a base garrison.");
@@ -157,8 +169,10 @@ public final class MilitaryConfig {
         territoryRadius = config.getInt("territoryRadius", OCCUPATION, 48, 16, 128, "Horizontal radius of military territory in blocks.");
         patrolRadius = config.getInt("patrolRadius", OCCUPATION, 24, 8, 64, "Maximum patrol waypoint distance from the beacon.");
         captureStrength = config.getInt("captureStrength", OCCUPATION, 1000, 20, 100000, "Control points per settlement. Players contribute faster than individual troops.");
+        captureHoldTicks = config.getInt("territoryHoldTicks", OCCUPATION, 600, 60, 3600,
+                "Ticks per capture phase for one attacker. Lowering the old colours and raising new colours each take this long.");
         factionRelations = config.getStringList("factionRelations", OCCUPATION,
-                new String[]{"union,pmc=30", "union,allies=-50", "pmc,allies=-50"}, "Symmetric alliance scores: faction,faction=-100..100.");
+                new String[0], "Symmetric alliance scores: faction,faction=-100..100.");
         String mode = config.getString("playerRespawnMode", OCCUPATION, "VANILLA", "VANILLA, HYBRID, or BEACON_ONLY.");
         try {
             respawn = Respawn.valueOf(mode.trim().toUpperCase(java.util.Locale.ROOT));
@@ -169,17 +183,6 @@ public final class MilitaryConfig {
         respawnDistance = config.getInt("respawnSearchRadius", OCCUPATION, 192, 16, 512, "Beacon Only search radius around the death or vanilla respawn position.");
         blockBeaconOnlyBedSleep = config.getBoolean("blockBeaconOnlyBedSleep", OCCUPATION, false, "Also prevent sleeping when Beacon Only is active.");
 
-        villages = config.getBoolean("enabled", VILLAGES, true, "Allow fortified posts in newly generated vanilla villages.");
-        restrictVillagers = config.getBoolean("restrictHostileTrade", VILLAGES, true, "Close civilian trade to hostile players within an occupied village.");
-        occupiedMessage = config.getString("occupiedMessage", VILLAGES, "", "Custom refusal message. An empty value uses the built-in localized message.");
-        villageWeight = config.getInt("outpostWeight", VILLAGES, 8, 0, 100, "Relative selection weight of the fortified outpost during village generation.");
-        outpostWidth = config.getInt("outpostWidth", VILLAGES, 21, 11, 29, "Square occupation office width; even values are rounded down.");
-        if ((outpostWidth & 1) == 0) outpostWidth--;
-        villageOccupation = config.getInt("hostileOccupationPercent", VILLAGES, 25, 0, 100, "Chance to start occupied by ALLIES instead of the initial faction.");
-        initialVillageFaction = config.getString("initialFaction", VILLAGES, "union", "Normal starting faction: union, allies, or pmc.");
-        villageRadius = config.getInt("territoryRadius", VILLAGES, 64, 16, 128, "Maximum radius of village occupation.");
-        villageGarrison = config.getInt("garrisonSize", VILLAGES, 4, 0, 16, "Maximum village garrison size.");
-        villagePatrol = config.getInt("patrolSize", VILLAGES, 3, 0, 16, "Maximum village patrol size.");
 
         denominations = config.get("denominations", ECONOMY, new int[]{1, 10, 100, 1000},
                 "Values of coin items in ascending order. Require four distinct values with the smallest equal to 1.").getIntList();

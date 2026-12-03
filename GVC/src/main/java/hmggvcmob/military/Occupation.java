@@ -15,8 +15,8 @@ import java.util.Map;
 import java.util.UUID;
 
 public final class Occupation extends CampObjAndPos {
-    public enum State { ACTIVE, DISABLED, CONTESTED, NEUTRALIZED, FACTION_CONTROLLED }
-    public enum Classification { SETTLEMENT, INFLUENCE, ABANDONED }
+    public enum State { ACTIVE, CONTESTED, NEUTRALIZED, FACTION_CONTROLLED }
+    public enum Classification { SETTLEMENT, INFLUENCE, HOSTILE, ABANDONED }
 
     public final UUID id;
     public final String type;
@@ -26,9 +26,14 @@ public final class Occupation extends CampObjAndPos {
     long nextSpoils;
     public int control, tenure;
     public boolean established;
-    private String factionId;
+    private String factionId, civilization;
+    long occupiedSince, lastCapturePresence;
+    int captureTicks;
+    int capturePressure;
+    boolean holdBlocked;
+    UUID claimant;
+    String attackingFaction = "";
     public State state = State.ACTIVE;
-    UUID defeatedBy;
     private final Map<String, TraderLocation> traders = new LinkedHashMap<>();
     private Classification classification = Classification.SETTLEMENT;
     private boolean capture = true, beacon = true;
@@ -37,6 +42,7 @@ public final class Occupation extends CampObjAndPos {
     String hierarchy = "local";
     String[] equipment = {}, quests = {};
     int[] entrance = {}, rearEntrance = {}, patrolPoint = {}, guardPoint = {};
+    int[] standard = {};
     String guardPreset = "";
     int approach;
     int footprint;
@@ -44,7 +50,7 @@ public final class Occupation extends CampObjAndPos {
 
     public Occupation(int x, int y, int z, CampObj camp, String type) {
         this(UUID.randomUUID(), x, y, z, camp, type,
-                "village".equals(type) ? MilitaryConfig.villageRadius : MilitaryConfig.territoryRadius, MilitaryConfig.patrolRadius);
+                MilitaryConfig.territoryRadius, MilitaryConfig.patrolRadius);
         control = MilitaryConfig.captureStrength;
         traders.put("main", new TraderLocation("main", "quartermaster"));
     }
@@ -53,6 +59,7 @@ public final class Occupation extends CampObjAndPos {
         Occupation post = new Occupation(UUID.randomUUID(), x, y, z, MilitaryRelations.camp(faction), site.id,
                 site.radius, site.patrolRadius);
         post.setFaction(faction);
+        post.civilization = site.faction.isEmpty() ? faction : site.faction;
         post.classification = site.classification;
         post.capture = site.capture;
         post.beacon = site.beacon;
@@ -76,11 +83,30 @@ public final class Occupation extends CampObjAndPos {
         this.type = type;
         this.radius = MathHelper.clamp_int(radius, 8, 128);
         this.patrolRadius = MathHelper.clamp_int(patrolRadius, 4, Math.min(64, this.radius));
-        factionId = MilitaryRelations.faction(camp);
+        civilization = factionId = MilitaryRelations.faction(camp);
     }
 
     public String faction() {
         return factionId;
+    }
+
+    String civilization() { return civilization; }
+
+    int regionalValue() {
+        if ("command".equals(hierarchy)) return 15;
+        if (classification == Classification.SETTLEMENT) return 7 + Math.max(0, garrisonLimit) / 3;
+        if (classification == Classification.HOSTILE) return 4 + Math.max(0, garrisonLimit) / 3;
+        return 2 + Math.max(0, garrisonLimit) / 3 + (beacon ? 1 : 0);
+    }
+
+    int logisticalValue() {
+        MilitarySites.Definition definition = MilitarySites.definition(type);
+        if (definition == null) return 0;
+        switch (definition.layout) {
+            case "DEPOT": case "SUPPLY_TOWN": return 3;
+            case "FARM": case "MARKET": case "CONTRACT_YARD": case "BREACH": return 2;
+            default: return classification == Classification.SETTLEMENT ? 1 : 0;
+        }
     }
 
     void setFaction(String faction) {
@@ -88,7 +114,7 @@ public final class Occupation extends CampObjAndPos {
         campObj = MilitaryRelations.camp(faction);
     }
 
-    public boolean occupied() { return state != State.NEUTRALIZED && state != State.DISABLED; }
+    public boolean occupied() { return state != State.NEUTRALIZED; }
     public Classification classification() { return classification; }
     public boolean isRegionalSite() { return garrisonLimit >= 0; }
     int pricePercent() { return sitePrice; }
@@ -108,12 +134,9 @@ public final class Occupation extends CampObjAndPos {
     void addTrader(TraderLocation location) { traders.put(location.key, location); }
 
     String traderFaction(TraderLocation location) {
+        if (MilitaryRelations.permanentlyHostile(factionId)) return "";
         if (occupied() && MilitaryRelations.available(factionId)) return factionId;
         return location.neutral && MilitaryRelations.available("crossroads") ? "crossroads" : "";
-    }
-
-    public boolean isVillage() {
-        return "village".equals(type);
     }
 
     public boolean contains(double x, double z) {
@@ -139,8 +162,13 @@ public final class Occupation extends CampObjAndPos {
         tag.setIntArray("Position", flagPos);
         tag.setString("Camp", campObj.campName);
         tag.setString("Faction", factionId);
+        tag.setString("Civilization", civilization);
+        tag.setLong("OccupiedSince", occupiedSince);
+        tag.setLong("LastCapturePresence", lastCapturePresence);
+        tag.setInteger("CaptureTicks", captureTicks);
+        tag.setString("AttackingFaction", attackingFaction);
+        if (claimant != null) tag.setString("Claimant", claimant.toString());
         tag.setString("BeaconState", state.name());
-        if (defeatedBy != null) tag.setString("DefeatedBy", defeatedBy.toString());
         tag.setString("Type", type);
         tag.setInteger("Radius", radius);
         tag.setInteger("PatrolRadius", patrolRadius);
@@ -166,6 +194,7 @@ public final class Occupation extends CampObjAndPos {
         }
         if (patrolPoint.length == 3) tag.setIntArray("RoadPatrolPoint", patrolPoint);
         if (guardPoint.length == 3) tag.setIntArray("GuardPoint", guardPoint);
+        if (standard.length == 3) tag.setIntArray("Standard", standard);
         if (rearEntrance.length == 3) tag.setIntArray("RearEntrance", rearEntrance);
         if (footprint > 0) tag.setInteger("Footprint", footprint);
         if (underground) tag.setBoolean("Underground", true);
@@ -190,12 +219,17 @@ public final class Occupation extends CampObjAndPos {
         result.attacked = tag.getBoolean("Contested");
         String faction = tag.getString("Faction");
         if (tag.hasKey("Faction") && (faction.isEmpty() || MilitaryRelations.validId(faction))) result.factionId = faction;
-        result.state = result.attacked ? State.CONTESTED : State.ACTIVE;
+        result.civilization = tag.hasKey("Civilization") ? tag.getString("Civilization") : result.factionId;
+        result.occupiedSince = tag.getLong("OccupiedSince");
+        result.lastCapturePresence = tag.getLong("LastCapturePresence");
+        result.captureTicks = Math.max(0, tag.getInteger("CaptureTicks"));
+        result.attackingFaction = tag.getString("AttackingFaction");
+        result.claimant = MilitaryEconomy.parseUuid(tag.getString("Claimant"));
+        result.state = State.ACTIVE;
         if (tag.hasKey("BeaconState")) {
             try { result.state = State.valueOf(tag.getString("BeaconState")); }
             catch (IllegalArgumentException ignored) {}
         }
-        result.defeatedBy = MilitaryEconomy.parseUuid(tag.getString("DefeatedBy"));
         result.established = tag.getBoolean("Established");
         result.owner = MilitaryEconomy.parseUuid(tag.getString("Owner"));
         result.garrison = MilitaryEconomy.parseUuid(tag.getString("Garrison"));
@@ -217,22 +251,14 @@ public final class Occupation extends CampObjAndPos {
         result.approach = tag.getInteger("Approach") & 3;
         result.patrolPoint = readPoint(tag, "RoadPatrolPoint");
         result.guardPoint = readPoint(tag, "GuardPoint");
+        result.standard = readPoint(tag, "Standard");
         result.footprint = MathHelper.clamp_int(tag.getInteger("Footprint"), 0, MilitarySiteLayout.MAX_WIDTH / 2);
         result.underground = tag.getBoolean("Underground");
         if (MilitaryRelations.validId(tag.getString("GuardPreset"))) result.guardPreset = tag.getString("GuardPreset");
-        if (tag.hasKey("TraderLocations", 9)) {
-            NBTTagList list = tag.getTagList("TraderLocations", 10);
-            for (int i = 0; i < Math.min(8, list.tagCount()); i++) {
-                TraderLocation location = TraderLocation.read(list.getCompoundTagAt(i));
-                if (location != null) result.addTrader(location);
-            }
-        } else {
-            TraderLocation location = new TraderLocation("main", "quartermaster");
-            location.entity = MilitaryEconomy.parseUuid(tag.getString("Trader"));
-            location.position(tag.getIntArray("TraderPosition"));
-            location.nextTrader = tag.getLong("NextTrader");
-            location.waiting = location.entity == null && location.y > 0 && location.nextTrader > 0;
-            result.addTrader(location);
+        NBTTagList list = tag.getTagList("TraderLocations", 10);
+        for (int i = 0; i < Math.min(8, list.tagCount()); i++) {
+            TraderLocation location = TraderLocation.read(list.getCompoundTagAt(i));
+            if (location != null) result.addTrader(location);
         }
         result.nextReinforcement = tag.getLong("NextReinforcement");
         result.nextSpoils = tag.getLong("NextSpoils");

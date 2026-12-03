@@ -27,6 +27,9 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     static final int NO_GROUND_AIM = Integer.MIN_VALUE;
     private static final UUID HUNGER = UUID.fromString("3474f71d-1f8f-478a-aba9-f28d24025dff");
     private UUID owner, post;
+    private UUID territorialOwner;
+    long regionalKey, regionalExpiry;
+    private static final int UNIFORM = 27;
     private UUID groundVehicle;
     private Entity lastGroundVehicle;
     private int groundSeat = -1;
@@ -73,10 +76,11 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     @Override
     protected void entityInit() {
         super.entityInit();
-        dataWatcher.addObject(FACTION, "pmc");
+        dataWatcher.addObject(FACTION, "free_company");
         dataWatcher.addObject(COMMAND_OWNER, "");
         dataWatcher.addObject(GROUND_OPERATOR, (byte)0);
         dataWatcher.addObject(GROUND_AIM, NO_GROUND_AIM);
+        dataWatcher.addObject(UNIFORM, 0);
     }
 
     public void configure(UnitPresets.Preset definition, UUID owner, Occupation post) {
@@ -86,6 +90,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         dataWatcher.updateObject(COMMAND_OWNER, owner == null ? "" : owner.toString());
         this.post = post == null ? null : post.id;
         this.tenure = post == null ? 0 : post.tenure;
+        this.territorialOwner = post == null ? null : post.owner;
         dataWatcher.updateObject(FACTION, definition.faction);
         setCustomNameTag(definition.name);
         getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(definition.health);
@@ -112,6 +117,37 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         return owner;
     }
 
+    UUID territorialOwner() { return territorialOwner; }
+    public int uniform() { return dataWatcher.getWatchableObjectInt(UNIFORM) & 255; }
+    public int uniformColor() { return dataWatcher.getWatchableObjectInt(UNIFORM) >>> 8; }
+
+    void regional(long key, long expiry, UUID patron) {
+        regionalKey = key;
+        regionalExpiry = expiry;
+        territorialOwner = patron;
+        updateUniform();
+    }
+
+    void updateUniform() {
+        int terrain = FactionUniforms.variant(MilitarySites.biome(worldObj,
+                net.minecraft.util.MathHelper.floor_double(posX), net.minecraft.util.MathHelper.floor_double(posZ)), getUniqueID());
+        UUID patron = territorialOwner == null ? owner : territorialOwner;
+        int color = MilitaryRelations.INDEPENDENT.equals(faction()) ? TerritoryAtlas.powerColor(faction(), patron)
+                : MilitaryRelations.secondaryColor(faction());
+        dataWatcher.updateObject(UNIFORM, color << 8 | terrain);
+    }
+
+    void mobilize(EntityPlayer player) {
+        RegionalForces.untrack(this);
+        regionalExpiry = 0;
+        territorialOwner = null;
+        post = null;
+        owner = player.getUniqueID();
+        dataWatcher.updateObject(COMMAND_OWNER, owner.toString());
+        setPlatoon(PlatoonOBJ.create(this));
+        getPlatoon().follow(player);
+    }
+
     public boolean showsOrdersTo(UUID player, String allegiance) {
         return player.toString().equals(dataWatcher.getWatchableObjectString(COMMAND_OWNER))
                 || !allegiance.isEmpty() && allegiance.equals(faction());
@@ -131,7 +167,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         return preset;
     }
 
-    boolean isReinforcement() { return post != null; }
+    boolean isReinforcement() { return post != null || regionalExpiry > 0 && !MilitaryRelations.permanentlyHostile(faction()); }
     UUID homeSite() { return post; }
     UUID groundVehicle() { return groundVehicle; }
     int groundSeat() { return groundSeat; }
@@ -209,7 +245,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
 
     @Override
     public boolean isThisAttackAbleCamp(CampObj camp) {
-        return MilitaryRelations.factionRelation(faction(), MilitaryRelations.faction(camp)) < 0;
+        return MilitaryRelations.atWar(faction(), MilitaryRelations.faction(camp));
     }
 
     @Override
@@ -220,7 +256,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     @Override
     public boolean is_this_entity_friend(Entity other) {
         if (other instanceof EntityPlayer || MilitaryRelations.faction(other) != null) return !MilitaryRelations.hostile(this, other);
-        return MilitaryRelations.factionRelation(faction(), "union") < 0 ? false : super.is_this_entity_friend(other);
+        return MilitaryRelations.atWar(faction(), "maritime") ? false : super.is_this_entity_friend(other);
     }
 
     public boolean mayEngage(EntityLivingBase target) {
@@ -267,6 +303,8 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
 
     @Override
     public boolean interact(EntityPlayer player) {
+        if (!worldObj.isRemote && regionalExpiry > 0 && player.isSneaking()
+                && player.getUniqueID().equals(territorialOwner)) return MilitaryRecruitment.mobilize(player, this);
         if (!canBeCommandedBy(player)) return !worldObj.isRemote && MilitaryQuests.open(player, this);
         return super.interact(player);
     }
@@ -284,8 +322,14 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
                     setDead();
                     return;
                 }
+                if (regionalExpiry > 0) RegionalForces.track(this);
+                else updateUniform();
             }
             if ((ticksExisted + getEntityId()) % 20 == 0) {
+                if (regionalExpiry > 0 && regionalExpiry <= worldObj.getTotalWorldTime() && groundVehicle == null) {
+                    setDead();
+                    return;
+                }
                 if (groundVehicle != null) MilitaryVehicles.restoreMount(this, groundVehicle, groundSeat);
                 if (owner != null) MilitaryEconomy.get().updateAssignment(this);
                 if (post != null) {
@@ -318,7 +362,10 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
 
     @Override
     public void setDead() {
-        if (!worldObj.isRemote && owner != null) MilitaryEconomy.get().lost(this);
+        if (!worldObj.isRemote) {
+            RegionalForces.untrack(this);
+            if (owner != null) MilitaryEconomy.get().lost(this);
+        }
         super.setDead();
     }
 
@@ -326,6 +373,10 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     public void readEntityFromNBT(NBTTagCompound tag) {
         super.readEntityFromNBT(tag);
         owner = MilitaryEconomy.parseUuid(tag.getString("MilitaryOwner"));
+        territorialOwner = MilitaryEconomy.parseUuid(tag.getString("TerritorialOwner"));
+        regionalKey = tag.getLong("RegionalKey");
+        regionalExpiry = tag.getLong("RegionalExpiry");
+        dataWatcher.updateObject(UNIFORM, tag.getInteger("Uniform"));
         dataWatcher.updateObject(COMMAND_OWNER, owner == null ? "" : owner.toString());
         post = MilitaryEconomy.parseUuid(tag.getString("MilitaryPost"));
         groundVehicle = MilitaryEconomy.parseUuid(tag.getString("GroundVehicle"));
@@ -355,6 +406,12 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     public void writeEntityToNBT(NBTTagCompound tag) {
         super.writeEntityToNBT(tag);
         if (owner != null) tag.setString("MilitaryOwner", owner.toString());
+        if (territorialOwner != null) tag.setString("TerritorialOwner", territorialOwner.toString());
+        if (regionalExpiry > 0) {
+            tag.setLong("RegionalKey", regionalKey);
+            tag.setLong("RegionalExpiry", regionalExpiry);
+        }
+        tag.setInteger("Uniform", dataWatcher.getWatchableObjectInt(UNIFORM));
         if (post != null) tag.setString("MilitaryPost", post.toString());
         if (groundVehicle != null) {
             tag.setString("GroundVehicle", groundVehicle.toString());

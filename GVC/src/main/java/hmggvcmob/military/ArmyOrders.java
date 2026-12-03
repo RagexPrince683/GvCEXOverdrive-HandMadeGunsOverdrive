@@ -67,7 +67,7 @@ public final class ArmyOrders {
         Hit hit = crosshair(player);
         data.setBoolean("Position", hit.point != null);
         data.setBoolean("Target", hit.target != null);
-        Occupation post = WorldSavedData_Flag.get(player.worldObj).atTerritory(player.posX, player.posZ, false);
+        Occupation post = WorldSavedData_Flag.get(player.worldObj).atTerritory(player.posX, player.posZ);
         data.setBoolean("Garrison", post != null && post.permits(player));
         data.setTag("Groups", rows);
         MilitaryNetwork.send(player, MilitaryNetwork.COMMAND_MENU_WINDOW, data);
@@ -192,7 +192,7 @@ public final class ArmyOrders {
                 if (!attack) hit = new Hit(hit.point, null);
                 break;
             case GARRISON:
-                Occupation post = WorldSavedData_Flag.get(player.worldObj).atTerritory(player.posX, player.posZ, false);
+                Occupation post = WorldSavedData_Flag.get(player.worldObj).atTerritory(player.posX, player.posZ);
                 if (post == null || !post.permits(player)) {
                     feedback(player, order, "no_post", 0, null);
                     return null;

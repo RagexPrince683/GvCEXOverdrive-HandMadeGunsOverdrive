@@ -155,7 +155,7 @@ final class MilitaryReputation {
     }
 
     static void adjust(MilitaryEconomy.Account account, String faction, int delta) {
-        if (delta == 0) return;
+        if (delta == 0 || MilitaryRelations.permanentlyHostile(faction)) return;
         int old = MilitaryRelations.reputation(account.owner, faction);
         int score = MilitaryRelations.clamp(old + delta);
         if (score == old) return;

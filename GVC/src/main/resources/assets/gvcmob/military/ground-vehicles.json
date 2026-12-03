@@ -1,24 +1,24 @@
 {
   "factions": {
-    "union": {
+    "maritime": {
       "civilian": "w123", "military_transport": "growler", "truck": "hemtt", "technical": "m151a2",
       "armored_car": "humveewithweaponrws", "apc": "strykericv", "ifv": "bradley", "light_tank": "m551-sheridan",
       "main_battle_tank": "m1a2", "tank_destroyer": "m1128", "self_propelled_artillery": "m109",
       "static_artillery": "m777", "emplacement": "m2hb-t", "anti_air": "m163"
     },
-    "allies": {
+    "insurgency": {
       "civilian": "2102", "military_transport": "uaz-469k-m-2", "truck": "ural4320", "technical": "toyota_dshk",
       "armored_car": "brdm2", "apc": "btr80", "ifv": "bmp1", "light_tank": "pt-76",
       "main_battle_tank": "t-72b", "tank_destroyer": "stug-iii", "self_propelled_artillery": "2s1-gvozdika",
       "static_artillery": "d-30", "emplacement": "dshk", "anti_air": "zsu23"
     },
-    "pmc": {
+    "free_company": {
       "civilian": "altis", "military_transport": "g250-wolf", "truck": "hemtt", "technical": "dra_vdv",
       "armored_car": "humveewithm240", "apc": "aav7", "ifv": "lav25", "light_tank": "amx13",
       "main_battle_tank": "leopard2a4", "tank_destroyer": "centauro120", "self_propelled_artillery": "m109105",
       "static_artillery": "m101", "emplacement": "gau-19b", "anti_air": "gepard"
     },
-    "cinder": {
+    "cinder_raiders": {
       "civilian": "2105", "military_transport": "m151", "truck": "kamaz", "technical": "uaz_kpvt",
       "armored_car": "garford_putilov", "apc": "m113m2", "ifv": "bmp2", "light_tank": "bt-5",
       "main_battle_tank": "m60a1", "tank_destroyer": "hetzer", "self_propelled_artillery": "m7",
@@ -30,7 +30,7 @@
       "main_battle_tank": "leopard1", "tank_destroyer": "stug-iv", "self_propelled_artillery": "m40",
       "static_artillery": "81mm", "emplacement": "m60", "anti_air": "m42"
     },
-    "dune": {
+    "dunewatch": {
       "civilian": "mc_atv_normal", "military_transport": "m151", "truck": "kamaz", "technical": "m151a2",
       "armored_car": "m8", "apc": "btr82", "ifv": "btr4", "light_tank": "type62",
       "main_battle_tank": "magach5", "tank_destroyer": "m50", "self_propelled_artillery": "shkhondava",
@@ -41,7 +41,15 @@
       "armored_car": "tigr", "apc": "96wapc", "ifv": "strf 9040b", "light_tank": "m_41_90",
       "main_battle_tank": "strv103", "tank_destroyer": "jagdpanther", "self_propelled_artillery": "2s3",
       "static_artillery": "fh77", "emplacement": "mt-12_rapira", "anti_air": "pgz-95"
-    }
+    },
+    "boreal": {"military_transport": "uaz-469k-m-2", "truck": "ural4320", "apc": "btr80", "ifv": "bmp1", "main_battle_tank": "t-72b", "static_artillery": "d-30"},
+    "orkhon": {"military_transport": "g250-wolf", "technical": "m151a2", "truck": "hemtt", "armored_car": "brdm2", "apc": "strykericv", "light_tank": "pt-76"},
+    "independent": {"military_transport": "g250-wolf", "truck": "hemtt", "technical": "toyota_dshk", "apc": "aav7"}
+  },
+  "camouflage": {
+    "strykericv": {"desert": "strykericvdes", "savanna": "strykericvdes", "mesa": "strykericvdes"},
+    "bradley": {"desert": "bradleydes", "savanna": "bradleydes", "mesa": "bradleydes"},
+    "aav7": {"desert": "aav7des", "savanna": "aav7des", "mesa": "aav7des"}
   },
   "sites": {
     "corps_regional_fortress": {"x": 12, "z": -32, "turn": 3, "categories": {"apc": 5, "ifv": 3, "main_battle_tank": 2, "anti_air": 1}},
@@ -50,10 +58,14 @@
     "insurgent_regional_redoubt": {"x": 10, "z": -24, "turn": 3, "categories": {"ifv": 3, "light_tank": 4, "tank_destroyer": 3, "static_artillery": 3}},
     "company_contract_yard": {"x": 0, "z": -7, "turn": 0, "categories": {"armored_car": 1}},
     "company_regional_bastion": {"x": 11, "z": -28, "turn": 3, "categories": {"main_battle_tank": 3, "tank_destroyer": 3, "self_propelled_artillery": 2, "anti_air": 2}},
-    "cinder_scrapyard": {"x": 0, "z": -7, "turn": 0, "categories": {"technical": 1}},
+    "cinder_raiders_scrapyard": {"x": 0, "z": -7, "turn": 0, "categories": {"technical": 1}},
     "crossroads_market": {"x": 0, "z": -7, "turn": 0, "categories": {"civilian": 1}},
     "crossroads_supply_borough": {"x": 0, "z": -16, "turn": 0, "categories": {"truck": 5, "military_transport": 3, "apc": 1}},
     "dunewatch_water_stop": {"x": 0, "z": -8, "turn": 0, "categories": {"technical": 1}},
-    "northline_lodge": {"x": 6, "z": -6, "turn": 0, "categories": {"armored_car": 1}}
+    "northline_lodge": {"x": 6, "z": -6, "turn": 0, "categories": {"armored_car": 1}},
+    "boreal_works": {"x": 5, "z": -5, "turn": 0, "categories": {"truck": 2, "military_transport": 2}},
+    "orkhon_frontier_camp": {"x": 5, "z": -2, "turn": 0, "categories": {"military_transport": 2, "armored_car": 1}},
+    "cinder_raiders_breach": {"x": 6, "z": -4, "turn": 0, "categories": {"technical": 3, "armored_car": 1}},
+    "cinder_raiders_foundry": {"x": 8, "z": -7, "turn": 0, "categories": {"ifv": 4, "apc": 3, "main_battle_tank": 2, "armored_car": 1}}
   }
 }

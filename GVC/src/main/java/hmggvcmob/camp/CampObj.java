@@ -35,7 +35,6 @@ public class CampObj extends Team {
 	public Block campsBlock;
 
 	public Class<? extends Entity>[] teamEntityClasses;
-	public Class<? extends Entity>[] raiderEntityClasses;
 
 	@Override
 	public String getRegisteredName() {

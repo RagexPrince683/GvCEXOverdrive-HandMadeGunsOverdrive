@@ -44,6 +44,7 @@ public final class MilitarySites implements IWorldGenerator {
         addDefinitions(entries);
         addDefinitions(fieldworks);
         addDefinitions(read(directory, "supply-sites.json", Definition[].class, new Definition[0], true));
+        addDefinitions(read(directory, "civilization-sites.json", Definition[].class, new Definition[0], true));
         overrides = read(directory, "regions.json", Overrides.class, new Overrides(), true);
         if (overrides.regions == null) overrides.regions = new RegionOverride[0];
         if (overrides.sites == null) overrides.sites = new FixedSite[0];
@@ -114,8 +115,10 @@ public final class MilitarySites implements IWorldGenerator {
             Definition site = DEFINITIONS.get(fixed.site);
             place(world, fixed.x, fixed.z, fixed.rotation, site, fixed.faction == null ? site.faction : fixed.faction);
         }
-        if (dimension != 0 || !MilitaryConfig.regionalSites) return;
-        MilitaryFrontlines.generate(world, chunkX, chunkZ);
+        if (!MilitaryRegions.enabled(world) || !MilitaryConfig.regionalSites) return;
+        MilitaryRegions regions = MilitaryRegions.get(world);
+        regions.establish(world, regions.key(world, chunkX * 16 + 8, chunkZ * 16 + 8));
+        NoMansLand.generate(world, generator, chunkX, chunkZ, regions);
         MilitaryRoads.chunkReady(world, chunkX, chunkZ);
         generateRegional(world, chunkX, chunkZ);
     }
@@ -140,18 +143,27 @@ public final class MilitarySites implements IWorldGenerator {
         RegionOverride authored = regionOverride(world, x, z);
         if (authored != null && !authored.procedural) return;
         String biome = biome(world, x, z);
-        List<String> factions = regionalFactions(world, x, z, biome);
-        boolean useRegion = random.nextInt(100) < MilitaryConfig.influenceStrength;
-        String preferred = factions.get(useRegion && random.nextInt(100) < 78 ? 0 : 1);
-        String faction = authored != null && authored.faction != null ? authored.faction : preferred;
-        if (!useRegion && authored == null) faction = chooseFaction(world, x, z, biome, random, null);
-        if (MilitaryConfig.abandonedSites && random.nextInt(100) < 17 && authored == null) faction = "";
+        MilitaryRegions regions = MilitaryRegions.get(world);
+        long key = regions.key(world, x, z);
+        MilitaryRegions.Region region = regions.original(world, key);
+        String faction = authored != null && authored.faction != null ? authored.faction : region.civilization;
+        if (MilitaryConfig.abandonedSites && random.nextInt(100) < 11 && authored == null
+                && !MilitaryRelations.permanentlyHostile(faction)) faction = "";
         if (faction.isEmpty() && !MilitaryConfig.abandonedSites) return;
         MilitaryRelations.Faction profile = MilitaryRelations.definition(faction);
-        if (authored == null && profile != null && profile.initialReputation < profile.hostileBelow
+        if (authored == null && profile != null && MilitaryRelations.permanentlyHostile(faction)
                 && protectedStartingArea(world, x, z)) return;
-        Definition site = chooseSite(faction, biome, random, regionalDepth(x, z));
+        int depth = regions.width() / 4;
+        if (NoMansLand.hostileEdge(world, regions, x, z, Math.min(72, regions.width() / 8))) depth = 0;
+        Definition site = chooseSite(faction, biome, random, depth * 100 / regions.width());
+        if (site == null && !region.neighbour.equals(faction) && authored == null && !faction.isEmpty()
+                && !MilitaryRelations.permanentlyHostile(faction) && !MilitaryRelations.permanentlyHostile(region.neighbour)) {
+            faction = region.neighbour;
+            site = chooseSite(faction, biome, random, depth * 100 / regions.width());
+        }
         if (site != null && withinFootprint(chunkX, chunkZ, x, z, site.width / 2)) {
+            int half = site.width / 2;
+            if (!populated(world, x - half, z - half, x + half, z + half) || !regions.beginSite(x, z)) return;
             int rotation = random.nextInt(4);
             place(world, x, z, rotation, site, faction, site.layout.startsWith("TUNNEL_") || site.width > 47);
         }
@@ -197,27 +209,10 @@ public final class MilitarySites implements IWorldGenerator {
     }
 
     public static List<String> regionalFactions(World world, int x, int z) {
-        return regionalFactions(world, x, z, biome(world, x, z));
-    }
-
-
-    private static List<String> regionalFactions(World world, int x, int z, String biome) {
-        RegionOverride authored = regionOverride(world, x, z);
-        int blocks = MilitaryConfig.regionSize * 16;
-        int rx = Math.floorDiv(x, blocks), rz = Math.floorDiv(z, blocks);
-        Random random = random(world, rx, rz, REGION_SALT);
-        int centerX = rx * blocks + blocks / 2, centerZ = rz * blocks + blocks / 2;
-        String regionalBiome = biome(world, centerX, centerZ);
-        String primary = authored != null && authored.faction != null ? authored.faction
-                : chooseFaction(world, centerX, centerZ, regionalBiome, random, null);
-        String secondary = chooseFaction(world, x, z, biome, random, primary);
-        return Arrays.asList(primary, secondary.isEmpty() && !MilitaryConfig.abandonedSites ? primary : secondary);
-    }
-
-    private static int regionalDepth(int x, int z) {
-        int size = MilitaryConfig.regionSize * 16;
-        int dx = Math.floorMod(x, size), dz = Math.floorMod(z, size);
-        return Math.min(Math.min(dx, size - 1 - dx), Math.min(dz, size - 1 - dz)) * 100 / size;
+        MilitaryRegions regions = MilitaryRegions.get(world);
+        MilitaryRegions.Region original = regions.original(world, regions.key(world, x, z));
+        String authored = authoredFaction(world, x, z);
+        return Arrays.asList(authored == null ? original.civilization : authored, original.neighbour);
     }
 
     static boolean proceduralAt(World world, int x, int z) {
@@ -233,27 +228,9 @@ public final class MilitarySites implements IWorldGenerator {
         return null;
     }
 
-    private static String chooseFaction(World world, int x, int z, String biome, Random random, String exclude) {
-        List<String> candidates = new ArrayList<>();
-        List<Integer> weights = new ArrayList<>();
-        int total = MilitaryConfig.abandonedSites && !"".equals(exclude) ? 5 : 0;
-        for (String id : MilitaryRelations.factions()) {
-            if (id.equals(exclude) || !eligible(id, biome)) continue;
-            MilitaryRelations.Faction faction = MilitaryRelations.definition(id);
-            if (faction.initialReputation < faction.hostileBelow && protectedStartingArea(world, x, z)) continue;
-            int weight = faction.regionalWeight * (Arrays.asList(faction.biomes).contains(biome) ? 3 : 1);
-            if (weight == 0) continue;
-            candidates.add(id);
-            weights.add(weight);
-            total += weight;
-        }
-        if (total == 0) return "";
-        int draw = random.nextInt(total);
-        for (int i = 0; i < candidates.size(); i++) {
-            draw -= weights.get(i);
-            if (draw < 0) return candidates.get(i);
-        }
-        return "";
+    static String authoredFaction(World world, int x, int z) {
+        RegionOverride authored = regionOverride(world, x, z);
+        return authored == null ? null : authored.faction;
     }
 
     static boolean protectedStartingArea(int x, int z) {
@@ -266,7 +243,7 @@ public final class MilitarySites implements IWorldGenerator {
                 z - world.getWorldInfo().getSpawnZ());
     }
 
-    private static boolean eligible(String faction, String biome) {
+    static boolean eligible(String faction, String biome) {
         if (!MilitaryRelations.available(faction)) return false;
         List<Definition> candidates = POOLS.get(faction);
         if (candidates == null) return false;
@@ -276,9 +253,18 @@ public final class MilitarySites implements IWorldGenerator {
 
     private static boolean matches(Definition site, String biome, String faction) {
         MilitaryRelations.Faction profile = MilitaryRelations.definition(faction);
+        if (MilitaryRelations.permanentlyHostile(faction) && site.classification == Occupation.Classification.SETTLEMENT) return false;
         return site.weight > 0 && !site.borderOnly && (!site.fieldwork || MilitaryConfig.fieldworks)
                 && (profile == null || profile.structures.length == 0 || Arrays.asList(profile.structures).contains(site.id))
-                && Arrays.asList(site.biomes).contains(biome);
+                && (Arrays.asList(site.biomes).contains(biome) || climateFallback(biome, site.biomes));
+    }
+
+    private static boolean climateFallback(String biome, String[] climates) {
+        List<String> types = Arrays.asList(climates);
+        if ("taiga".equals(biome)) return types.contains("snow") || types.contains("forest");
+        if ("jungle".equals(biome)) return types.contains("forest") || types.contains("swamp");
+        if ("savanna".equals(biome) || "mesa".equals(biome)) return types.contains("desert") || types.contains("plains");
+        return false;
     }
 
     private static int siteWeight(Definition site, String biome, String faction, int depth) {
@@ -300,10 +286,17 @@ public final class MilitarySites implements IWorldGenerator {
     }
 
     static String biome(World world, int x, int z) {
-        BiomeGenBase at = world.getWorldChunkManager().getBiomeGenAt(x, z);
+        return classify(world.getWorldChunkManager().getBiomeGenAt(x, z));
+    }
+
+    static String classify(BiomeGenBase at) {
         if (BiomeDictionary.isBiomeOfType(at, Type.OCEAN)) return "ocean";
         if (BiomeDictionary.isBiomeOfType(at, Type.BEACH)) return "coast";
         if (BiomeDictionary.isBiomeOfType(at, Type.SNOWY)) return "snow";
+        if (BiomeDictionary.isBiomeOfType(at, Type.JUNGLE)) return "jungle";
+        if (BiomeDictionary.isBiomeOfType(at, Type.SAVANNA)) return "savanna";
+        if (BiomeDictionary.isBiomeOfType(at, Type.MESA)) return "mesa";
+        if (BiomeDictionary.isBiomeOfType(at, Type.CONIFEROUS)) return "taiga";
         if (BiomeDictionary.isBiomeOfType(at, Type.SANDY) && BiomeDictionary.isBiomeOfType(at, Type.DRY)) return "desert";
         if (BiomeDictionary.isBiomeOfType(at, Type.SWAMP)) return "swamp";
         if (BiomeDictionary.isBiomeOfType(at, Type.MOUNTAIN) || BiomeDictionary.isBiomeOfType(at, Type.HILLS)) return "hills";
@@ -330,6 +323,7 @@ public final class MilitarySites implements IWorldGenerator {
     private static Occupation place(World world, int x, int z, int rotation, Definition site, String faction,
                                     boolean tryOtherEntrances, boolean test) {
         if (site == null || !faction.isEmpty() && !MilitaryRelations.available(faction)) return null;
+        if (MilitaryRelations.permanentlyHostile(faction) && site.classification == Occupation.Classification.SETTLEMENT) return null;
         int half = site.width / 2;
         if (!populated(world, x - half, z - half, x + half, z + half)) return null;
         if (overlaps(world, x, z, half, test ? 1 : 12)) return null;
@@ -378,12 +372,6 @@ public final class MilitarySites implements IWorldGenerator {
         if (MilitaryConfig.diagnostics) FMLLog.info("[GVC military] Generated %s (%s) at %s %s %s dim=%s rotation=%s",
                 site.id, faction, x, layout.anchorY(), z, world.provider.dimensionId, layout.turn);
         return post;
-    }
-
-    static Definition borderSite(String faction) {
-        List<Definition> sites = POOLS.get(faction);
-        if (sites != null) for (Definition site : sites) if (site.borderOnly) return site;
-        return DEFINITIONS.get("frontier_entrenchment");
     }
 
     static final class Definition {

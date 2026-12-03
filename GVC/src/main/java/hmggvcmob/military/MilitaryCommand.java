@@ -40,6 +40,24 @@ public final class MilitaryCommand extends CommandBase {
         }
         EntityPlayerMP player = getCommandSenderAsPlayer(sender);
         switch (arguments[0]) {
+            case "charter":
+                if (arguments.length >= 4) {
+                    String first = arguments[1], second = arguments[2];
+                    String name = String.join(" ", java.util.Arrays.copyOfRange(arguments, 3, arguments.length));
+                    if (!first.matches("[0-9a-fA-F]{6}") || !second.matches("[0-9a-fA-F]{6}")
+                            || name.length() > 32 || name.indexOf(167) >= 0) {
+                        throw new WrongUsageException("gvc.military.command.charter");
+                    }
+                    MilitaryEconomy economy = MilitaryEconomy.get();
+                    MilitaryEconomy.Account account = economy.account(player.getUniqueID());
+                    account.charterName = name;
+                    account.charterColor = Integer.parseInt(first, 16);
+                    account.charterAccent = Integer.parseInt(second, 16);
+                    economy.changed(account);
+                    reply(player, "charter_updated");
+                    return;
+                }
+                throw new WrongUsageException("gvc.military.command.charter");
             case "manual":
                 if (arguments.length == 1) {
                     MilitaryNetwork.send(player, MilitaryNetwork.MANUAL_WINDOW, new net.minecraft.nbt.NBTTagCompound());
@@ -132,8 +150,7 @@ public final class MilitaryCommand extends CommandBase {
         if (arguments[0].equals("relation") && arguments.length == 4 && MilitaryRelations.isFaction(arguments[2])) {
             int score = parseIntBounded(sender, arguments[3], MilitaryRelations.MIN_REPUTATION, MilitaryRelations.MAX_REPUTATION);
             MilitaryRelations.setReputation(playerId(sender, arguments[1]), arguments[2], score);
-            MilitarySystem.closeHostileTrade();
-            sender.addChatMessage(new ChatComponentTranslation("gvc.military.command.relation", arguments[2], score));
+            sender.addChatMessage(new ChatComponentTranslation("gvc.military.command.relation", arguments[2], MilitaryRelations.reputation(playerId(sender, arguments[1]), arguments[2])));
             return;
         }
         if (arguments[0].equals("occupy") && arguments.length >= 2 && arguments.length <= 3 && MilitaryRelations.isFaction(arguments[1])) {
@@ -142,9 +159,8 @@ public final class MilitaryCommand extends CommandBase {
                     tile -> tile.occupation() != null && !tile.campObj.isRaidType);
             if (flag == null) reply(sender, "no_post");
             else {
-                MilitaryOccupation.transfer(player.worldObj, flag.occupation(), arguments[1],
+                TerritoryCapture.transfer(player.worldObj, flag.occupation(), arguments[1],
                         arguments.length == 3 ? playerId(sender, arguments[2]) : null);
-                MilitarySystem.closeHostileTrade();
                 reply(sender, "occupied");
             }
             return;
@@ -200,10 +216,10 @@ public final class MilitaryCommand extends CommandBase {
                 reply(player, stationed ? "crew_stationed" : "crew_unavailable");
                 if (stationed) reportCrewControls(player);
                 return;
-            case "hostile": faction = "allies"; break;
-            case "friendly": faction = "union"; break;
+            case "hostile": faction = MilitaryRelations.CINDER; break;
+            case "friendly": faction = "maritime"; break;
             case "hired":
-                faction = "pmc";
+                faction = "free_company";
                 owner = args.length == 3 ? playerId(player, args[2]) : player.getUniqueID();
                 break;
             default: faction = args[2].toLowerCase(Locale.ROOT);

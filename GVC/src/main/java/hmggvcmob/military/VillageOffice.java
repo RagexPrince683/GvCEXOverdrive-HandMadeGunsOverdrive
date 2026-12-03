@@ -23,7 +23,7 @@ final class VillageOffice {
         wall = irregular ? MilitaryMaterials.REVETMENT : MilitaryMaterials.CONCRETE;
         trim = irregular ? MilitaryMaterials.SANDBAGS : MilitaryMaterials.BLAST_WALL;
         roof = irregular ? MilitaryMaterials.CORRUGATED : MilitaryMaterials.STEEL_PLATE;
-        banner = "allies".equals(faction) ? 13 : "pmc".equals(faction) ? 14 : 11;
+        banner = "insurgency".equals(faction) ? 13 : "free_company".equals(faction) ? 14 : 11;
     }
 
     void build() {

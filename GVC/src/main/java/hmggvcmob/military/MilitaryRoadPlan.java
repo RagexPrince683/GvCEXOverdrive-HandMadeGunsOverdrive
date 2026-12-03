@@ -198,7 +198,7 @@ final class MilitaryRoadPlan {
         int dx = x - gate(site)[0], dz = z - gate(site)[2];
         int approach = direction(site);
         int forward = dx * DX[approach] + dz * DZ[approach];
-        return forward > 0 && Math.abs(dx) + Math.abs(dz) <= (site.isVillage() ? site.footprint + 6 : 6);
+        return forward > 0 && Math.abs(dx) + Math.abs(dz) <= 6;
     }
 
     private boolean nearGate(Occupation site, int x, int z) {
@@ -236,7 +236,7 @@ final class MilitaryRoadPlan {
         for (Column c : paving.values()) {
             int variation = Math.floorMod(c.x * 41 + c.z * 13, 9);
             Block road = c.water ? Blocks.planks : trail ? (variation < 2 ? Blocks.gravel : Blocks.dirt)
-                    : "pmc".equals(faction) ? (variation < 2 ? Blocks.cobblestone : MilitaryMaterials.CONCRETE)
+                    : "free_company".equals(faction) ? (variation < 2 ? Blocks.cobblestone : MilitaryMaterials.CONCRETE)
                     : variation < 2 ? Blocks.gravel : MilitaryMaterials.TREADWAY;
             if (road == Blocks.gravel && !world.getBlock(c.x, c.y - 1, c.z).getMaterial().isSolid()) road = Blocks.cobblestone;
             for (int y = c.surface + 1; y < c.y; y++) world.setBlock(c.x, y, c.z, Blocks.cobblestone, 0, 2);

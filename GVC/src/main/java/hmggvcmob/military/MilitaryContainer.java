@@ -176,7 +176,7 @@ public final class MilitaryContainer extends Container {
                 if (type == MilitaryNetwork.WITHDRAW) result = MilitarySupplies.withdraw(owner, value);
                 else if (type == MilitaryNetwork.GROUP_EDIT && view == 1) result = MilitaryGroups.edit(owner, value, preset);
                 else if (type == MilitaryNetwork.CAPTURE && view == FACTIONS) {
-                    result = MilitaryOccupation.resolve(owner, preset, value == 1);
+                    result = TerritoryCapture.resolve(owner, preset, value == 1);
                     settlementCheck = -1;
                 }
                 else if (type == MilitaryNetwork.ALL_COINS) result = MilitarySupplies.depositAllCoins(owner, this);
@@ -230,7 +230,7 @@ public final class MilitaryContainer extends Container {
             tradeCheck = now + 10;
         }
         if (view == FACTIONS && (settlementCheck < 0 || now >= settlementCheck || sentRevision != account.revision)) {
-            NBTTagCompound local = MilitaryOccupation.nearby(owner);
+            NBTTagCompound local = TerritoryCapture.nearby(owner);
             settlementChanged = !settlement.equals(local);
             settlement = local;
             settlementCheck = now + MilitaryConfig.occupationInterval;
