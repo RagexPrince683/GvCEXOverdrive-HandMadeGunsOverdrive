@@ -24,7 +24,7 @@ public final class MilitaryNetwork {
     public static final int OPEN = 0, ROSTER = 1, WITHDRAW = 2, DEPOSIT_COINS = 3, DEPOSIT_FOOD = 4,
             TAB = 5, ALL_COINS = 6, HIRE = 7, GROUP_EDIT = 8, GROUP_FILTER = 9,
             COMMAND_MENU = 10, COMMAND_ORDER = 11, PLEDGE = 12, CAPTURE = 13, TRADE_QUERY = 14, TRADE = 15,
-            QUEST = 16, COMMAND_SUPPORT_MENU = 17, ATLAS_REFRESH = 18, ATLAS_SITE = 19, ATLAS_OPEN = 20, ATLAS_RENOUNCE = 21;
+            QUEST = 16, COMMAND_SUPPORT_MENU = 17, ATLAS_REFRESH = 18, ATLAS_SITE = 19, ATLAS_OPEN = 20, ATLAS_RENOUNCE = 21, CASUALTIES = 22;
     public static final int COMMAND_MENU_WINDOW = -1, COMMAND_MARKER_WINDOW = -2, MANUAL_WINDOW = -3;
     public static final int ALLEGIANCE_WINDOW = -4, COMMAND_SUPPORT_WINDOW = -5;
     public static final int ATLAS_WINDOW = -6, QUEST_MARKERS_WINDOW = -7;
@@ -192,7 +192,7 @@ public final class MilitaryNetwork {
     private static boolean hasText(int action) {
         return action == HIRE || action == GROUP_EDIT || action == GROUP_FILTER || action == COMMAND_ORDER
                 || action == PLEDGE || action == CAPTURE || action == TRADE_QUERY || action == TRADE || action == QUEST
-                || action == COMMAND_SUPPORT_MENU || action == ATLAS_SITE;
+                || action == COMMAND_SUPPORT_MENU || action == ATLAS_SITE || action == CASUALTIES;
     }
 
     static void open(EntityPlayerMP player) {
@@ -233,9 +233,11 @@ public final class MilitaryNetwork {
 
     public static final class RequestHandler implements IMessageHandler<Request, IMessage> {
         @Override public IMessage onMessage(Request request, MessageContext context) {
-            if (request.action < OPEN || request.action > ATLAS_RENOUNCE || request.preset.length() > 20000
+            if (request.action < OPEN || request.action > CASUALTIES || request.preset.length() > 20000
                     || request.action == ATLAS_OPEN && (request.value < 0 || request.value > TerritoryAtlas.SETTLEMENTS_PAGE)
-                    || request.action >= ATLAS_REFRESH && request.window != ATLAS_WINDOW
+                    || request.action >= ATLAS_REFRESH && request.action <= ATLAS_RENOUNCE && request.window != ATLAS_WINDOW
+                    || request.action == CASUALTIES && (request.value < 0 || request.value > 2
+                        || request.preset.length() != (request.value == 0 ? 36 : 0))
                     || request.action == ATLAS_SITE && (request.preset.length() != 36 || request.value < 0 || request.value > 1)
                     || request.action == COMMAND_SUPPORT_MENU && (request.preset.length() > 36 || request.value < 0 || request.value > 512)
                     || request.action == QUEST && (request.preset.length() != 36 || request.value < 0 || request.value > 2)

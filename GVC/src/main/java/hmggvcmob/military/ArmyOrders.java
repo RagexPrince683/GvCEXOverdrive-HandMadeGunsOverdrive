@@ -216,6 +216,12 @@ public final class ArmyOrders {
                 EntityLivingBase leader = squad.leader == null ? unit : squad.leader.entity;
                 squad.order(PlatoonOrder.Hold, leader.posX, leader.boundingBox.minY, leader.posZ);
                 return;
+            case PATROL:
+                EntityLivingBase patrolLeader = squad.leader == null ? unit : squad.leader.entity;
+                boolean vehicle = MilitaryVehicles.isCombatVehicle(MilitaryVehicles.combatBody(patrolLeader));
+                squad.areaPatrol(hit.point.xCoord, hit.point.yCoord, hit.point.zCoord,
+                        vehicle ? MilitaryConfig.vehiclePatrolRadius : MilitaryConfig.infantryPatrolRadius);
+                return;
             case CEASE_FIRE: squad.setCeaseFire(true); return;
             case FIRE_AT_WILL: squad.setCeaseFire(false); return;
             case LINE: case COLUMN: case LOOSE: case DOUBLE_COLUMN:
@@ -223,7 +229,7 @@ public final class ArmyOrders {
                 return;
             default:
                 PlatoonOrder mode = order == Order.MOVE ? PlatoonOrder.Go : order == Order.ATTACK ? PlatoonOrder.Attack
-                        : order == Order.PATROL ? PlatoonOrder.Patrol : order == Order.REGROUP ? PlatoonOrder.Rally : PlatoonOrder.Defend;
+                        : order == Order.REGROUP ? PlatoonOrder.Rally : PlatoonOrder.Defend;
                 squad.order(mode, hit.point.xCoord, hit.point.yCoord, hit.point.zCoord,
                         hit.target == null ? null : hit.target.getUniqueID());
                 squad.designate(hit.target);

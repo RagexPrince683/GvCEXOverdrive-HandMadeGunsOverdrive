@@ -325,6 +325,19 @@ public class AIAttackEntityByGun extends AIAttackToEntity {
             movementState = MovementState.MOUNTED;
             return;
         }
+        if (!visible && hasLastSeen && lostSightTicks > 8 && lostSightTicks <= 65 && !movement.isBlocked()
+                && !movement.withdrawal().movingOffOrder() && military != null && military.defensivePost() == null) {
+            hmggvcmob.entity.util.PlatoonOBJ squad = military.getPlatoon();
+            if (squad != null && squad.getOrder() == hmggvcmob.entity.util.PlatoonOrder.Defend) {
+                Vector3d anchor = squad.groundOrderPosition(shooter.worldObj);
+                if (Math.hypot(lastSeenFeet.x - anchor.x, lastSeenFeet.z - anchor.z) <= MilitaryConfig.infantryDefenseRadius
+                        && Math.abs(lastSeenFeet.y - anchor.y) <= 4) {
+                    movement.moveTo(lastSeenFeet.x, lastSeenFeet.y, lastSeenFeet.z, .85);
+                    movementState = MovementState.SEARCH;
+                    return;
+                }
+            }
+        }
         if (AIPlatoonMovement.followOrderInCombat(shooter, movement)) {
             movementState = MovementState.HOLD;
             return;
@@ -404,7 +417,7 @@ public class AIAttackEntityByGun extends AIAttackToEntity {
         if (shooter.ridingEntity instanceof PlacedGunEntity) direction = toAim.normalize();
         Vec3 end = origin.addVector(direction.xCoord * toAim.lengthVector(),
                 direction.yCoord * toAim.lengthVector(), direction.zCoord * toAim.lengthVector());
-        if (shooter.worldObj.rayTraceBlocks(origin, end) != null) fireState = FireState.BLOCK;
+        if (!hmggvcmob.ai.InfantrySight.clearShot(shooter.worldObj, origin, end)) fireState = FireState.BLOCK;
         else if (friendlyInLane(origin, end) || unsafeExplosiveShot(gun)) fireState = FireState.FRIENDLY;
         if (fireState != FireState.AIMING) {
             cancelTrigger(tag);

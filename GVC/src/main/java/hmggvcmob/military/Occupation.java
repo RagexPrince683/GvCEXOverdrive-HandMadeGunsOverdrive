@@ -42,6 +42,7 @@ public final class Occupation extends CampObjAndPos {
     String hierarchy = "local";
     String[] equipment = {}, quests = {};
     int[] entrance = {}, rearEntrance = {}, patrolPoint = {}, guardPoint = {};
+    final java.util.List<int[]> initialDefensivePosts = new java.util.ArrayList<>();
     int[] standard = {};
     String guardPreset = "";
     int approach;

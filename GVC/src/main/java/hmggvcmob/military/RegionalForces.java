@@ -179,7 +179,7 @@ public final class RegionalForces {
                 break;
             }
         }
-        if (target == null) target = MilitaryOccupation.findSpace(world, x, y, z, 9, 20, false, new EntityMilitaryUnit(world));
+        if (assault && target == null) target = MilitaryOccupation.findSpace(world, x, y, z, 9, 20, false, new EntityMilitaryUnit(world));
         for (int i = 0; i < available; i++) {
             EntityMilitaryUnit unit = new EntityMilitaryUnit(world);
             ChunkCoordinates place = MilitaryOccupation.findSpace(world, x, y, z, 0, 8, false, unit);
@@ -194,8 +194,12 @@ public final class RegionalForces {
             if (squad == null) {
                 squad = PlatoonOBJ.create(unit);
                 squad.setPatrolCapacity(available);
-                if (target == null) squad.order(PlatoonOrder.Defend, x, y, z);
-                else squad.order(assault ? PlatoonOrder.Attack : PlatoonOrder.Patrol, target.posX + .5, target.posY, target.posZ + .5);
+                if (!assault) {
+                    if (site == null) squad.areaPatrol(x + .5, y, z + .5, MilitaryConfig.infantryPatrolRadius);
+                    else squad.areaPatrol(site.flagPos[0] + .5, site.flagPos[1], site.flagPos[2] + .5,
+                            Math.min(site.radius, Math.max(site.patrolRadius, MilitaryConfig.infantryPatrolRadius)));
+                } else if (target == null) squad.order(PlatoonOrder.Defend, x, y, z);
+                else squad.order(PlatoonOrder.Attack, target.posX + .5, target.posY, target.posZ + .5);
             }
             unit.setPlatoon(squad);
         }

@@ -34,10 +34,12 @@ final class MilitaryGroundNavigation {
     private boolean recovering;
     private String reason = "no destination";
     private float requestedHeading;
+    private double leashRadius = STATION_RADIUS;
     private double requestedSpeed;
     private int requestedDirection = BRAKE;
 
-    String tick(Entity vehicle, Vector3d goal, double arrival, Vector3d station) {
+    String tick(Entity vehicle, Vector3d goal, double arrival, Vector3d station, double radius) {
+        leashRadius = radius;
         long now = vehicle.worldObj.getTotalWorldTime();
         String status = MilitaryVehicles.movementStatus(vehicle);
         if (!"ready".equals(status) || goal == null) {
@@ -100,7 +102,7 @@ final class MilitaryGroundNavigation {
                 nextProbe = now + 4;
                 Pose ahead = next.probe(actual, vehicle, heading, mobility.pivot);
                 double floor = MilitaryVehicles.sampleGround(vehicle, ahead.x, actual.y, ahead.z, ahead.yaw);
-                if (!Double.isFinite(floor) || !inside(station, actual, ahead.x, floor, ahead.z)) {
+                if (!Double.isFinite(floor) || !inside(vehicle, station, actual, ahead.x, floor, ahead.z)) {
                     boolean terrain = !Double.isFinite(MilitaryVehicles.sampleTerrain(vehicle, ahead.x, actual.y, ahead.z, ahead.yaw));
                     fail(vehicle, actual, next, station, now, terrain ? "terrain or clearance changed ahead"
                             : "occupied footprint or station boundary");
@@ -335,7 +337,7 @@ final class MilitaryGroundNavigation {
         }
     }
 
-    private static Pose sweep(Entity vehicle, Pose source, int direction, float turn, double length, Vector3d station,
+    private Pose sweep(Entity vehicle, Pose source, int direction, float turn, double length, Vector3d station,
                               Map<Long, Double> terrain) {
         int points = Math.max(1, (int)Math.ceil(Math.max(length / 1.25, Math.abs(turn) / 12)));
         double floor = source.y;
@@ -348,7 +350,7 @@ final class MilitaryGroundNavigation {
                 sampled = MilitaryVehicles.sampleTerrain(vehicle, pose.x, floor, pose.z, pose.yaw);
                 if (terrain != null) terrain.put(key, sampled);
             }
-            if (!Double.isFinite(sampled) || !inside(station, prior, pose.x, sampled, pose.z)) return null;
+            if (!Double.isFinite(sampled) || !inside(vehicle, station, prior, pose.x, sampled, pose.z)) return null;
             floor = sampled;
             prior = pose.withHeight(floor);
         }
@@ -364,8 +366,9 @@ final class MilitaryGroundNavigation {
                 source.z + scale * (Math.sin(b) - Math.sin(a)) / (b - a), angle(source.yaw + turn * (float)fraction));
     }
 
-    private static boolean inside(Vector3d station, Pose current, double x, double y, double z) {
-        return station == null || (Math.hypot(x - station.x, z - station.z) <= Math.max(STATION_RADIUS, current.distance(station.x, station.z)) + .05
+    private boolean inside(Entity vehicle, Vector3d station, Pose current, double x, double y, double z) {
+        if (station != null && !MilitaryVehicles.inPatrolRegion(vehicle, x, z)) return false;
+        return station == null || (Math.hypot(x - station.x, z - station.z) <= Math.max(leashRadius, current.distance(station.x, station.z)) + .05
                 && Math.abs(y - station.y) <= Math.max(STATION_HEIGHT, Math.abs(current.y - station.y)) + .05);
     }
 

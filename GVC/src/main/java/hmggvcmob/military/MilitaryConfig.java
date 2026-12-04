@@ -20,6 +20,7 @@ public final class MilitaryConfig {
     public static boolean upkeepUnloaded, upkeepOffline, penalizeUnpaid, penalizeHungry, desertion, diagnostics;
     public static int playerLimit, traderReplacement, reinforcementInterval, reinforcementDistance, reputationPerKill;
     public static int garrisonSize, patrolSize, garrisonRate, patrolRate, territoryRadius, patrolRadius, captureStrength;
+    public static int cargoRows, infantryDefenseRadius, infantryPatrolRadius, vehiclePatrolRadius;
     public static int upkeepInterval, upkeepProcessing, graceIntervals, desertionIntervals, maxWithdrawal, hostileCoinDrop;
     public static int[] denominations;
     public static float hungerMultiplier, saturationMultiplier, wageMultiplier, rationMultiplier;
@@ -49,6 +50,8 @@ public final class MilitaryConfig {
     public static float infantryEngagementScale;
     public static int borderPercent, roadLength, roadsPerHub;
     public static int weaponLoot, ammunitionLoot, supplyLoot, reinforcementLootCooldown;
+    static int civilianLootRolls, militaryLootRolls, strongholdLootRolls, lootCoins, lootSupplies, lootEquipment,
+            lootQuantity, vehicleLootPermille, crewSigningCost, crewCapitalPercent, crewMaintenancePercent;
     public static boolean nightPatrols, atlasDiscovery, borderBiome, customBorderProviders;
     public static int encounterTicks, patrolChance, cinderChance, cinderFormation, regionalPopulation, regionalVehicleChance;
     public static int vehiclePatrolChance, cinderVehiclePatrolChance;
@@ -208,7 +211,10 @@ public final class MilitaryConfig {
         garrisonRate = config.getInt("garrisonReplacementRate", OCCUPATION, 4, 0, 16, "Maximum new garrison troops per wave.");
         patrolRate = config.getInt("patrolReplacementRate", OCCUPATION, 2, 0, 16, "Maximum new patrol troops per wave.");
         territoryRadius = config.getInt("territoryRadius", OCCUPATION, 48, 16, 128, "Horizontal radius of military territory in blocks.");
-        patrolRadius = config.getInt("patrolRadius", OCCUPATION, 24, 8, 64, "Maximum patrol waypoint distance from the beacon.");
+        patrolRadius = config.getInt("patrolRadius", OCCUPATION, 24, 8, 64, "Legacy site patrol radius used by settlements without an authored template.");
+        infantryDefenseRadius = config.getInt("infantryDefenseRadius", OCCUPATION, 14, 4, 32, "Radius in blocks for a general infantry defense order.");
+        infantryPatrolRadius = config.getInt("infantryPatrolRadius", OCCUPATION, 34, 12, 80, "Target infantry patrol radius for natural garrisons, bounded by the site territory.");
+        vehiclePatrolRadius = config.getInt("vehiclePatrolRadius", OCCUPATION, 56, 16, 112, "Ground vehicle area patrol radius in blocks, bounded by territory for generated crews.");
         captureStrength = config.getInt("captureStrength", OCCUPATION, 1000, 20, 100000, "Control points per settlement. Players contribute faster than individual troops.");
         captureHoldTicks = config.getInt("territoryHoldTicks", OCCUPATION, 600, 60, 3600,
                 "Ticks per capture phase for one attacker. Lowering the old colours and raising new colours each take this long.");
@@ -232,6 +238,18 @@ public final class MilitaryConfig {
             denominations = new int[]{1, 10, 100, 1000};
         }
         maxWithdrawal = config.getInt("maxWithdrawal", ECONOMY, 100000, 1, 1000000, "Maximum amount per withdrawal. Larger balances can be withdrawn in multiple transactions.");
+        String loot = "Military.Loot";
+        civilianLootRolls = config.getInt("civilianRolls", loot, 4, 0, 12, "Weighted draws in a small civilian cache. Larger settlements add draws.");
+        militaryLootRolls = config.getInt("militaryRolls", loot, 5, 0, 12, "Weighted draws in a military cache.");
+        strongholdLootRolls = config.getInt("strongholdRolls", loot, 8, 0, 16, "Weighted draws in a major installation.");
+        lootCoins = config.getInt("coinWeight", loot, 4, 0, 100, "Weight of currency draws.");
+        lootSupplies = config.getInt("supplyWeight", loot, 7, 0, 100, "Weight of food, materials and logistical supplies.");
+        lootEquipment = config.getInt("equipmentWeight", loot, 3, 0, 100, "Weight of equipment and compatible ammunition draws.");
+        lootQuantity = config.getInt("maximumSupplyQuantity", loot, 6, 1, 32, "Upper quantity per ordinary supply draw. Large installations can double this amount.");
+        vehicleLootPermille = config.getInt("majorSiteVehicleChancePerThousand", loot, 12, 0, 1000, "One chance per major military cache to find a vehicle from its faction roster.");
+        crewSigningCost = config.getInt("vehicleCrewSigningCost", RECRUITMENT, 35, 0, 10000, "Base hiring surcharge per vehicle crew member in coin units.");
+        crewCapitalPercent = config.getInt("vehicleCrewCapabilityPricePercent", RECRUITMENT, 100, 0, 1000, "Scales the recruitment surcharge calculated from the actual vehicle's capabilities.");
+        crewMaintenancePercent = config.getInt("vehicleCrewCapabilityUpkeepPercent", UPKEEP, 100, 0, 1000, "Scales the vehicle capability surcharge in crew wages.");
         hostileCoinDrop = config.getInt("hostileCoinDrop", ECONOMY, 4, 0, 64, "Maximum base-denomination coins dropped by hostile infantry killed by a player. Zero disables drops.");
         weaponLoot = config.getInt("weaponLootPercent", ECONOMY, 22, 0, 100, "Chance to salvage a hostile military unit's weapon.");
         ammunitionLoot = config.getInt("ammunitionLootPercent", ECONOMY, 45, 0, 100, "Chance to recover compatible ammunition from a hostile military unit.");
@@ -244,6 +262,7 @@ public final class MilitaryConfig {
         foodBlacklist = config.getStringList("foodBlacklist", ECONOMY, new String[]{"minecraft:rotten_flesh", "minecraft:poisonous_potato"},
                 "Disallowed items: mod:item or mod:item@metadata.");
 
+        cargoRows = config.getInt("soldierCargoRows", RECRUITMENT, 2, 1, 6, "Rows of nine cargo slots per hired soldier. Existing items remain accessible if the capacity is reduced.");
         upkeepInterval = config.getInt("interval", UPKEEP, 24000, 20, 1728000, "Elapsed world ticks between charges.");
         upkeepProcessing = config.getInt("processingInterval", UPKEEP, 100, 1, 1200, "Ticks between due-upkeep processing passes.");
         wageMultiplier = config.getFloat("currencyMultiplier", UPKEEP, 1, 0, 100, "Multiplier for preset wages.");

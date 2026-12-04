@@ -115,20 +115,9 @@ public class AIInfantryTarget extends EntityAIBase {
 
     public static boolean hasSight(EntityLiving soldier, EntityLivingBase target) {
         if (!ContactSweep.loadedLine(soldier.worldObj, soldier.posX, soldier.posZ, target.posX, target.posZ)) return false;
-        double distance = soldier.getDistanceToEntity(target);
-        if (distance <= 96) return soldier.getEntitySenses().canSee(target);
-        // Keep each vanilla block trace inside its iteration limit.
-        int segments = (int)Math.ceil(distance / 90);
-        double dy = target.posY + target.getEyeHeight() - soldier.posY - soldier.getEyeHeight();
-        double x = soldier.posX, y = soldier.posY + soldier.getEyeHeight(), z = soldier.posZ;
-        Vec3 from = Vec3.createVectorHelper(x, y, z);
-        for (int i = 1; i <= segments; i++) {
-            double t = (double)i / segments;
-            Vec3 to = Vec3.createVectorHelper(x + (target.posX - x) * t, y + dy * t, z + (target.posZ - z) * t);
-            if (soldier.worldObj.rayTraceBlocks(from, to) != null) return false;
-            from = to;
-        }
-        return true;
+        Vec3 eye = Vec3.createVectorHelper(soldier.posX, soldier.posY + soldier.getEyeHeight(), soldier.posZ);
+        Vec3 head = Vec3.createVectorHelper(target.posX, target.posY + target.getEyeHeight(), target.posZ);
+        return InfantrySight.optical(soldier.worldObj, eye, head);
     }
 
     public static boolean canEngage(EntityLiving soldier, EntityLivingBase target, double range) {

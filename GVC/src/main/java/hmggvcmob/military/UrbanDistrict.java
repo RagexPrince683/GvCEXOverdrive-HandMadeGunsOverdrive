@@ -231,6 +231,9 @@ final class UrbanDistrict {
                 rect(1, roof + 1, 1, 4, roof + 3, 1, wall);
                 rect(1, roof + 4, 1, 4, roof + 4, 7, frame);
             }
+            if (stories > 1 && (use == Use.SECURITY || use == Use.ADMIN || use == Use.OFFICE)) {
+                site.defensivePost(x + 5, roof + 1, direction * 15);
+            }
             if (use == Use.FACTORY || use == Use.UTILITIES) {
                 for (int bay = 1; bay + 3 < width - 5; bay += 5) {
                     rect(bay, roof + 1, 2, bay + 2, roof + 1, length - 3, frame);

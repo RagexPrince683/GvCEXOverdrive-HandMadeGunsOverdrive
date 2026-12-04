@@ -110,3 +110,20 @@ Civilian outfits vary with the founding culture, local biome, occupation and age
 Right-click to talk to a civilian or soldier. Sneak-right-click to talk without opening a trader's services or an eligible contract. Unpledged soldiers who can be mobilized retain their existing mobilization interaction. Conversations use player standing, faction, occupation, the location and available quests. Server owners can edit `gvc-military/dialogue.json` to choose the translation keys used by each pool. Keys can address a generic context, a role and context, or a faction with an optional role and context. Put the corresponding translations under `gvc.dialogue` in a resource pack. The `talkCooldownTicks` setting limits chat per visitor.
 
 New trench networks survey both entrances and the floor of every connected corridor. They follow local contours with at most one block of rise per step, limit excavation and reinforce the bank along cut corridors. If the footprint crosses an abrupt cliff or lacks a walkable approach, generation can try a different entrance rotation or reject the site.
+
+## Exploration spoils
+
+Civilian caches contain currency, food, tools, and trade materials. Larger towns have more draws and can contain larger denominations. Military caches use the occupying faction's personnel presets to stock weapons and compatible ammunition. Major installations have larger caches and a small chance to contain an item from the faction's MCHeli vehicle roster. Caches are stocked during placement. Capture and revisits use the same physical inventory.
+
+Hostile NPCs can drop coins, a weapon they were carrying, compatible magazines, and faction or role supplies. Site replacements share a cooldown for salvage.
+
+| `Military.Loot` setting | Default |
+| --- | ---: |
+| `civilianRolls` | 4, plus 3 in large settlements |
+| `militaryRolls` | 5 |
+| `strongholdRolls` | 8 |
+| `coinWeight`, `supplyWeight`, `equipmentWeight` | 4, 7, 3 |
+| `maximumSupplyQuantity` | 6, doubled in major military installations |
+| `majorSiteVehicleChancePerThousand` | 12 |
+
+The existing `Military.Economy` settings `hostileCoinDrop`, `weaponLootPercent`, `ammunitionLootPercent`, `supplyLootPercent`, and `reinforcementLootCooldownTicks` control NPC salvage. Faction loot definitions and personnel presets supply the faction-specific entries.

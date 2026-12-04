@@ -32,6 +32,8 @@ final class MilitarySiteLayout {
     private final Palette palette;
     private final String climate;
     private final Block wall, frame, roof, walkway;
+    private String lootFaction;
+    private final java.util.List<int[]> defensivePosts = new java.util.ArrayList<>();
     private final boolean offshore;
     private final boolean dryRig;
     private final boolean alternate;
@@ -203,6 +205,7 @@ final class MilitarySiteLayout {
     }
 
     void build(Occupation post, Random random) {
+        lootFaction = post == null ? site.faction : post.faction();
         if (works != null) {
             works.build(post, random);
         } else if (layout == Layout.URBAN_DISTRICT) {
@@ -261,6 +264,8 @@ final class MilitarySiteLayout {
         }
         if (post == null) return;
         post.footprint = r;
+        post.initialDefensivePosts.addAll(defensivePosts);
+        if (post.guardPoint.length == 3) post.initialDefensivePosts.add(post.guardPoint);
         put(0, anchorY() - floor, 0, post.campObj.campsBlock,
                 post.hasBeaconService() ? 0 : GVCBlockFlag.SITE_MARKER);
         TileEntity flag = world.getTileEntity(x, anchorY(), z);
@@ -521,6 +526,8 @@ final class MilitarySiteLayout {
             fill(dx - half, height + 1, dz, dx - half, height + 1, dz + 1, Blocks.air);
             fill(dx - half - 1, height + 4, dz + half - 1, dx - half + 1, height + 6, dz + half + 1, Blocks.air);
         } else {
+            defensivePost(dx, height + 1, dz);
+            put(dx + 1, height, dz + 1, frame);
             put(dx - half, height + 3, dz + half - 1, Blocks.glowstone);
             office(dx - half + 1, dx - half + 1, height, dz - half + 1);
         }
@@ -1660,6 +1667,10 @@ final class MilitarySiteLayout {
         }
     }
 
+    void defensivePost(int px, int py, int pz) {
+        defensivePosts.add(point(px, py, pz));
+    }
+
     private void ladder(int px, int bottom, int top, int pz, int direction) {
         for (int dy = bottom; dy <= top; dy++) put(px, dy, pz, Blocks.ladder, facing(direction));
     }
@@ -1669,7 +1680,6 @@ final class MilitarySiteLayout {
     int stairFacing(int direction) { return new int[]{3, 0, 2, 1}[(direction + turn) & 3]; }
 
     private void loot(Random random) {
-        if (site.loot.length == 0) return;
         if (cache != null && availableCache(cache[0], cache[1], cache[2])) {
             stock(cache[0], cache[1], cache[2], random);
             return;
@@ -1688,19 +1698,11 @@ final class MilitarySiteLayout {
     }
 
     void stock(int px, int py, int pz, Random random) {
-        if (site.loot.length == 0) return;
+        if (get(px, py, pz) == Blocks.chest) return;
         put(px, py, pz, Blocks.chest, facing(0));
         TileEntity tile = world.getTileEntity(x + rotateX(px, pz, turn), floor + py, z + rotateZ(px, pz, turn));
         if (!(tile instanceof TileEntityChest)) return;
-        TileEntityChest chest = (TileEntityChest)tile;
-        int slot = random.nextInt(9);
-        for (String id : site.loot) {
-            ItemStack stack = UnitPresets.Preset.item(id);
-            if (stack == null || slot >= chest.getSizeInventory()) continue;
-            stack.stackSize = Math.min(stack.getMaxStackSize(), 1 + random.nextInt(3));
-            chest.setInventorySlotContents(slot, stack);
-            slot += 4;
-        }
+        MilitaryLoot.stock((TileEntityChest)tile, site, lootFaction, random);
     }
 
     private boolean traderAt(int px, int pz) {

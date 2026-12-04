@@ -11,6 +11,7 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.nbt.NBTTagString;
+import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSavedData;
 
@@ -47,6 +48,7 @@ public class PlatoonOBJ {
     private boolean scheduled;
     private final Vector3d patrolOrigin = new Vector3d();
     private boolean patrolOutbound = true;
+    private int areaPatrolRadius;
     private boolean currentCamp;
     private final Vector3d heading = new Vector3d();
     private boolean hasHeading;
@@ -270,7 +272,7 @@ public class PlatoonOBJ {
         platoonMode = order.legacyMode;
         if (currentOrder == order) return;
         currentOrder = order;
-        for (EntityAndPos member : loadedMembers) member.defending = false;
+        for (EntityAndPos member : loadedMembers) member.nextDefenseMove = 0;
         scheduled = false;
         data.markDirty();
     }
@@ -295,8 +297,9 @@ public class PlatoonOBJ {
         designatedTarget = target;
         designatedEntityId = -1;
         nextTargetLookup = 0;
+        areaPatrolRadius = 0;
         if (mode == PlatoonOrder.Defend && currentOrder == mode) {
-            for (EntityAndPos member : loadedMembers) member.defending = false;
+            for (EntityAndPos member : loadedMembers) member.nextDefenseMove = 0;
         }
         PlatoonTargetPos.set(x, y, z);
         setOrder(mode);
@@ -306,6 +309,20 @@ public class PlatoonOBJ {
 
     public void designate(EntityLivingBase target) {
         if (target != null && target.getUniqueID().equals(designatedTarget)) designatedEntityId = target.getEntityId();
+    }
+
+    public void areaPatrol(double x, double y, double z, int radius) {
+        order(PlatoonOrder.Patrol, x, y, z);
+        patrolOrigin.set(x, y, z);
+        areaPatrolRadius = radius;
+        scheduled = false;
+        data.markDirty();
+    }
+
+    public int areaPatrolRadius() { return getOrder() == PlatoonOrder.Patrol ? areaPatrolRadius : 0; }
+
+    public Vector3d patrolWaypoint(World world) {
+        return areaPatrolRadius() == 0 ? groundOrderPosition(world) : new Vector3d(PlatoonTargetPos);
     }
 
     public void follow(EntityPlayer player) {
@@ -329,7 +346,12 @@ public class PlatoonOBJ {
     public boolean allowsEngagement(EntityLivingBase target) {
         if (ceaseFire || isRouting(target.worldObj.getTotalWorldTime())) return false;
         if (getOrder() == PlatoonOrder.Defend) {
-            return target.getDistanceSq(PlatoonTargetPos.x, PlatoonTargetPos.y, PlatoonTargetPos.z) <= 24 * 24;
+            int radius = hmggvcmob.military.MilitaryConfig.infantryDefenseRadius + 10;
+            return horizontalDistance(target, PlatoonTargetPos) <= radius * radius;
+        }
+        if (areaPatrolRadius() > 0) {
+            int radius = areaPatrolRadius + 8;
+            return horizontalDistance(target, patrolOrigin) <= radius * radius;
         }
         return true;
     }
@@ -386,17 +408,25 @@ public class PlatoonOBJ {
     private void holdDefensePositions() {
         for (EntityAndPos member : loadedMembers) {
             EntityLiving soldier = member.entity;
-            double height = Math.abs(soldier.boundingBox.minY - PlatoonTargetPos.y);
-            boolean close = horizontalDistance(soldier, PlatoonTargetPos) <= 64 && height <= 7;
-            boolean arrived = horizontalDistance(soldier, PlatoonTargetPos) <= 6.25 && height < 1.1;
-            if (!member.defending && close || member.defending && !member.defensePositionReached && arrived) {
-                member.set(soldier.posX, soldier.boundingBox.minY, soldier.posZ);
-                member.defensePositionReached = true;
-            } else if (!member.defending) {
-                member.set(PlatoonTargetPos.x, PlatoonTargetPos.y, PlatoonTargetPos.z);
-                member.defensePositionReached = false;
+            Vector3d post = soldier instanceof hmggvcmob.military.EntityMilitaryUnit
+                    ? ((hmggvcmob.military.EntityMilitaryUnit)soldier).defensivePost() : null;
+            Vector3d anchor = post == null ? PlatoonTargetPos : post;
+            int radius = post == null ? hmggvcmob.military.MilitaryConfig.infantryDefenseRadius : 2;
+            if (horizontalDistance(soldier, anchor) > radius * radius
+                    || Math.abs(soldier.boundingBox.minY - anchor.y) > (post == null ? 5 : 1.05)) {
+                member.set(anchor.x, anchor.y, anchor.z);
+                continue;
             }
-            member.defending = true;
+            int now = soldier.ticksExisted;
+            if (soldier.getAttackTarget() != null) {
+                member.set(soldier.posX, soldier.boundingBox.minY, soldier.posZ);
+                continue;
+            }
+            if (now < member.nextDefenseMove) continue;
+            member.nextDefenseMove = now + 55 + soldier.getRNG().nextInt(65);
+            Vector3d next = MoveToPositionMng.walkPoint(soldier, anchor, post == null ? 3 : 1, radius, post == null ? 3 : 0);
+            if (next != null) member.set(next.x, next.y, next.z);
+            else member.set(anchor.x, anchor.y, anchor.z);
         }
     }
 
@@ -420,7 +450,7 @@ public class PlatoonOBJ {
                 EntityPlayer player = playerId == null ? null : world.func_152378_a(playerId);
                 return player != null && player.isEntityAlive() ? new Vector3d(player.posX, player.boundingBox.minY, player.posZ) : null;
             case Patrol:
-                return new Vector3d(patrolOutbound ? PlatoonTargetPos : patrolOrigin);
+                return new Vector3d(areaPatrolRadius > 0 || !patrolOutbound ? patrolOrigin : PlatoonTargetPos);
             default:
                 return new Vector3d(PlatoonTargetPos);
         }
@@ -477,7 +507,17 @@ public class PlatoonOBJ {
                 }
             }
         }
-        if (order == PlatoonOrder.Patrol && horizontalDistance(captain, anchor) < 9) {
+        if (order == PlatoonOrder.Patrol && areaPatrolRadius > 0) {
+            if (captain.ridingEntity != null) return;
+            MoveToPositionMng movement = ((IGVCmob)captain).getMoveToPositionMng();
+            if (horizontalDistance(captain, patrolOrigin) > areaPatrolRadius * areaPatrolRadius) {
+                PlatoonTargetPos.set(patrolOrigin);
+            } else if (horizontalDistance(captain, PlatoonTargetPos) < 25 || movement.isBlocked()) {
+                Vector3d next = MoveToPositionMng.walkPoint(captain, patrolOrigin, areaPatrolRadius / 2, areaPatrolRadius, 5);
+                if (next != null) PlatoonTargetPos.set(next);
+            }
+            anchor = PlatoonTargetPos;
+        } else if (order == PlatoonOrder.Patrol && horizontalDistance(captain, anchor) < 9) {
             patrolOutbound = !patrolOutbound;
             anchor = patrolOutbound ? PlatoonTargetPos : patrolOrigin;
             data.markDirty();
@@ -509,7 +549,8 @@ public class PlatoonOBJ {
         double forwardX = heading.x;
         double forwardZ = heading.z;
         double stopRange = order == PlatoonOrder.Attack ? 4 : order == PlatoonOrder.Follow ? 5 : 2;
-        if (hold || (length < stopRange && Math.abs(anchor.y - captain.boundingBox.minY) < 1.1)) {
+        boolean climbing = ((IGVCmob)captain).getMoveToPositionMng().isClimbing();
+        if (hold || (length < stopRange && !climbing && Math.abs(anchor.y - captain.boundingBox.minY) < 1.1)) {
             leader.set(captain.posX, captain.boundingBox.minY, captain.posZ);
         } else {
             double offset = length < stopRange + 1 ? 0 : stopRange;
@@ -549,7 +590,7 @@ public class PlatoonOBJ {
 
     }
 
-    private static double horizontalDistance(EntityLiving entity, Vector3d point) {
+    private static double horizontalDistance(net.minecraft.entity.Entity entity, Vector3d point) {
         double x = entity.posX - point.x;
         double z = entity.posZ - point.z;
         return x * x + z * z;
@@ -610,6 +651,7 @@ public class PlatoonOBJ {
                 squad.PlatoonTargetPos.set(entry.getDouble("X"), entry.getDouble("Y"), entry.getDouble("Z"));
                 squad.patrolOrigin.set(entry.getDouble("PatrolX"), entry.getDouble("PatrolY"), entry.getDouble("PatrolZ"));
                 squad.patrolOutbound = entry.getBoolean("Outbound");
+                squad.areaPatrolRadius = MathHelper.clamp_int(entry.getInteger("AreaPatrolRadius"), 0, 112);
                 squad.currentCamp = entry.getBoolean("Camp");
                 NBTTagList roster = entry.getTagList("Members", 8);
                 for (int j = 0; j < roster.tagCount() && j < (squad.managedOwner == null ? 33 : 64); j++) {
@@ -645,6 +687,7 @@ public class PlatoonOBJ {
                 entry.setDouble("PatrolY", squad.patrolOrigin.y);
                 entry.setDouble("PatrolZ", squad.patrolOrigin.z);
                 entry.setBoolean("Outbound", squad.patrolOutbound);
+                if (squad.areaPatrolRadius > 0) entry.setInteger("AreaPatrolRadius", squad.areaPatrolRadius);
                 entry.setBoolean("Camp", squad.currentCamp);
                 NBTTagList roster = new NBTTagList();
                 for (UUID member : squad.members) roster.appendTag(new NBTTagString(member.toString()));

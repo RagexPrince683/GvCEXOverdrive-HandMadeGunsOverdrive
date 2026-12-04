@@ -323,12 +323,32 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
 
     @Override
     public boolean interact(EntityPlayer player) {
+        if (player.isSneaking() && player.getHeldItem() == null && canBeCommandedBy(player)) {
+            if (player instanceof net.minecraft.entity.player.EntityPlayerMP) {
+                MilitaryEconomy.get().openCargo(this, (net.minecraft.entity.player.EntityPlayerMP)player);
+            }
+            return true;
+        }
         if (!worldObj.isRemote && regionalExpiry > 0 && player.isSneaking()
                 && player.getUniqueID().equals(territorialOwner)) return MilitaryRecruitment.mobilize(player, this);
         if (canBeCommandedBy(player) && super.interact(player)) return true;
         if (worldObj.isRemote) return true;
         boolean spoke = NpcDialogue.speak(player, this);
         return !player.isSneaking() && MilitaryQuests.open(this, player) || spoke;
+    }
+
+    private javax.vecmath.Vector3d defensivePost;
+    boolean reinforcing;
+
+    public javax.vecmath.Vector3d defensivePost() { return owner == null ? defensivePost : null; }
+
+    public boolean insidePatrolRegion(int x, int z) {
+        return owner != null || post != null || regionalExpiry <= 0 || getPlatoon() == null || getPlatoon().areaPatrolRadius() == 0
+                || MilitaryRegions.get(worldObj).key(worldObj, x, z) == regionalKey;
+    }
+
+    void assignDefensivePost(net.minecraft.util.ChunkCoordinates position) {
+        defensivePost = new javax.vecmath.Vector3d(position.posX + .5, position.posY, position.posZ + .5);
     }
 
     void talkWith(EntityPlayer player) {
@@ -383,6 +403,12 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     }
 
     @Override
+    public void onDeath(DamageSource source) {
+        super.onDeath(source);
+        if (!worldObj.isRemote && dead && owner != null) MilitaryEconomy.get().lost(this);
+    }
+
+    @Override
     public void setDead() {
         if (!worldObj.isRemote) {
             RegionalForces.untrack(this);
@@ -401,6 +427,9 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         dataWatcher.updateObject(UNIFORM, tag.getInteger("Uniform"));
         dataWatcher.updateObject(COMMAND_OWNER, owner == null ? "" : owner.toString());
         post = MilitaryEconomy.parseUuid(tag.getString("MilitaryPost"));
+        reinforcing = tag.getBoolean("MilitaryReinforcement");
+        int[] guard = tag.getIntArray("DefensivePost");
+        defensivePost = guard.length == 3 ? new javax.vecmath.Vector3d(guard[0] + .5, guard[1], guard[2] + .5) : null;
         groundVehicle = MilitaryEconomy.parseUuid(tag.getString("GroundVehicle"));
         lastGroundVehicle = null;
         groundSeat = groundVehicle == null ? -1 : tag.getInteger("GroundSeat");
@@ -436,6 +465,10 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         }
         tag.setInteger("Uniform", dataWatcher.getWatchableObjectInt(UNIFORM));
         if (post != null) tag.setString("MilitaryPost", post.toString());
+        if (reinforcing) tag.setBoolean("MilitaryReinforcement", true);
+        if (defensivePost != null) tag.setIntArray("DefensivePost", new int[]{
+                net.minecraft.util.MathHelper.floor_double(defensivePost.x), (int)defensivePost.y,
+                net.minecraft.util.MathHelper.floor_double(defensivePost.z)});
         if (groundVehicle != null) {
             tag.setString("GroundVehicle", groundVehicle.toString());
             tag.setInteger("GroundSeat", groundSeat);

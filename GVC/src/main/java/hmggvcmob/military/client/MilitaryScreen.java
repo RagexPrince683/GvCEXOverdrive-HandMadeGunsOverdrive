@@ -94,7 +94,12 @@ public final class MilitaryScreen extends GuiContainer {
         if (trading()) commerce.reconcile();
         if (questView()) journal.reconcile();
         offset = data.getInteger("Offset");
-        if (hasList()) reconcileSelection();
+        if (hasList()) {
+            String state = selected == null ? "" : selected.getString("State");
+            reconcileSelection();
+            if (!recruiting && tab == PERSONNEL && !organization
+                    && !state.equals(selected == null ? "" : selected.getString("State"))) refreshControls();
+        }
         if (data.getInteger("Ack") >= pending && pending > 0) {
             feedback = data.getString("Result");
             pending = 0;
@@ -163,6 +168,13 @@ public final class MilitaryScreen extends GuiContainer {
             control(11, 81, 50, 64, 13, label(grouping ? "grouped" : "individual"));
             control(40, 151, 50, organization ? 67 : 127, 13, label(organization ? "unit_details" : "manage_groups"));
             if (organization) groupControls();
+            else {
+                if (selected != null && "casualty".equals(selected.getString("State"))) {
+                    control(75, 156, 198, 118, 15, label("remove_casualty"));
+                }
+                control(76, 9, 218, 132, 15, label("clear_casualties"));
+                control(77, 148, 218, 129, 15, label(snapshot.getBoolean("AutoClearCasualties") ? "auto_clear_on" : "auto_clear_off"));
+            }
         } else if (tab == TREASURY) {
             control(12, 42, 84, 91, 16, label("deposit_stack"));
             control(13, 17, 108, 116, 16, label("deposit_all_coins"));
@@ -251,6 +263,8 @@ public final class MilitaryScreen extends GuiContainer {
                 scrollTo(0);
             }
             refreshControls();
+        } else if (id >= 75 && id <= 77) {
+            transact(MilitaryNetwork.CASUALTIES, id - 75, id == 75 ? selectedId : "");
         } else if (id >= 41 && id <= 54) {
             groupAction(id);
         } else if (id == 60 || id == 61) {
@@ -471,6 +485,7 @@ public final class MilitaryScreen extends GuiContainer {
                     button.displayString = selected == null ? label("hire") : label("hire_for", number(selected.getLong("Price")));
                     break;
                 case 11: button.enabled = !organization; break;
+                case 75: case 76: case 77: button.enabled = pending == 0; break;
                 case 41: button.enabled = groupOffset > 0; break;
                 case 42: button.enabled = groupOffset + 3 < groups().tagCount(); break;
                 case 43: button.enabled = ready && groups().tagCount() - 1 < snapshot.getInteger("GroupLimit"); break;
@@ -555,6 +570,7 @@ public final class MilitaryScreen extends GuiContainer {
                 if (index < rows().tagCount()) {
                     NBTTagCompound row = rows().getCompoundTagAt(index);
                     select(row);
+                    if (!recruiting && !organization) refreshControls();
                     if (!recruiting && organization && !grouping && "active".equals(row.getString("State"))) {
                         if (!isCtrlKeyDown()) selectedUnits.clear();
                         if (!selectedUnits.add(selectedId)) selectedUnits.remove(selectedId);
@@ -1259,10 +1275,10 @@ public final class MilitaryScreen extends GuiContainer {
         if (recruiting) {
             String line = feedback.isEmpty() ? offerHint(row) : result(feedback);
             title(line, 157, 190, 113, feedback.isEmpty() ? offerColor(row) : "hired".equals(feedback) ? GREEN : RED);
-        } else {
-            title(assignment(row), 157, 203, 113, statusColor(row));
-            if (row.hasKey("LeaderName")) title(label("leader", row.getString("LeaderName")), 157, 214, 113, MUTED);
-            else if (row.hasKey("Squad") && row.getInteger("Count") == 1) title(label("independent"), 157, 214, 113, MUTED);
+        } else if (!"casualty".equals(row.getString("State"))) {
+            title(assignment(row), 157, 196, 113, statusColor(row));
+            if (row.hasKey("LeaderName")) title(label("leader", row.getString("LeaderName")), 157, 208, 113, MUTED);
+            else if (row.hasKey("Squad") && row.getInteger("Count") == 1) title(label("independent"), 157, 208, 113, MUTED);
         }
         if (inside(x, y, 150, 64, 128, 128)) {
             List<String> lines = new ArrayList<>();

@@ -71,6 +71,10 @@ public final class MilitaryOccupation {
         int rate = patrol ? MilitaryConfig.patrolRate : MilitaryConfig.garrisonRate;
         if (limit == 0 || !initial && rate == 0) return;
         PlatoonOBJ team = PlatoonOBJ.find(world, patrol ? post.patrol : post.garrison);
+        int patrolRadius = Math.min(post.radius, Math.max(post.patrolRadius, MilitaryConfig.infantryPatrolRadius));
+        if (patrol && team != null && team.getOrder() == PlatoonOrder.Patrol && team.areaPatrolRadius() == 0) {
+            team.areaPatrol(post.flagPos[0] + .5, post.flagPos[1], post.flagPos[2] + .5, patrolRadius);
+        }
         int count = Math.min(initial ? limit : rate, limit - (team == null ? 0 : team.size()));
         if (count <= 0) return;
         String faction = post.faction();
@@ -84,10 +88,15 @@ public final class MilitaryOccupation {
             if (!RegionalForces.reserve(world, key, count)) return;
         }
 
-        int spawned = 0;
+        int spawned = 0, sentries = 0, posted = 0;
+        int sentryLimit = (count + 2) / 3;
         for (int i = 0; i < count; i++) {
             EntityMilitaryUnit unit = new EntityMilitaryUnit(world);
-            ChunkCoordinates spot = patrol || team != null ? null : standingSpace(world, post.guardPoint, unit);
+            ChunkCoordinates spot = null;
+            while (!patrol && initial && posted < sentryLimit && sentries < post.initialDefensivePosts.size() && spot == null) {
+                spot = standingSpace(world, post.initialDefensivePosts.get(sentries++), unit);
+            }
+            boolean sentry = spot != null;
             if (spot == null) spot = findSpace(world, post.flagPos[0], post.flagPos[1], post.flagPos[2],
                     2, 8, false, post.underground ? 1 : 4, unit);
             if (spot == null && initial && !post.underground && post.footprint > 8) {
@@ -98,16 +107,13 @@ public final class MilitaryOccupation {
             UnitPresets.Preset preset = team == null && !patrol ? UnitPresets.get(post.guardPreset) : null;
             if (preset == null || !faction.equals(preset.faction)) preset = choosePreset(presets, world.rand.nextInt(weight));
             unit.configure(preset, null, post);
-            ChunkCoordinates waypoint = null;
-            if (team == null && patrol) {
-                waypoint = standingSpace(world, post.patrolPoint, unit);
-                if (waypoint == null) waypoint = findSpace(world, post.flagPos[0], post.flagPos[1], post.flagPos[2],
-                        Math.max(4, post.patrolRadius / 2), post.patrolRadius, false, unit);
-            }
+            unit.reinforcing = !initial;
+            if (sentry) unit.assignDefensivePost(spot);
             unit.setLocationAndAngles(spot.posX + .5, spot.posY, spot.posZ + .5, unit.rotationYaw, 0);
             unit.regional(key, world.getTotalWorldTime() + 54000, post.owner);
             if (!world.spawnEntityInWorld(unit)) continue;
             spawned++;
+            if (sentry) posted++;
             RegionalForces.track(unit);
             if (team == null) {
                 team = PlatoonOBJ.create(unit);
@@ -115,8 +121,8 @@ public final class MilitaryOccupation {
                 if (patrol) post.patrol = team.id();
                 else post.garrison = team.id();
                 unit.setPlatoon(team);
-                if (waypoint == null) team.order(PlatoonOrder.Defend, spot.posX + .5, spot.posY, spot.posZ + .5);
-                else team.order(PlatoonOrder.Patrol, waypoint.posX + .5, waypoint.posY, waypoint.posZ + .5);
+                if (patrol) team.areaPatrol(post.flagPos[0] + .5, post.flagPos[1], post.flagPos[2] + .5, patrolRadius);
+                else team.order(PlatoonOrder.Defend, post.flagPos[0] + .5, post.flagPos[1], post.flagPos[2] + .5);
             } else {
                 unit.setPlatoon(team);
             }

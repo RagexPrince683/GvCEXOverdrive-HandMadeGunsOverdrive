@@ -618,3 +618,10 @@ Developer/backend
 
 - Add distinct adult male, adult female and child idle, hurt and death pools. Use stable pitch, randomized ambient intervals and hurt cooldowns.
 - Add NPC voice volume and idle-frequency settings. Use positional Minecraft sounds and terrain footsteps for human infantry.
+
+2026-12-04 04:07 — Expand patrols, exploration rewards and personnel management
+
+- Give infantry area defense and patrol orders, post initial guards on towers and accessible rooftops, and add ladder connections to infantry movement.
+- Widen vehicle patrols, bound engagement repositioning, and use HMG projectile obstruction for infantry fire checks. Crew costs and upkeep account for the underlying vehicle.
+- Stock civilian and military exploration caches, add rare faction vehicles, and expand role-based hostile infantry salvage.
+- Add persistent soldier cargo, death recovery, individual casualty removal, and automatic cleanup.

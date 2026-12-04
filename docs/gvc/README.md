@@ -27,7 +27,7 @@ Hold **[** for the command wheel or press **]** for quick orders. Both bindings 
 | --- | --- |
 | Move | Walk toward the marked area and assemble around the leader. |
 | Follow | Follow the issuing player and regroup after combat. If the player leaves, the squad waits and can resume following on return. |
-| Patrol | Travel between the leader's position at the time of the order and the marked position. |
+| Patrol | Patrol the area around the marked position. Vehicles cover a wider area. |
 | Defend | Hold around the marked area and engage nearby threats. |
 | Attack | Designate a visible living opponent as the formation’s target. |
 

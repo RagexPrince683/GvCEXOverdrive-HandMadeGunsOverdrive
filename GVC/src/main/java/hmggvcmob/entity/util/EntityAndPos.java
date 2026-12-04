@@ -7,7 +7,7 @@ import javax.vecmath.Vector3d;
 public class EntityAndPos {
     public final EntityLiving entity;
     private final Vector3d position = new Vector3d();
-    boolean defending, defensePositionReached;
+    int nextDefenseMove;
 
     public EntityAndPos(EntityLiving entity) {
         this.entity = entity;

@@ -4,6 +4,11 @@ package hmggvcmob.military;
 import cpw.mods.fml.common.FMLLog;
 import hmggvcmob.entity.util.PlatoonOBJ;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.item.EntityItem;
+import net.minecraft.inventory.InventoryBasic;
+import net.minecraft.item.ItemStack;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -80,6 +85,10 @@ public final class MilitaryEconomy extends WorldSavedData {
     }
 
     void recruit(EntityMilitaryUnit unit, UnitPresets.Preset preset) {
+        recruit(unit, preset, -1);
+    }
+
+    void recruit(EntityMilitaryUnit unit, UnitPresets.Preset preset, int capability) {
         Account account = account(unit.owner());
         Personnel member = new Personnel(unit.getUniqueID(), account.owner);
         member.preset = preset.id;
@@ -87,6 +96,7 @@ public final class MilitaryEconomy extends WorldSavedData {
         member.tier = preset.tier;
         member.rank = preset.rank;
         member.wage = preset.currencyUpkeep;
+        member.crewCapability = capability;
         member.ration = preset.foodConsumption;
         if (unit.getHeldItem() != null) member.weapon = net.minecraft.item.Item.itemRegistry.getNameForObject(unit.getHeldItem().getItem());
         member.nextDue = now() + MilitaryConfig.upkeepInterval;
@@ -129,13 +139,115 @@ public final class MilitaryEconomy extends WorldSavedData {
         loaded.remove(unit.getUniqueID());
         Account account = accounts.get(unit.owner());
         Personnel member = account == null ? null : account.roster.get(unit.getUniqueID());
-        if (member != null && member.active()) retire(account, member, "casualty");
+        if (member != null && member.active()) {
+            recoverCargo(account, member, unit);
+            retire(account, member, "casualty");
+        }
+    }
+
+    void openCargo(EntityMilitaryUnit unit, EntityPlayerMP player) {
+        Account account = accounts.get(player.getUniqueID());
+        Personnel member = account == null ? null : account.roster.get(unit.getUniqueID());
+        if (member == null || !member.active() || loaded(member.id) != unit || player.getDistanceSqToEntity(unit) > 36) return;
+        int size = MilitaryConfig.cargoRows * 9;
+        for (int slot = member.cargo.length - 1; slot >= size; slot--) {
+            if (member.cargo[slot] != null) {
+                size = (slot / 9 + 1) * 9;
+                break;
+            }
+        }
+        InventoryBasic inventory = new InventoryBasic("gvc.military.cargo", false, size) {
+            @Override public ItemStack getStackInSlot(int slot) { return member.cargo[slot]; }
+
+            @Override public ItemStack decrStackSize(int slot, int count) {
+                ItemStack stack = getStackInSlot(slot);
+                if (stack == null) return null;
+                if (stack.stackSize <= count) {
+                    setInventorySlotContents(slot, null);
+                    return stack;
+                }
+                ItemStack removed = stack.splitStack(count);
+                markDirty();
+                return removed;
+            }
+
+            @Override public ItemStack getStackInSlotOnClosing(int slot) {
+                ItemStack stack = getStackInSlot(slot);
+                setInventorySlotContents(slot, null);
+                return stack;
+            }
+
+            @Override public void setInventorySlotContents(int slot, ItemStack stack) {
+                member.cargo[slot] = stack;
+                markDirty();
+            }
+
+            @Override public void markDirty() { MilitaryEconomy.this.markDirty(); }
+
+            @Override public boolean isUseableByPlayer(EntityPlayer viewer) {
+                return viewer == player && member.active() && loaded(member.id) == unit
+                        && viewer.worldObj == unit.worldObj && viewer.getDistanceSqToEntity(unit) <= 36;
+            }
+        };
+        player.displayGUIChest(inventory);
+    }
+
+    private void recoverCargo(Account account, Personnel member, EntityMilitaryUnit unit) {
+        for (int slot = 0; slot < member.cargo.length; slot++) {
+            ItemStack stack = member.cargo[slot];
+            if (stack == null) continue;
+            member.cargo[slot] = null;
+            if (unit != null && unit.worldObj.getGameRules().getGameRuleBooleanValue("doMobLoot")) {
+                EntityItem drop = new EntityItem(unit.worldObj, unit.posX, unit.posY + .3, unit.posZ, stack);
+                drop.delayBeforeCanPickup = 10;
+                if (unit.worldObj.spawnEntityInWorld(drop)) continue;
+            }
+            account.cargoRecovery.add(stack);
+        }
+    }
+
+    void deliverCargo(EntityPlayerMP player) {
+        Account account = accounts.get(player.getUniqueID());
+        if (account == null || account.cargoRecovery.isEmpty() || !player.isEntityAlive()) return;
+        Iterator<ItemStack> items = account.cargoRecovery.iterator();
+        while (items.hasNext()) {
+            ItemStack stack = items.next();
+            int count = stack.stackSize;
+            player.inventory.addItemStackToInventory(stack);
+            if (stack.stackSize == 0) items.remove();
+            if (stack.stackSize != count) {
+                markDirty();
+                player.inventory.markDirty();
+            }
+        }
+    }
+
+    String manageCasualties(Account account, int action, UUID id) {
+        if (action == 0) {
+            Personnel member = account.roster.get(id);
+            if (member == null || !"casualty".equals(member.state)) return "invalid";
+            account.roster.remove(id);
+        } else if (action == 1 || action == 2) {
+            if (action == 2) account.autoClearCasualties = !account.autoClearCasualties;
+            if (action == 1 || account.autoClearCasualties) {
+                account.roster.values().removeIf(member -> "casualty".equals(member.state));
+            }
+        } else return "invalid";
+        changed(account);
+        return "";
     }
 
     void updateAssignment(EntityMilitaryUnit unit) {
         Account account = accounts.get(unit.owner());
         Personnel member = account == null ? null : account.roster.get(unit.getUniqueID());
         if (member == null || !member.active()) return;
+        if (member.crewCapability < 0 && !unit.isGroundPassenger() && unit.groundVehicle() != null) {
+            net.minecraft.entity.Entity vehicle = MilitaryVehicles.combatBody(unit);
+            if (MilitaryVehicles.isCombatVehicle(vehicle)) {
+                member.crewCapability = MilitaryVehicles.capability(vehicle);
+                changed(account);
+            }
+        }
         PlatoonOBJ squad = unit.getPlatoon();
         String status = squad == null ? "unassigned" : squad.getOrder().name();
         UUID group = squad == null ? null : squad.id();
@@ -181,6 +293,7 @@ public final class MilitaryEconomy extends WorldSavedData {
                             fed ? "" : new ChatComponentTranslation("gvc.military.upkeep.food")));
                 }
                 if (MilitaryConfig.desertion && missed >= MilitaryConfig.graceIntervals + MilitaryConfig.desertionIntervals) {
+                    recoverCargo(account, member, entity);
                     retire(account, member, "deserted");
                     loaded.remove(member.id);
                     if (entity != null) entity.setDead();
@@ -203,6 +316,8 @@ public final class MilitaryEconomy extends WorldSavedData {
     private void retire(Account account, Personnel member, String state) {
         member.state = state;
         MilitaryGroups.retired(account, member);
+        due.remove(member);
+        if (account.autoClearCasualties && "casualty".equals(state)) account.roster.remove(member.id);
         int remaining = 0;
         for (Personnel entry : account.roster.values()) if (!entry.active()) remaining++;
         Iterator<Personnel> entries = account.roster.values().iterator();
@@ -228,6 +343,12 @@ public final class MilitaryEconomy extends WorldSavedData {
             Account account = account(owner);
             account.currency = bound(tag.getLong("Currency"));
             account.food = bound(tag.getLong("Food"));
+            account.autoClearCasualties = tag.getBoolean("AutoClearCasualties");
+            NBTTagList recovery = tag.getTagList("CargoRecovery", 10);
+            for (int i = 0; i < recovery.tagCount(); i++) {
+                ItemStack stack = ItemStack.loadItemStackFromNBT(recovery.getCompoundTagAt(i));
+                if (stack != null) account.cargoRecovery.add(stack);
+            }
             NBTTagCompound relations = tag.getCompoundTag("Relations");
             for (Object id : relations.func_150296_c()) {
                 String faction = (String) id;
@@ -247,6 +368,12 @@ public final class MilitaryEconomy extends WorldSavedData {
             for (int i = 0; i < roster.tagCount(); i++) {
                 Personnel member = Personnel.read(owner, roster.getCompoundTagAt(i));
                 if (member == null || account.roster.containsKey(member.id)) continue;
+                NBTTagList cargo = roster.getCompoundTagAt(i).getTagList("Cargo", 10);
+                for (int slot = 0; slot < cargo.tagCount(); slot++) {
+                    NBTTagCompound item = cargo.getCompoundTagAt(slot);
+                    int cargoSlot = item.getByte("Slot");
+                    if (cargoSlot >= 0 && cargoSlot < member.cargo.length) member.cargo[cargoSlot] = ItemStack.loadItemStackFromNBT(item);
+                }
                 account.roster.put(member.id, member);
                 if (member.active()) due.add(member);
             }
@@ -261,6 +388,10 @@ public final class MilitaryEconomy extends WorldSavedData {
             tag.setString("Owner", account.owner.toString());
             tag.setLong("Currency", account.currency);
             tag.setLong("Food", account.food);
+            tag.setBoolean("AutoClearCasualties", account.autoClearCasualties);
+            NBTTagList recovery = new NBTTagList();
+            for (ItemStack item : account.cargoRecovery) recovery.appendTag(item.writeToNBT(new NBTTagCompound()));
+            tag.setTag("CargoRecovery", recovery);
             NBTTagCompound relations = new NBTTagCompound();
             for (Map.Entry<String, Integer> value : account.relations.entrySet()) {
                 relations.setInteger(value.getKey(), value.getValue());
@@ -279,7 +410,18 @@ public final class MilitaryEconomy extends WorldSavedData {
             for (MilitaryGroups.Group group : account.groups.values()) groups.appendTag(group.write());
             tag.setTag("Groups", groups);
             NBTTagList roster = new NBTTagList();
-            for (Personnel member : account.roster.values()) roster.appendTag(member.write());
+            for (Personnel member : account.roster.values()) {
+                NBTTagCompound person = member.write();
+                NBTTagList cargo = new NBTTagList();
+                for (int slot = 0; slot < member.cargo.length; slot++) {
+                    if (member.cargo[slot] == null) continue;
+                    NBTTagCompound item = member.cargo[slot].writeToNBT(new NBTTagCompound());
+                    item.setByte("Slot", (byte)slot);
+                    cargo.appendTag(item);
+                }
+                person.setTag("Cargo", cargo);
+                roster.appendTag(person);
+            }
             tag.setTag("Roster", roster);
             list.appendTag(tag);
         }
@@ -300,6 +442,8 @@ public final class MilitaryEconomy extends WorldSavedData {
 
     static final class Account {
         final UUID owner;
+        boolean autoClearCasualties;
+        final List<ItemStack> cargoRecovery = new ArrayList<>();
         long currency, food, revision;
         long allegianceAfter, reputationWindow, lastOrder = -1000, lastMenu = -1000;
         int creditedKills;
@@ -335,10 +479,11 @@ public final class MilitaryEconomy extends WorldSavedData {
 
     static final class Personnel {
         final UUID id, owner;
+        final ItemStack[] cargo = new ItemStack[54];
         String preset, name, weapon = "", state = "active", assignment = "unassigned";
         UUID squad, leader, group;
         long nextDue;
-        int tier, rank, wage, ration, missedWage, missedFood, dimension;
+        int tier, rank, wage, ration, missedWage, missedFood, dimension, crewCapability = -1;
 
         Personnel(UUID id, UUID owner) {
             this.id = id;
@@ -350,7 +495,8 @@ public final class MilitaryEconomy extends WorldSavedData {
         }
 
         long wage() {
-            return Math.max(0L, Math.round(wage * (double) MilitaryConfig.wageMultiplier));
+            int supplement = crewCapability < 0 ? 0 : MilitaryVehicles.crewWageSupplement(crewCapability);
+            return Math.max(0L, Math.round((wage + (long)supplement) * MilitaryConfig.wageMultiplier));
         }
 
         long ration() {
@@ -372,6 +518,7 @@ public final class MilitaryEconomy extends WorldSavedData {
             tag.setInteger("Tier", tier);
             tag.setInteger("Rank", rank);
             tag.setInteger("Wage", wage);
+            if (crewCapability >= 0) tag.setInteger("CrewCapability", crewCapability);
             tag.setInteger("Ration", ration);
             tag.setInteger("MissedWage", missedWage);
             tag.setInteger("MissedFood", missedFood);
@@ -395,6 +542,7 @@ public final class MilitaryEconomy extends WorldSavedData {
             member.tier = tag.getInteger("Tier");
             member.rank = tag.getInteger("Rank");
             member.wage = tag.getInteger("Wage");
+            if (tag.hasKey("CrewCapability")) member.crewCapability = tag.getInteger("CrewCapability");
             member.ration = tag.getInteger("Ration");
             member.missedWage = tag.getInteger("MissedWage");
             member.missedFood = tag.getInteger("MissedFood");

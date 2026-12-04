@@ -158,7 +158,10 @@ public final class MilitarySystem implements IGuiHandler {
         for (Object entry : MinecraftServer.getServer().getConfigurationManager().playerEntityList) {
             EntityPlayerMP player = (EntityPlayerMP)entry;
             MilitaryQuests.visit(player);
-            if (now % 20 == 0) TerritoryAtlas.visit(player);
+            if (now % 20 == 0) {
+                TerritoryAtlas.visit(player);
+                MilitaryEconomy.get().deliverCargo(player);
+            }
             if (now % 20 == 0) MilitaryNetwork.updateReputationHud(player, false);
             if ((now + player.getEntityId()) % 25 == 0) MilitaryNetwork.updateQuestMarkers(player);
         }

@@ -69,7 +69,7 @@ final class VehicleEngagement {
             if (result == Result.NO_WEAPON) MilitaryVehicles.trackStation(vehicle, unit, observed);
             detail.append(nativeStatus);
         }
-        if (best != primary) blockedSince = now;
+        if (best.positional() != primary.positional()) blockedSince = now;
         primary = best;
         hullHeading = heading;
         status = ceaseFire ? "cease fire" : fleeing ? "crew retreating" : modes == 0 ? "weapons disabled"
@@ -121,6 +121,7 @@ final class VehicleEngagement {
             if (value.startsWith("outside pitch ")) return PITCH;
             if (value.startsWith("outside yaw ")) return YAW;
             if (value.startsWith("cooldown ") || value.startsWith("acquiring ") || value.startsWith("reloading ")
+                    || value.startsWith("switching ") || value.startsWith("guiding ")
                     || value.startsWith("native trigger rejected ")) return WAITING;
             return NO_WEAPON;
         }

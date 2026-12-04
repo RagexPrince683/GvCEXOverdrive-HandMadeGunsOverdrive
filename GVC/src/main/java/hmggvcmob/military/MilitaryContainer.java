@@ -174,6 +174,10 @@ public final class MilitaryContainer extends Container {
                 result = MilitaryRecruitment.pledge(owner, traderId, preset);
             } else if (!isRecruitment()) {
                 if (type == MilitaryNetwork.WITHDRAW) result = MilitarySupplies.withdraw(owner, value);
+                else if (type == MilitaryNetwork.CASUALTIES && view == 1) {
+                    MilitaryEconomy economy = MilitaryEconomy.get();
+                    result = economy.manageCasualties(economy.account(owner.getUniqueID()), value, MilitaryEconomy.parseUuid(preset));
+                }
                 else if (type == MilitaryNetwork.GROUP_EDIT && view == 1) result = MilitaryGroups.edit(owner, value, preset);
                 else if (type == MilitaryNetwork.CAPTURE && view == FACTIONS) {
                     result = TerritoryCapture.resolve(owner, preset, value == 1);
@@ -295,6 +299,7 @@ public final class MilitaryContainer extends Container {
             snapshot.setTag("Settlement", settlement);
         } else if (view == 1) {
             writeGroups(snapshot, economy, account);
+            snapshot.setBoolean("AutoClearCasualties", account.autoClearCasualties);
             writeRoster(snapshot, economy, account);
         } else if (questView) {
             MilitaryQuests.writeJournal(snapshot, owner, null, questOffers);
@@ -335,7 +340,8 @@ public final class MilitaryContainer extends Container {
             NBTTagCompound row = new NBTTagCompound();
             row.setInteger("Tier", preset.tier);
             int count = vehicle == null ? 1 : vehicle.count;
-            row.setLong("Wage", count * Math.round(preset.currencyUpkeep * (double) MilitaryConfig.wageMultiplier));
+            int wage = preset.currencyUpkeep + (vehicle == null ? 0 : MilitaryVehicles.crewWageSupplement(vehicle.capability));
+            row.setLong("Wage", count * Math.round(wage * (double)MilitaryConfig.wageMultiplier));
             row.setLong("Ration", count * Math.round(preset.foodConsumption * (double) MilitaryConfig.rationMultiplier));
             if (vehicle == null) {
                 row.setString("Id", preset.id);
