@@ -24,7 +24,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 public final class RenderCivilian extends RenderLiving implements IResourceManagerReloadListener {
-    private static final ResourceLocation FALLBACK = new ResourceLocation("textures/entity/steve.png");
     private static final int[] FABRICS = {0, 0xC8C4AC, 0xC6A677, 0x658471, 0x8D906C, 0xA6A9A3, 0xD6B386, 0x7D97A2};
     private final ModelBiped adult = new AdultModel();
     private final ModelBiped child = new ChildModel();
@@ -57,33 +56,44 @@ public final class RenderCivilian extends RenderLiving implements IResourceManag
         EntityCivilian civilian = (EntityCivilian)entity;
         String faction = civilian.faction();
         int category = civilian.category(), face = civilian.face(), wardrobe = civilian.wardrobe(), climate = civilian.climate();
+        int details = civilian.appearanceDetails();
         String work = civilian.occupation();
-        String key = faction + "/" + category + "/" + face + "/" + wardrobe + "/" + climate + "/" + work;
-        return textures.computeIfAbsent(key, ignored -> makeTexture(faction, category, face, wardrobe, climate, work));
+        String key = faction + "/" + category + "/" + face + "/" + wardrobe + "/" + climate + "/" + work + "/" + details;
+        return textures.computeIfAbsent(key, ignored -> makeTexture(faction, category, face, wardrobe, climate, work, details));
     }
 
-    private ResourceLocation makeTexture(String faction, int category, int face, int wardrobe, int climate, String work) {
-        BufferedImage clothing = load(faction);
-        if (clothing == null) clothing = load("crossroads");
-        BufferedImage faces = load("faces");
-        if (clothing == null || faces == null || clothing.getWidth() != 256
-                || (clothing.getHeight() != 64 && clothing.getHeight() != 128)
-                || faces.getWidth() != 64 || faces.getHeight() != 512) return FALLBACK;
-        int garmentRow = clothing.getHeight() == 128 ? wardrobe * 64 : 0;
+    private ResourceLocation makeTexture(String faction, int category, int face, int wardrobe, int climate, String work, int details) {
+        BufferedImage clothing = clothing(faction);
+        BufferedImage faces = load(NpcPortrait.ASSET);
+        if (clothing == null || !NpcPortrait.valid(faces)) return NpcClothing.FALLBACK;
+        NpcPortrait portrait = new NpcPortrait(category, face, details, false);
+        BufferedImage image = new BufferedImage(NpcClothing.WIDTH, NpcClothing.HEIGHT, BufferedImage.TYPE_INT_ARGB);
+        if (CivilianWardrobe.valid(clothing)) {
+            CivilianWardrobe.resident(faction, category, wardrobe, climate, work, portrait.outfit)
+                    .paint(image, clothing, category, portrait.skin);
+        } else {
+            paintLegacyWardrobe(image, clothing, category, wardrobe, climate, work, portrait);
+            NpcClothing.civilianTexture(image, category >= 2, portrait.accent, climate == 1);
+        }
+        NpcClothing.expandLegacyLimbs(image, category >= 2);
+        portrait.paint(image, faces, false);
+        if (category == 1) NpcChest.texture(image);
+        return Minecraft.getMinecraft().getTextureManager().getDynamicTextureLocation("gvco_civilian", new DynamicTexture(image));
+    }
+
+    private void paintLegacyWardrobe(BufferedImage image, BufferedImage clothing, int category,
+                                     int wardrobe, int climate, String work, NpcPortrait portrait) {
+        int garment = garment(wardrobe, climate, work, portrait.outfit);
+        int garmentRow = (clothing.getHeight() == 256 ? garment : clothing.getHeight() == 128 ? wardrobe : 0) * 64;
         int accessoryColumn = accessoryColumn(work);
         BufferedImage accessories = category < 2 && accessoryColumn >= 0 ? load("workwear") : null;
         if (accessories != null && (accessories.getWidth() != 192 || accessories.getHeight() != 64)) accessories = null;
-        BufferedImage image = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
-        int row = (category * 8 + face) * 16;
-        int skin = faces.getRGB(0, row);
-        if ((skin >>> 24) == 0) skin = faces.getRGB(10, row + 12);
         for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {
             int pixel = clothing.getRGB(category * 64 + x, garmentRow + y);
-            if (y < 16 && (pixel >>> 24) == 0 && (x != 0 || y != 0)) pixel = faces.getRGB(x, row + y);
-            else if (pixel == 0xFFFF00FF) pixel = skin;
-            else if ((pixel >>> 24) != 0 && y >= 16 && y < 27 && (x >= 16 || y < 20)) {
-                if (climate > 0) pixel = blend(pixel, FABRICS[climate], climate == 1 || climate == 2 ? 5 : 3);
-                if (garmentRow == 0 && clothing.getHeight() == 64 && wardrobe != 0) pixel = blend(pixel, 0xDFCEAC, 2);
+            if (pixel == NpcClothing.SKIN_KEY) pixel = 0xff000000 | portrait.skin;
+            else if ((pixel >>> 24) != 0 && y >= 16) {
+                if (climate > 0) pixel = NpcClothing.tint(pixel, FABRICS[climate], climate == 1 || climate == 2 ? 3 : 2);
+                if (portrait.outfit > 0) pixel = NpcClothing.tint(pixel, portrait.accent, 2);
             }
             if (accessories != null) {
                 int accessory = accessories.getRGB(accessoryColumn * 64 + x, y);
@@ -91,15 +101,45 @@ public final class RenderCivilian extends RenderLiving implements IResourceManag
             }
             image.setRGB(x, y, pixel);
         }
-        if ((category & 1) != 0) NpcHair.texture(image, faces, row);
-        if (category == 1) NpcChest.texture(image);
-        return Minecraft.getMinecraft().getTextureManager().getDynamicTextureLocation("gvco_civilian", new DynamicTexture(image));
+    }
+
+    private static int garment(int wardrobe, int climate, String work, int variation) {
+        switch (work) {
+            case "mechanic": case "worker": case "farmer": return 2;
+            case "professional": return 3;
+            case "shopkeeper": return wardrobe == 0 ? 3 : 1;
+            default:
+                if (climate == 1) return wardrobe == 0 ? 1 : 3;
+                if (climate == 2 || climate == 6) return wardrobe == 0 ? 0 : 2;
+                return (wardrobe + variation) & 3;
+        }
+    }
+
+    private void wardrobeLayers(EntityCivilian civilian, NpcClothing clothes) {
+        int climate = civilian.climate(), outfit = civilian.appearanceDetails() >>> 14 & 3;
+        if (CivilianWardrobe.valid(clothing(civilian.faction()))) {
+            CivilianWardrobe.resident(civilian.faction(), civilian.category(), civilian.wardrobe(),
+                    climate, civilian.occupation(), outfit)
+                    .layers(clothes, climate, false);
+            return;
+        }
+        int garment = garment(civilian.wardrobe(), climate, civilian.occupation(), outfit);
+        boolean dress = (civilian.category() & 1) != 0 && garment == 3
+                && !"professional".equals(civilian.occupation());
+        clothes.civilianLayers(dress, climate == 1 || climate == 2 && garment != 0);
+    }
+
+    private BufferedImage clothing(String faction) {
+        BufferedImage sheet = load(faction);
+        if (CivilianWardrobe.valid(sheet) || sheet != null && sheet.getWidth() == 256
+                && (sheet.getHeight() == 64 || sheet.getHeight() == 128 || sheet.getHeight() == 256)) return sheet;
+        return "crossroads".equals(faction) ? null : clothing("crossroads");
     }
 
     private static int accessoryColumn(String work) {
         switch (work) {
             case "farmer": return 0;
-            case "worker": return 1;
+            case "worker": case "mechanic": return 1;
             case "shopkeeper": return 2;
             default: return -1;
         }
@@ -118,17 +158,8 @@ public final class RenderCivilian extends RenderLiving implements IResourceManag
         return sheet;
     }
 
-    private static int blend(int color, int fabric, int amount) {
-        int result = color & 0xFF000000;
-        for (int shift = 0; shift < 24; shift += 8) {
-            int first = color >> shift & 255, second = fabric >> shift & 255;
-            result |= (first * (16 - amount) + second * amount) / 16 << shift;
-        }
-        return result;
-    }
-
     private static void release(ResourceLocation texture) {
-        if (!FALLBACK.equals(texture)) Minecraft.getMinecraft().getTextureManager().deleteTexture(texture);
+        if (!NpcClothing.FALLBACK.equals(texture)) Minecraft.getMinecraft().getTextureManager().deleteTexture(texture);
     }
 
     @Override public void onResourceManagerReload(IResourceManager manager) {
@@ -137,25 +168,28 @@ public final class RenderCivilian extends RenderLiving implements IResourceManag
         sheets.clear();
     }
 
-    private static final class AdultModel extends ModelBiped {
+    private final class AdultModel extends ModelBiped {
         private final ModelRenderer chest = NpcChest.attach(this);
         private final NpcHair hair = new NpcHair(this);
+        private final NpcClothing clothes = new NpcClothing(this, false);
 
-        AdultModel() { super(0, 0, 64, 64); }
+        AdultModel() { super(0, 0, NpcClothing.WIDTH, NpcClothing.HEIGHT); }
 
         @Override public void render(Entity entity, float time, float stride, float age, float yaw, float pitch, float scale) {
             EntityCivilian civilian = (EntityCivilian)entity;
             chest.showModel = civilian.category() == 1;
-            hair.style(chest.showModel ? civilian.face() : -1, false);
+            wardrobeLayers(civilian, clothes);
+            hair.style(civilian.appearanceDetails() & 7, chest.showModel, false, false, false, true);
             super.render(entity, time, stride, age, yaw, pitch, scale);
         }
     }
 
-    private static final class ChildModel extends ModelBiped {
+    private final class ChildModel extends ModelBiped {
         private final NpcHair hair;
+        private final NpcClothing clothes;
 
         ChildModel() {
-            super(0, 0, 64, 64);
+            super(0, 0, NpcClothing.WIDTH, NpcClothing.HEIGHT);
             bipedHead = new ModelRenderer(this, 0, 0);
             bipedHead.addBox(-4, -8, -4, 8, 8, 8);
             bipedHead.setRotationPoint(0, 8, 0);
@@ -166,12 +200,9 @@ public final class RenderCivilian extends RenderLiving implements IResourceManag
             bipedBody.addBox(-3.5F, 0, -2, 7, 8, 4);
             bipedBody.setRotationPoint(0, 8, 0);
             bipedRightArm = limb(40, -4.5F, 8.5F, -2, 8);
-            bipedLeftArm = limb(40, 4.5F, 8.5F, -1, 8);
-            bipedLeftArm.mirror = true;
             bipedRightLeg = limb(0, -1.8F, 16, -1.5F, 8);
-            bipedLeftLeg = limb(0, 1.8F, 16, -1.5F, 8);
-            bipedLeftLeg.mirror = true;
-            hair = new NpcHair(this);
+            clothes = new NpcClothing(this, true);
+            hair = new NpcHair(this, true);
         }
 
         private ModelRenderer limb(int texture, float x, float y, float offset, int height) {
@@ -184,7 +215,8 @@ public final class RenderCivilian extends RenderLiving implements IResourceManag
         @Override public void render(Entity entity, float time, float stride, float age, float yaw, float pitch, float scale) {
             isChild = false;
             EntityCivilian civilian = (EntityCivilian)entity;
-            hair.style(civilian.category() == 3 ? civilian.face() : -1, true);
+            wardrobeLayers(civilian, clothes);
+            hair.style(civilian.appearanceDetails() & 7, civilian.category() == 3, true, false, false, true);
             super.render(entity, time, stride, age, yaw, pitch, scale);
         }
 

@@ -589,3 +589,20 @@ Developer/backend
 
 - Redraw faction uniforms with distinct field gear, caps, coats, gloves and boots. Give civilians two tailored wardrobes per appearance category and add clothing details for farmers, workers and shopkeepers.
 - Vary adult and child faces with natural skin and individual features. Add distinctive swept cuts, bobs, plaits and tied-back hairstyles, including visible side and rear details. Render a clothed adult female torso profile using the current garment and native biped animation.
+
+2026-12-03 16:29 — Refine NPC appearance and add modern faction districts
+
+- Compose independently selected facial features, natural skin and eye colors, and hairstyles on the client. Add head-mounted hair, independent limb textures and garment layers while retaining native poses, equipment and child proportions.
+- Expand civilian wardrobes by occupation and climate, and refine faction and role distinctions with raised pockets, straps and asymmetric sleeves.
+- Add faction-led cities and smaller paved districts with homes, markets, offices, industrial buildings and headquarters. Connect their inhabitants, trade, occupation and roads to the existing regional systems.
+
+2026-12-03 17:09 — Refine female NPC faces and hairstyle silhouettes
+
+- Redraw female face masks with low two-row eyes, restrained highlights and clean cheek and chin pixels. Give short cuts distinct fringes, tucked sides and tapered napes.
+- Place adult female hair on the head, shirt and jacket skin layers. Carry matching locks over the shoulders and down the back while preserving the existing wardrobe, torso and crew clearance.
+
+2026-12-03 22:56 — Add local civilian wardrobes and retain four female hairstyles
+
+- Keep the approved tucked bob, layered fringe, grey long sweep and long waves. Resolve older adult female appearance IDs to those styles while retaining each NPC's saved identity and colors.
+- Add distinct farm, factory, mechanic, market, formal and children's outfits. Local fabrics and garment cuts vary by culture and biome, including maritime knits, Boreal fleece, Orkhon steppe coats, Dunewatch tunics and Northline wool vests.
+- Dress general goods and resource merchants in local civilian clothes. Other trading posts continue to use their existing service clothing. Older civilian resource-pack sheets remain supported.

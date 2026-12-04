@@ -261,7 +261,7 @@ final class MilitaryQuests {
             case "soldier": return 12;
             case "officer": case "quartermaster": return 20;
             case "contract": return 30;
-            case "farmer": case "worker": case "resident": case "shopkeeper": return 8;
+            case "farmer": case "worker": case "resident": case "shopkeeper": case "mechanic": case "professional": return 8;
             case "child": return 0;
             default: return 14;
         }

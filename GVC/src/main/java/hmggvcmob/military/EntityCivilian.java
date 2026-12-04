@@ -19,12 +19,12 @@ import net.minecraft.world.World;
 import java.util.UUID;
 
 public final class EntityCivilian extends EntityCreature {
-    private static final String[] CLIMATES = {"plains", "snow", "desert", "jungle", "forest", "hills", "savanna", "coast"};
     private UUID settlement;
     private int slot;
     private int nextMove;
     private Entity recentAttacker;
     private int dangerUntil;
+    private boolean checkSavedClimate;
 
     public EntityCivilian(World world) {
         super(world);
@@ -60,6 +60,7 @@ public final class EntityCivilian extends EntityCreature {
     public int face() { return dataWatcher.getWatchableObjectInt(25) >> 2 & 7; }
     public int wardrobe() { return dataWatcher.getWatchableObjectInt(25) >> 5 & 1; }
     public int climate() { return dataWatcher.getWatchableObjectInt(25) >> 6 & 7; }
+    public int appearanceDetails() { return dataWatcher.getWatchableObjectInt(25) >>> 9; }
     public String occupation() { return dataWatcher.getWatchableObjectString(26); }
     UUID settlement() { return settlement; }
     int slot() { return slot; }
@@ -70,15 +71,18 @@ public final class EntityCivilian extends EntityCreature {
         settlement = post.id;
         slot = residentSlot;
         dataWatcher.updateObject(24, post.civilization());
-        int climate = 0;
-        String biome = MilitarySites.biome(worldObj, post.flagPos[0], post.flagPos[2]);
-        for (int i = 1; i < CLIMATES.length; i++) if (CLIMATES[i].equals(biome)) climate = i;
         int identity = getUniqueID().hashCode();
-        dataWatcher.updateObject(25, category | (identity & 15) << 2 | climate << 6);
+        dataWatcher.updateObject(25, category | (identity & 15) << 2 | homeClimate(post) << 6
+                | FactionUniforms.appearanceDetails(getUniqueID()) << 9);
         dataWatcher.updateObject(26, category >= 2 ? "child" : adultOccupation(post, residentSlot));
         resize();
         setCustomNameTag(MilitaryQuests.providerName(this));
         setHome(post);
+    }
+
+    private int homeClimate(Occupation post) {
+        String biome = MilitarySites.biome(worldObj, post.flagPos[0], post.flagPos[2]);
+        return FactionUniforms.climate(biome);
     }
 
     private static String adultOccupation(Occupation post, int slot) {
@@ -86,6 +90,14 @@ public final class EntityCivilian extends EntityCreature {
             case "FARM": return "farmer";
             case "FORWARD_BASE": case "DEPOT": return "worker";
             case "MARKET": case "SUPPLY_TOWN": return (slot & 1) == 0 ? "shopkeeper" : "worker";
+            case "URBAN_DISTRICT":
+                switch ((slot + slot / 6) % 6) {
+                    case 0: return "shopkeeper";
+                    case 1: return "mechanic";
+                    case 4: return "worker";
+                    case 5: return "professional";
+                    default: return "resident";
+                }
             case "REGIONAL_TOWN":
                 if (slot % 5 == 0) return "shopkeeper";
                 if (slot % 5 == 1) return "worker";
@@ -136,6 +148,12 @@ public final class EntityCivilian extends EntityCreature {
             if (record == null || !getUniqueID().equals(record.entity)) {
                 setDead();
                 return;
+            }
+            if (checkSavedClimate) {
+                // Older saves stored several biome aliases as plains. Recheck after the home record loads.
+                checkSavedClimate = false;
+                int climate = homeClimate(post);
+                if (climate != 0) dataWatcher.updateObject(25, dataWatcher.getWatchableObjectInt(25) | climate << 6);
             }
             if (!hasHome()) setHome(post);
             if (worldObj.getClosestPlayer(posX, posY, posZ, 64) != null) moveAround(post);
@@ -244,7 +262,9 @@ public final class EntityCivilian extends EntityCreature {
         settlement = MilitaryEconomy.parseUuid(tag.getString("Settlement"));
         slot = tag.getInteger("CivilianSlot");
         dataWatcher.updateObject(24, tag.getString("Civilization"));
-        dataWatcher.updateObject(25, tag.getInteger("Appearance") & 511);
+        dataWatcher.updateObject(25, (tag.getInteger("Appearance") & 511)
+                | FactionUniforms.appearanceDetails(getUniqueID()) << 9);
+        checkSavedClimate = climate() == 0;
         dataWatcher.updateObject(26, tag.getString("Occupation"));
         resize();
     }

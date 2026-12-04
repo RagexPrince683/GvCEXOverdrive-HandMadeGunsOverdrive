@@ -29,7 +29,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     private UUID owner, post;
     private UUID territorialOwner;
     long regionalKey, regionalExpiry;
-    private static final int APPEARANCE = 26, UNIFORM = 27;
+    private static final int PORTRAIT = 25, APPEARANCE = 26, UNIFORM = 27;
     private UUID groundVehicle;
     private Entity lastGroundVehicle;
     private int groundSeat = -1;
@@ -82,6 +82,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         dataWatcher.addObject(GROUND_AIM, NO_GROUND_AIM);
         dataWatcher.addObject(UNIFORM, 0);
         dataWatcher.addObject(APPEARANCE, (byte)0);
+        dataWatcher.addObject(PORTRAIT, 0);
     }
 
     public void configure(UnitPresets.Preset definition, UUID owner, Occupation post) {
@@ -123,6 +124,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     public int uniform() { return dataWatcher.getWatchableObjectInt(UNIFORM) & 255; }
     public int uniformColor() { return dataWatcher.getWatchableObjectInt(UNIFORM) >>> 8; }
     public int appearance() { return dataWatcher.getWatchableObjectByte(APPEARANCE) & 7; }
+    public int appearanceDetails() { return dataWatcher.getWatchableObjectInt(PORTRAIT); }
     public boolean femaleAppearance() { return (dataWatcher.getWatchableObjectByte(APPEARANCE) & 64) != 0; }
 
     public int uniformRole() {
@@ -135,6 +137,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
                 : preset.classification.equals("rifleman") ? (post == null ? 0 : 3) : 2;
         int cut = !MilitaryRelations.CINDER.equals(faction()) && FactionUniforms.femaleAppearance(getUniqueID()) ? 64 : 0;
         dataWatcher.updateObject(APPEARANCE, (byte)(cut | role << 3 | Math.floorMod(getUniqueID().hashCode(), 8)));
+        dataWatcher.updateObject(PORTRAIT, FactionUniforms.appearanceDetails(getUniqueID()));
     }
 
 

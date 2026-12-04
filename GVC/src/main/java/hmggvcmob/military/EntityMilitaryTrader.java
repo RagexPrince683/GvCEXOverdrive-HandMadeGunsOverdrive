@@ -14,7 +14,7 @@ import net.minecraft.world.World;
 import java.util.UUID;
 
 public final class EntityMilitaryTrader extends EntityCreature {
-    private static final int DISPLAY_FACTION = 20, DISPLAY_ROLE = 21, CLOTHING = 22;
+    private static final int DISPLAY_FACTION = 20, DISPLAY_ROLE = 21, CLOTHING = 22, PORTRAIT = 23;
     private UUID postId;
     private String station = "main";
 
@@ -38,6 +38,7 @@ public final class EntityMilitaryTrader extends EntityCreature {
         dataWatcher.addObject(DISPLAY_FACTION, "");
         dataWatcher.addObject(DISPLAY_ROLE, "");
         dataWatcher.addObject(CLOTHING, (byte)0);
+        dataWatcher.addObject(PORTRAIT, 0);
     }
 
     private void updateIdentity(String faction, String role) {
@@ -46,8 +47,10 @@ public final class EntityMilitaryTrader extends EntityCreature {
     }
 
     public String displayFaction() { return dataWatcher.getWatchableObjectString(DISPLAY_FACTION); }
+    public String displayRole() { return dataWatcher.getWatchableObjectString(DISPLAY_ROLE); }
     public int clothing() { return dataWatcher.getWatchableObjectByte(CLOTHING) & 15; }
     public int appearance() { return (dataWatcher.getWatchableObjectByte(CLOTHING) >>> 4) & 7; }
+    public int appearanceDetails() { return dataWatcher.getWatchableObjectInt(PORTRAIT); }
     public boolean femaleAppearance() { return (dataWatcher.getWatchableObjectByte(CLOTHING) & 128) != 0; }
 
     private void updateClothing(Occupation.TraderLocation location) {
@@ -56,6 +59,7 @@ public final class EntityMilitaryTrader extends EntityCreature {
     }
 
     private byte appearanceCode(int climate) {
+        dataWatcher.updateObject(PORTRAIT, FactionUniforms.appearanceDetails(getUniqueID()));
         int cut = FactionUniforms.femaleAppearance(getUniqueID()) ? 128 : 0;
         return (byte)(cut | Math.floorMod(getUniqueID().hashCode(), 8) << 4 | climate & 15);
     }

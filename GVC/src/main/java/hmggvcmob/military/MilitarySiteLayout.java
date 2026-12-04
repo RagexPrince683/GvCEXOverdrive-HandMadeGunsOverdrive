@@ -20,7 +20,7 @@ import java.util.Random;
 final class MilitarySiteLayout {
     private enum Layout { CHECKPOINT, TOWER, BARRACKS, HEADQUARTERS, TRENCH, FARM, DEPOT, CONTRACT_YARD,
         MARKET, RELAY, LODGE, RIG, WAREHOUSE_RUIN, DERELICT_RIG, DISTRICT, VILLAGE_OFFICE, FORTRESS, SUPPLY_TOWN, BREACH,
-        REGIONAL_TOWN, FORWARD_BASE, TRENCH_NETWORK, WAYSTATION, CINDER_CITADEL,
+        REGIONAL_TOWN, FORWARD_BASE, TRENCH_NETWORK, WAYSTATION, CINDER_CITADEL, URBAN_DISTRICT,
         FIGHTING_PITS, COVERED_NEST, TRENCH_LINE, BUNKER, RIDGE_POST, BARRIER, TUNNEL_HIDEOUT, TUNNEL_COMPOUND }
     private enum Palette { ADAPTIVE, STANDARDIZED, IMPROVISED, INDUSTRIAL, SALVAGED, CIVILIAN, SANDSTONE, ALPINE, BOREAL, IMPERIAL, NETHER }
 
@@ -51,6 +51,7 @@ final class MilitarySiteLayout {
             int minimum;
             switch (Layout.valueOf(layout)) {
                 case REGIONAL_TOWN: case CINDER_CITADEL: minimum = 61; break;
+                case URBAN_DISTRICT: minimum = 49; break;
                 case FORWARD_BASE: minimum = 39; break;
                 case TRENCH_NETWORK: minimum = 31; break;
                 case DISTRICT: minimum = 37; break;
@@ -75,12 +76,18 @@ final class MilitarySiteLayout {
 
     static MilitarySiteLayout survey(World world, MilitarySites.Definition site, int x, int z, int turn, String biome,
                                      boolean preview) {
+        return survey(world, site, x, z, turn, biome, preview, false);
+    }
+
+    static MilitarySiteLayout survey(World world, MilitarySites.Definition site, int x, int z, int turn, String biome,
+                                     boolean preview, boolean tryOtherEntrances) {
         int r = site.width / 2;
         boolean offshore = "RIG".equals(site.layout) || "DERELICT_RIG".equals(site.layout);
         boolean dryRig = offshore && preview && !"ocean".equals(biome);
         boolean sea = offshore && !dryRig;
+        boolean urban = site.urban();
         boolean precinct = "FORTRESS".equals(site.layout) || "SUPPLY_TOWN".equals(site.layout) || "DISTRICT".equals(site.layout)
-                || "REGIONAL_TOWN".equals(site.layout) || "CINDER_CITADEL".equals(site.layout) || "FORWARD_BASE".equals(site.layout);
+                || "REGIONAL_TOWN".equals(site.layout) || "CINDER_CITADEL".equals(site.layout) || "FORWARD_BASE".equals(site.layout) || urban;
         int[][] heights = new int[site.width][site.width];
         int[][] clearance = sea ? null : new int[site.width][site.width];
         int[] samples = new int[site.width * site.width];
@@ -101,7 +108,7 @@ final class MilitarySiteLayout {
                 BiomeGenBase local = world.getWorldChunkManager().getBiomeGenAt(sx, sz);
                 if (!site.fieldwork && !dryRig && surface.getMaterial() == Material.water) {
                     if (++pockets > samples.length / (precinct ? 25 : 16)
-                            || dx == rotateX(0, -r, turn) && dz == rotateZ(0, -r, turn)
+                            || !urban && dx == rotateX(0, -r, turn) && dz == rotateZ(0, -r, turn)
                             || "SUPPLY_TOWN".equals(site.layout) && dx == rotateX(0, r, turn) && dz == rotateZ(0, r, turn)) return null;
                     highestPocket = Math.max(highestPocket, y);
                     int bottom = y - 4;
@@ -110,7 +117,7 @@ final class MilitarySiteLayout {
                     } while (y > bottom && surface.getMaterial() == Material.water);
                 }
                 if (!(natural(surface, local) || precinct && ore(surface)) || top - y > 64
-                        || y >= world.getActualHeight() - MAX_RISE - (dryRig ? 4 : 0)) return null;
+                        || y >= world.getActualHeight() - (urban ? UrbanDistrict.MAX_RISE : MAX_RISE) - (dryRig ? 4 : 0)) return null;
 
                 int foundationDepth = "TRENCH_NETWORK".equals(site.layout) ? 8 : 3;
                 for (int dy = 1; dy <= foundationDepth; dy++) {
@@ -144,7 +151,15 @@ final class MilitarySiteLayout {
             if (!plan.works.survey()) return null;
         } else if (plan.layout == Layout.TRENCH_NETWORK) {
             if (!plan.gradeTrench()) return null;
-        } else if (!offshore && (!plan.accessibleEdge(-r)
+        } else if (urban && !UrbanDistrict.accessible(plan)) {
+            if (!tryOtherEntrances) return null;
+            for (int retry = 1; retry < 4; retry++) {
+                MilitarySiteLayout rotated = new MilitarySiteLayout(world, site, x, z, (turn + retry) & 3, r,
+                        heights, clearance, floor, offshore, dryRig, biome);
+                if (UrbanDistrict.accessible(rotated)) return rotated;
+            }
+            return null;
+        } else if (!offshore && !urban && (!plan.accessibleEdge(-r)
                 || (plan.layout == Layout.SUPPLY_TOWN || plan.layout == Layout.REGIONAL_TOWN) && !plan.accessibleEdge(r))) {
             return null;
         }
@@ -190,6 +205,11 @@ final class MilitarySiteLayout {
     void build(Occupation post, Random random) {
         if (works != null) {
             works.build(post, random);
+        } else if (layout == Layout.URBAN_DISTRICT) {
+            ground();
+            clearApproach(-r);
+            clearApproach(r);
+            new UrbanDistrict(this).build(post, random);
         } else {
             if (offshore) deck();
             else if (layout != Layout.TRENCH_NETWORK) {
@@ -380,7 +400,8 @@ final class MilitarySiteLayout {
 
     private void clearApproach(int edge) {
         int direction = Integer.signum(edge);
-        int lanes = layout == Layout.REGIONAL_TOWN || layout == Layout.FORWARD_BASE ? 3 : 1;
+        int lanes = layout == Layout.URBAN_DISTRICT ? 4
+                : layout == Layout.REGIONAL_TOWN || layout == Layout.FORWARD_BASE ? 3 : 1;
         for (int step = 1; step <= 7; step++) for (int px = -lanes - 1; px <= lanes + 1; px++) {
             int pz = edge + direction * step;
             int wx = x + rotateX(px, pz, turn), wz = z + rotateZ(px, pz, turn);
@@ -1643,6 +1664,8 @@ final class MilitarySiteLayout {
     }
 
     private int facing(int direction) { return new int[]{2, 5, 3, 4}[(direction + turn) & 3]; }
+
+    int stairFacing(int direction) { return new int[]{3, 0, 2, 1}[(direction + turn) & 3]; }
 
     private void loot(Random random) {
         if (site.loot.length == 0) return;

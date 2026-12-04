@@ -88,6 +88,7 @@ final class NpcDialogue {
     private static String placeKey(String layout) {
         switch (layout) {
             case "farm": case "lodge": case "market": case "regional_town": case "supply_town": case "forward_base": case "wilderness":
+            case "urban_district":
                 return layout;
             default: return "settlement";
         }

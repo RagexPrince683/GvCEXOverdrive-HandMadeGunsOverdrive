@@ -107,6 +107,7 @@ public final class Occupation extends CampObjAndPos {
         MilitarySites.Definition definition = MilitarySites.definition(type);
         if (definition == null) return 0;
         switch (definition.layout) {
+            case "URBAN_DISTRICT": return footprint >= 36 ? 7 : 4;
             case "REGIONAL_TOWN": return 5;
             case "DEPOT": case "SUPPLY_TOWN": case "FORWARD_BASE": return 3;
             case "FARM": case "MARKET": case "CONTRACT_YARD": case "BREACH": return 2;

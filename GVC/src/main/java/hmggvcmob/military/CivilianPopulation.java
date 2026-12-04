@@ -23,6 +23,7 @@ final class CivilianPopulation {
                 || MilitaryRelations.permanentlyHostile(post.civilization())) return 0;
         int count;
         switch (layout(post)) {
+            case "URBAN_DISTRICT": count = post.footprint >= 36 ? MAX_RESIDENTS : 12; break;
             case "REGIONAL_TOWN": count = 16; break;
             case "MARKET": case "SUPPLY_TOWN": count = 6; break;
             case "FARM": count = 3; break;
@@ -32,7 +33,7 @@ final class CivilianPopulation {
         }
         if (NoMansLand.frontierAt(world, post.flagPos[0], post.flagPos[2])) count = Math.min(1, count);
         if (count == 0 || MilitaryConfig.civilianPopulationPercent == 0) return 0;
-        return Math.max(1, count * MilitaryConfig.civilianPopulationPercent / 100);
+        return Math.min(MAX_RESIDENTS, Math.max(1, count * MilitaryConfig.civilianPopulationPercent / 100));
     }
 
     static void update(World world, Occupation post, long now, WorldSavedData_Flag data) {

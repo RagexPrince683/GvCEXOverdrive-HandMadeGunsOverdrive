@@ -25,7 +25,7 @@ import java.util.Map;
 
 public final class RenderMilitaryUnit extends RenderInfantry implements IResourceManagerReloadListener {
     private static final String[] ROLES = {"infantry", "officer", "specialist", "guard", "crew", "trader"};
-    private static final ResourceLocation FALLBACK = resource("pmc");
+    private static final ResourceLocation FALLBACK = NpcClothing.FALLBACK;
     private final Map<String, BufferedImage> bases = new LinkedHashMap<>();
     private final Map<String, ResourceLocation> uniforms = new LinkedHashMap<String, ResourceLocation>(48, .75F, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<String, ResourceLocation> eldest) {
@@ -36,7 +36,12 @@ public final class RenderMilitaryUnit extends RenderInfantry implements IResourc
     };
 
     public RenderMilitaryUnit() {
-        super(new UniformModel());
+        this(new UniformModel());
+    }
+
+    private RenderMilitaryUnit(UniformModel model) {
+        super(model);
+        model.renderer = this;
         ((IReloadableResourceManager)Minecraft.getMinecraft().getResourceManager()).registerReloadListener(this);
     }
 
@@ -48,11 +53,40 @@ public final class RenderMilitaryUnit extends RenderInfantry implements IResourc
         if (!MilitaryRelations.factions().contains(faction)) return FALLBACK;
         int variant = civilian ? ((EntityMilitaryTrader)entity).clothing() : unit.uniform();
         int face = civilian ? ((EntityMilitaryTrader)entity).appearance() : unit.appearance();
+        int details = civilian ? ((EntityMilitaryTrader)entity).appearanceDetails() : unit.appearanceDetails();
         boolean female = femaleAppearance(entity);
+        if (civilian) {
+            EntityMilitaryTrader trader = (EntityMilitaryTrader)entity;
+            BufferedImage clothing = merchantWardrobe(trader);
+            if (clothing != null) {
+                String shop = trader.displayRole();
+                return uniforms.computeIfAbsent("merchant/" + faction + "/" + shop + "/" + variant + "/" + face + "/" + female + "/" + details,
+                        key -> merchantTexture(clothing, faction, shop, variant, face, female ? 1 : 0, details));
+            }
+        }
         int role = civilian ? 5 : Math.min(4, unit.uniformRole());
         int color = unit != null && "independent".equals(faction) ? unit.uniformColor() : 0;
-        return uniforms.computeIfAbsent(faction + "/" + variant + "/" + face + "/" + female + "/" + role + "/" + color,
-                key -> texture(faction, variant, face, female, role, color));
+        return uniforms.computeIfAbsent(faction + "/" + variant + "/" + face + "/" + female + "/" + role + "/" + color + "/" + details,
+                key -> texture(faction, variant, face, female, role, color, details));
+    }
+
+    private BufferedImage merchantWardrobe(EntityMilitaryTrader trader) {
+        String role = trader.displayRole();
+        if (!"general".equals(role) && !"resources".equals(role)) return null;
+        BufferedImage clothing = load("civilians/" + trader.displayFaction());
+        return CivilianWardrobe.valid(clothing) ? clothing : null;
+    }
+
+    private ResourceLocation merchantTexture(BufferedImage clothing, String culture, String shop, int variant,
+                                             int face, int category, int details) {
+        BufferedImage faces = load("civilians/" + NpcPortrait.ASSET);
+        if (!NpcPortrait.valid(faces)) return FALLBACK;
+        BufferedImage sprite = new BufferedImage(NpcClothing.WIDTH, NpcClothing.HEIGHT, BufferedImage.TYPE_INT_ARGB);
+        NpcPortrait portrait = new NpcPortrait(category, face, details, false);
+        CivilianWardrobe.merchant(culture, shop, variant, portrait.outfit).paint(sprite, clothing, category, portrait.skin);
+        portrait.paint(sprite, faces, false);
+        if (category == 1) NpcChest.texture(sprite);
+        return Minecraft.getMinecraft().getTextureManager().getDynamicTextureLocation("gvco_merchant", new DynamicTexture(sprite));
     }
 
     @Override public void onResourceManagerReload(IResourceManager manager) {
@@ -63,32 +97,26 @@ public final class RenderMilitaryUnit extends RenderInfantry implements IResourc
         bases.clear();
     }
 
-    private ResourceLocation texture(String faction, int variant, int face, boolean female, int role, int color) {
+    private ResourceLocation texture(String faction, int variant, int face, boolean female, int role, int color, int details) {
         String style = "independent".equals(faction) ? "free_company" : faction;
         BufferedImage uniform = load("uniforms/" + style + "/" + ROLES[role]);
         if (uniform == null) uniform = load("uniforms/free_company/" + ROLES[role]);
-        BufferedImage faces = load("uniforms/faces");
-        if (uniform == null || faces == null || uniform.getWidth() != 64 || uniform.getHeight() != 64
-                || faces.getWidth() < 64 || faces.getHeight() < 128) return FALLBACK;
-        BufferedImage sprite = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage faces = load("civilians/" + NpcPortrait.ASSET);
+        if (uniform == null || uniform.getWidth() != 64
+                || uniform.getHeight() != 32 && uniform.getHeight() != 64 || !NpcPortrait.valid(faces)) return FALLBACK;
+        BufferedImage sprite = new BufferedImage(NpcClothing.WIDTH, NpcClothing.HEIGHT, BufferedImage.TYPE_INT_ARGB);
         boolean cinder = "cinder_raiders".equals(faction);
         int terrain = variant / 2;
-        int faceRow = (face + (female && faces.getHeight() >= 256 ? 8 : 0)) * 16;
-        int skin = faces.getRGB(0, faceRow);
-        if ((skin >>> 24) == 0) skin = faces.getRGB(10, faceRow + 12);
-        for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {
+        NpcPortrait portrait = new NpcPortrait(female ? 1 : 0, face, details, role != 5);
+        for (int y = 0; y < uniform.getHeight(); y++) for (int x = 0; x < 64; x++) {
             int pixel = uniform.getRGB(x, y);
-            if (!cinder && pixel == 0xFFFF00FF) pixel = skin;
-            else if (!cinder && y < 16 && (pixel >>> 24) == 0 && (x < 32 || role == 5)) {
-                if (x != 0 || y != 0) pixel = faces.getRGB(x, faceRow + y);
-            }
-            else if (!cinder && y >= 16 && (pixel >>> 24) != 0) pixel = layer(pixel, terrain, color, x, y);
+            if (!cinder && pixel == NpcClothing.SKIN_KEY) pixel = 0xff000000 | portrait.skin;
+            else if (y >= 16 && (pixel >>> 24) != 0) pixel = layer(pixel, cinder ? 0 : terrain, color, x, y, variant);
             sprite.setRGB(x, y, pixel);
         }
-        if (female) {
-            NpcHair.texture(sprite, faces, faceRow);
-            NpcChest.texture(sprite);
-        }
+        NpcClothing.expandLegacyLimbs(sprite, false);
+        if (!cinder) portrait.paint(sprite, faces, role != 5);
+        if (female) NpcChest.texture(sprite);
         return Minecraft.getMinecraft().getTextureManager().getDynamicTextureLocation("gvco_uniform", new DynamicTexture(sprite));
     }
 
@@ -102,24 +130,18 @@ public final class RenderMilitaryUnit extends RenderInfantry implements IResourc
         });
     }
 
-    private static int layer(int pixel, int terrain, int charter, int x, int y) {
+    private static int layer(int pixel, int terrain, int charter, int x, int y, int variant) {
         int r = pixel >> 16 & 255, g = pixel >> 8 & 255, b = pixel & 255;
-        if (charter != 0 && y == 22 && x >= 46 && x <= 47) return (pixel & 0xFF000000) | charter;
+        if (charter != 0 && (y == 22 || y == 38) && x >= 46 && x <= 47) return (pixel & 0xFF000000) | charter;
+        if ((variant & 1) != 0 && y >= 34 && r + g + b < 225) pixel = NpcClothing.tint(pixel, 0xa0947b, 3);
         // Keep leather, equipment and insignia legible across terrain variants.
         if (r + g + b < 145 || Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b)) > 95) return pixel;
-        if (terrain == 1) return tint(pixel, 0xB0B0A7, 4);
-        if (terrain == 2) return tint(pixel, 0x9C896D, 6);
-        if (terrain == 3 || terrain == 4) return tint(pixel, 0x526252, 9);
+        if (terrain == 1) return NpcClothing.tint(pixel, 0xB0B0A7, 4);
+        if (terrain == 2) return NpcClothing.tint(pixel, 0x9C896D, 6);
+        if (terrain == 3 || terrain == 4) return NpcClothing.tint(pixel, 0x526252, 6);
+        if (terrain == 5 || terrain == 7) return NpcClothing.tint(pixel, 0x607279, 3);
+        if (terrain == 6) return NpcClothing.tint(pixel, 0x9a8a65, 3);
         return pixel;
-    }
-
-    private static int tint(int pixel, int material, int amount) {
-        int rgb = pixel & 0xFF000000;
-        for (int shift = 0; shift < 24; shift += 8) {
-            int channel = (pixel >> shift & 255) * (16 - amount) + (material >> shift & 255) * amount;
-            rgb |= (channel / 16) << shift;
-        }
-        return rgb;
     }
 
     private static ResourceLocation resource(String name) { return new ResourceLocation("gvcmob:textures/mob/" + name + ".png"); }
@@ -130,18 +152,33 @@ public final class RenderMilitaryUnit extends RenderInfantry implements IResourc
     }
 
     private static final class UniformModel extends GVCModelGuerrilla {
+        private RenderMilitaryUnit renderer;
         private final ModelRenderer chest = NpcChest.attach(this);
         private final NpcHair hair = new NpcHair(this);
+        private final NpcClothing clothes = new NpcClothing(this, false);
+
+        UniformModel() { super(0, 0, NpcClothing.WIDTH, NpcClothing.HEIGHT); }
 
         @Override public void render(Entity entity, float time, float stride, float age, float yaw, float pitch, float scale) {
+            EntityLiving living = (EntityLiving)entity;
             boolean female = femaleAppearance(entity);
-            chest.showModel = female && ((EntityLiving)entity).getEquipmentInSlot(3) == null;
-            int face = -1;
-            if (female && ((EntityLiving)entity).getEquipmentInSlot(4) == null) {
-                if (entity instanceof EntityMilitaryTrader) face = ((EntityMilitaryTrader)entity).appearance();
-                else if (((EntityMilitaryUnit)entity).uniformRole() != 4) face = ((EntityMilitaryUnit)entity).appearance();
+            boolean armor = living.getEquipmentInSlot(3) != null;
+            chest.showModel = female && !armor;
+            clothes.armor(armor, living.getEquipmentInSlot(2) != null, living.getEquipmentInSlot(1) != null);
+            EntityMilitaryUnit unit = entity instanceof EntityMilitaryUnit ? (EntityMilitaryUnit)entity : null;
+            int details = unit == null ? ((EntityMilitaryTrader)entity).appearanceDetails() : unit.appearanceDetails();
+            clothes.civilianLayers(false, false);
+            if (unit == null) {
+                EntityMilitaryTrader trader = (EntityMilitaryTrader)entity;
+                if (renderer.merchantWardrobe(trader) != null) {
+                    int variant = trader.clothing();
+                    CivilianWardrobe.merchant(trader.displayFaction(), trader.displayRole(), variant, details >>> 14 & 3)
+                            .layers(clothes, variant >>> 1, armor || living.getEquipmentInSlot(2) != null);
+                }
             }
-            hair.style(face, false);
+            boolean covered = living.getEquipmentInSlot(4) != null || unit != null
+                    && (unit.uniformRole() == 4 || "cinder_raiders".equals(unit.faction()));
+            hair.style(NpcPortrait.haircut(female ? 1 : 0, details, unit != null), female, false, covered, unit != null, !armor);
             super.render(entity, time, stride, age, yaw, pitch, scale);
         }
     }

@@ -5,57 +5,97 @@ import net.minecraft.client.model.ModelRenderer;
 
 import java.awt.image.BufferedImage;
 
-/** Hair beyond the head cube. The colors come from unused texels in the selected face cell. */
+/** Strands and gathered hair move with the animated head. Headgear uses the regular head shell. */
 final class NpcHair {
-    private final ModelRenderer left, right, braid, bun;
+    private static final int V = 16;
+    private final ModelRenderer lock, bun, pony, sweep;
+    private final ModelRenderer waves, shoulder, frontLock, secondLock, plait, ponyLength;
 
     NpcHair(ModelBiped model) {
-        left = add(model, 32, -4.45F, -2.35F, -.6F, 2, 5, 2);
-        right = add(model, 40, 2.45F, -2.35F, -.5F, 2, 5, 2);
-        braid = add(model, 48, 2.85F, -1F, -2.85F, 1, 6, 1);
-        bun = add(model, 52, -1.75F, -5.75F, 3.75F, 4, 3, 2);
+        this(model, false);
+    }
+
+    NpcHair(ModelBiped model, boolean child) {
+        lock = add(model, 64, -4.25F, -2.6F, -2.9F, 2, 4, 2);
+        bun = add(model, 84, -1.9F, -6F, 3.6F, 4, 3, 3);
+        pony = add(model, 98, -.9F, -3.8F, 3.75F, 2, 7, 2);
+        sweep = add(model, 106, -3.5F, -8.36F, -3.5F, 5, 2, 4);
+        waves = drape(model, 64, -3.5F, -.5F, 1.55F, 7, child ? 7 : 10, 2);
+        frontLock = drape(model, 82, 2.1F, -.4F, -3.3F, 2, child ? 5 : 8, 1);
+        secondLock = drape(model, 88, -3.8F, -.4F, -3.3F, 2, child ? 4 : 6, 1);
+        shoulder = drape(model, 94, -3, -.55F, 1.6F, 6, child ? 4 : 6, 2);
+        plait = drape(model, 110, 2.95F, -.4F, -3.65F, 1, child ? 5 : 9, 1);
+        ponyLength = drape(model, 114, -.9F, -.6F, 2.85F, 2, child ? 5 : 8, 1);
     }
 
     private static ModelRenderer add(ModelBiped model, int u, float x, float y, float z, int width, int height, int depth) {
-        ModelRenderer part = new ModelRenderer(model, u, 48);
+        ModelRenderer part = new ModelRenderer(model, u, V);
         part.addBox(x, y, z, width, height, depth);
         model.bipedHead.addChild(part);
         return part;
     }
 
-    void style(int face, boolean child) {
-        left.showModel = face == 0 || face == 3 || face == 5;
-        right.showModel = face == 0 || face == 5 || face == 7;
-        braid.showModel = !child && (face == 2 || face == 7);
-        bun.showModel = face == 4 || face == 6 || child && face == 2;
+    private static ModelRenderer drape(ModelBiped model, int u, float x, float y, float z, int width, int height, int depth) {
+        ModelRenderer part = new ModelRenderer(model, u, 44);
+        part.addBox(x, y, z, width, height, depth);
+        model.bipedBody.addChild(part);
+        return part;
     }
 
-    static void texture(BufferedImage sprite, BufferedImage faces, int row) {
-        int base = faces.getRGB(1, row), light = faces.getRGB(2, row), shadow = faces.getRGB(3, row);
-        int tie = faces.getRGB(4, row);
-        if ((base >>> 24) == 0) {
-            // Legacy resource packs have no hair palette or geometry in this region.
-            for (int y = 48; y < 56; y++) for (int x = 32; x < 64; x++) sprite.setRGB(x, y, 0);
-            return;
+    void style(int cut, boolean female, boolean child, boolean covered, boolean service, boolean bodyHair) {
+        // Adult female cuts use the skin layers. Service cuts use their compact versions.
+        if (female && !child) cut = -1;
+        lock.showModel = !covered && female && (cut == 0 || cut == 3 || cut == 4);
+        bun.showModel = !covered && female && (cut == 5 || child && cut == 7);
+        pony.showModel = !covered && !service && female && cut == 6;
+        sweep.showModel = !covered && !service && !female && (cut == 2 || cut == 3 || cut == 4);
+        boolean drape = !covered && !service && female && bodyHair;
+        waves.showModel = drape && cut == 4;
+        shoulder.showModel = drape && cut == 3;
+        frontLock.showModel = drape && cut == 4;
+        secondLock.showModel = drape && (cut == 3 || cut == 4);
+        plait.showModel = drape && cut == 7;
+        ponyLength.showModel = drape && cut == 6;
+    }
+
+    static void texture(BufferedImage sprite, int hair, int tie) {
+        strands(sprite, 64, 2, 4, 2, hair, 0);
+        strands(sprite, 84, 4, 3, 3, hair, 0);
+        strands(sprite, 98, 2, 7, 2, hair, tie);
+        strands(sprite, 106, 5, 2, 4, hair, 0);
+        flow(sprite, 64, 7, 10, 2, hair, 0);
+        flow(sprite, 82, 2, 8, 1, hair, 0);
+        flow(sprite, 88, 2, 6, 1, hair, 0);
+        flow(sprite, 94, 6, 6, 2, hair, 0);
+        flow(sprite, 110, 1, 9, 1, hair, tie);
+        flow(sprite, 114, 2, 8, 1, hair, 0);
+    }
+
+    private static void flow(BufferedImage sprite, int u, int width, int height, int depth, int hair, int tie) {
+        int v = 44, stride = width + depth;
+        for (int y = 0; y < depth; y++) for (int x = 0; x < width * 2; x++) {
+            sprite.setRGB(u + depth + x, v + y, NpcPortrait.tone(hair, x < width ? 8 : -7));
         }
-        fabric(sprite, 32, 2, 5, 2, base, light, shadow, 0);
-        fabric(sprite, 40, 2, 5, 2, base, light, shadow, 0);
-        fabric(sprite, 48, 1, 6, 1, base, light, shadow, tie);
-        fabric(sprite, 52, 4, 3, 2, base, light, shadow, 0);
+        for (int y = 0; y < height; y++) for (int x = 0; x < stride * 2; x++) {
+            int face = x % stride;
+            int sweep = width > 2 ? (face + (y > 3 ? 1 : 0) + (y > 7 ? 1 : 0)) % 5 : (x + y / 3) % 5;
+            int shade = sweep == 1 ? 19 : sweep == 0 ? -12 : sweep == 2 ? 11 : 2;
+            if (y == height - 1) shade -= 8;
+            if (tie != 0) shade = (x + y) % 2 == 0 ? 15 : -5;
+            sprite.setRGB(u + x, v + depth + y, tie != 0 && y == height - 2 ? tie : NpcPortrait.tone(hair, shade));
+        }
     }
 
-    private static void fabric(BufferedImage sprite, int u, int width, int height, int depth,
-                               int base, int light, int shadow, int tie) {
-        int v = 48;
+    private static void strands(BufferedImage sprite, int u, int width, int height, int depth, int base, int tie) {
         for (int y = 0; y < depth; y++) for (int x = 0; x < width; x++) {
-            sprite.setRGB(u + depth + x, v + y, light);
-            sprite.setRGB(u + depth + width + x, v + y, shadow);
+            sprite.setRGB(u + depth + x, V + y, NpcPortrait.tone(base, 19 - x * 4));
+            sprite.setRGB(u + depth + width + x, V + y, NpcPortrait.tone(base, -9));
         }
         for (int y = 0; y < height; y++) for (int x = 0; x < 2 * (width + depth); x++) {
-            int color = x % 3 == 1 ? light : x % 3 == 0 ? shadow : base;
-            if (y == height - 1 || (y + x) % 5 == 0) color = base;
-            if (tie != 0 && y == height - 2) color = tie;
-            sprite.setRGB(u + x, v + depth + y, color);
+            int shade = (x + y / 3) % 3 == 1 ? 18 : x % 3 == 0 ? -9 : 5;
+            if (y == height - 1) shade -= 9;
+            int pixel = tie != 0 && y == 0 ? tie : NpcPortrait.tone(base, shade);
+            sprite.setRGB(u + x, V + depth + y, pixel);
         }
     }
 }

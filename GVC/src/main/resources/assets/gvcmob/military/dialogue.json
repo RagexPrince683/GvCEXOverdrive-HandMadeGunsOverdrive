@@ -127,6 +127,10 @@
       "gvc.dialogue.line.place.regional_town.1",
       "gvc.dialogue.line.place.regional_town.2"
     ],
+    "place.urban_district": [
+      "gvc.dialogue.line.place.urban_district.1",
+      "gvc.dialogue.line.place.urban_district.2"
+    ],
     "place.farm": [
       "gvc.dialogue.line.place.farm.1",
       "gvc.dialogue.line.place.farm.2"
@@ -258,6 +262,9 @@
     "child.place.regional_town": [
       "gvc.dialogue.line.child.place.regional_town.1",
       "gvc.dialogue.line.child.place.regional_town.2"
+    ],
+    "child.place.urban_district": [
+      "gvc.dialogue.line.child.place.urban_district.1"
     ],
     "child.place.farm": [
       "gvc.dialogue.line.child.place.farm.1",
