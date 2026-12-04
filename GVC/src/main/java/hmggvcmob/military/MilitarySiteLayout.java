@@ -140,7 +140,7 @@ final class MilitarySiteLayout {
         int grade = samples[samples.length / 2];
         int floor = sea ? water + 4 : dryRig ? grade + 4 : grade;
         boolean town = "REGIONAL_TOWN".equals(site.layout) || "CINDER_CITADEL".equals(site.layout);
-        int rise = site.slope + (town ? 4 : 0);
+        int rise = site.slope + (town || urban ? 4 : 0);
         if (!sea && (highestPocket > grade || grade - samples[0] > rise
                 || samples[samples.length - 1] - grade > rise)) return null;
         if (dryRig && samples[0] != samples[samples.length - 1]) return null;
@@ -400,6 +400,7 @@ final class MilitarySiteLayout {
 
     private void clearApproach(int edge) {
         int direction = Integer.signum(edge);
+        int startGrade = floor + (layout == Layout.URBAN_DISTRICT ? UrbanDistrict.gateGrade(this, edge) : 0);
         int lanes = layout == Layout.URBAN_DISTRICT ? 4
                 : layout == Layout.REGIONAL_TOWN || layout == Layout.FORWARD_BASE ? 3 : 1;
         for (int step = 1; step <= 7; step++) for (int px = -lanes - 1; px <= lanes + 1; px++) {
@@ -414,8 +415,8 @@ final class MilitarySiteLayout {
             for (int dy = bottom + 1; dy <= top; dy++) {
                 if (vegetation(world, wx, dy, wz)) world.setBlock(wx, dy, wz, Blocks.air, 0, 2);
             }
-            if (Math.abs(px) <= lanes && Math.abs(bottom - floor) <= step + 3) {
-                int grade = Math.max(floor - step, Math.min(floor + step, bottom));
+            if (Math.abs(px) <= lanes && Math.abs(bottom - startGrade) <= step + 3) {
+                int grade = Math.max(startGrade - step, Math.min(startGrade + step, bottom));
                 if (Math.abs(grade - bottom) > 3) continue;
                 for (int y = bottom; y < grade; y++) world.setBlock(wx, y, wz, frame, 0, 2);
                 for (int y = grade + 1; y <= bottom; y++) {

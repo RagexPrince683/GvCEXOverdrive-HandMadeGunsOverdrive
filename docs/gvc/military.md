@@ -7,7 +7,7 @@ For regional locations, trader commerce, and faction contracts, see [Factions an
 
 ## Recruiting and commanding
 
-Open your inventory and choose **Military** in the upper right, or run `/military`. **Overview** shows your army’s readiness, upkeep per Minecraft day, and estimated reserves. **Personnel** lets you scroll, filter by status, group identical units, and select a soldier for their assignments and equipment. **Factions** shows standing, discounts, allegiance, faction relationships, and the status of a nearby settlement.
+Open your inventory and choose **Military** in the upper right, or run `/military`. **Overview** shows your army’s readiness, upkeep per Minecraft day, and estimated reserves. **Personnel** lets you scroll, filter by status, group identical units, and select a soldier for their assignments and equipment. **Factions** opens the Faction Field Atlas. Press **M** from the world to open it directly. Alignment shows signed scores, current standings, thresholds, trade and recruitment access. Factions shows each faction's doctrine, diplomacy and civilian policy. Regions, Settlements and Sites list local discoveries. Carry a Regional Atlas to see them on the Map. The location HUD appears inside the bounds of a settlement.
 
 Open the **Field Manual** from Overview or run `/military manual`. You can also craft the manual with a book and paper. Its searchable chapters cover your first recruit, orders, formation management, standing, allegiance, and settlement capture. The command chapter displays your current activation keys.
 
@@ -53,7 +53,7 @@ The command wheel follows the press-and-hold selection pattern used in Battlefie
 
 A flag anchors a permanent post record. The record keeps its faction, any saved player owner, boundary, trader stations, reinforcement schedule, and garrison and patrol squad IDs. Native camps and compatible structure packs use the same record. Raid supply beacons retain their raid and resupply behavior. A settlement works while its flag chunk is loaded. Reinforcement waves need a nearby player and use saved squad membership to enforce their caps.
 
-Right-click a capturable beacon to open the **Outpost** page of the Field Atlas. Select **Start capture** and hold within twelve blocks. Takeover has two phases. Lowering the defending colours and raising your own each take 30 seconds at one point of net pressure. Nearby friendly players and units add pressure, defenders subtract it, and the multiplier is capped at four. A tie or competing assault pauses progress. An empty position only needs the raising phase. Leaving for ten seconds or choosing **Cancel capture** resets the attempt. Hostile NPC formations can also capture a beacon.
+Right-click a capturable beacon to open its listing in the Faction Field Atlas. Use **Settlements** or **Sites** to return to it. Select **Start capture** and hold within twelve blocks. Takeover has two phases. Lowering the defending colours and raising your own each take 30 seconds at one point of net pressure. Nearby friendly players and units add pressure, defenders subtract it, and the multiplier is capped at four. A tie or competing assault pauses progress. An empty position only needs the raising phase. Leaving for ten seconds or choosing **Cancel capture** resets the attempt. Hostile NPC formations can also capture a beacon.
 
 The phase timings follow the Forge 1.7.10 City Center implementation in XenoFactions. GVC applies unit pressure to an existing beacon through its own occupation system. [XenoFactions City Center source](https://github.com/mchelioverdrive/Xenofactions-Multiversion/blob/09066c4/versions/1.7.10/src/main/java/com/hfr/tileentity/clowder/TileEntityFlag.java)
 
@@ -174,7 +174,7 @@ The config accepts food entries in mod:item or mod:item@metadata form, with =poi
 
 ## Reputation and allegiance
 
-Faction identity follows soldiers and stations. Player standing determines which trades, contracts and pledges are available. Insurgency standing starts neutral. Cinder standing stays permanently hostile. Faction-to-faction scores use symmetric `faction,faction=score` entries under `Military.Occupation.factionRelations`. War opponents can award reputation for defeating a soldier, while the defeated faction applies losses. Target tier, class and rank affect the amount. A soldier can retaliate against a recent attacker independently of long-term standing.
+Faction identity follows soldiers and stations. Player standing determines which trades, contracts and pledges are available. Insurgency standing starts neutral. Cinder standing stays permanently hostile. Faction-to-faction scores use symmetric `faction,faction=score` entries under `Military.Occupation.factionRelations`. War opponents can award reputation for defeating a soldier, while the defeated faction applies losses. Target tier, class and rank affect the amount. A soldier can retaliate against a recent attacker independently of long-term standing. A faction's `civilianPolicy` in `factions.json` governs its soldiers and its reaction to the player killing an enemy resident. `ENCOURAGED` gives alignment and makes enemy residents eligible targets. `ALLOWED` leaves alignment unchanged, and `DISALLOWED` applies a loss. Troops with either of the latter policies spare residents. The victim's own faction records a loss, and its policy is used when evaluating kills of its enemies. The existing attribution and reward limits still apply. Older faction overrides inherit their built-in policy. Custom factions default to `DISALLOWED`.
 
 | Minimum reputation | Standing | Highest recruitment tier | Discount |
 | ---: | --- | ---: | ---: |
@@ -188,7 +188,7 @@ Faction identity follows soldiers and stations. Player standing determines which
 
 Free Company’s basic Rifleman is tier 2. Its faction definition sets `entryTier` to 2 so Friendly players can hire it. Other bundled factions use tier 1.
 
-A trader’s **Allegiance** panel shows eligibility. Pledge or switch there after reaching the faction threshold. Renounce from **Factions**. The server allows one pledge at a time. Leaving costs reputation with the old faction and starts a cooldown. Existing hired personnel and previously captured faction territory stay with their respective owners. Membership can add discounts, access to exclusive presets, permission to claim settlements, and use of eligible military infrastructure. Recruitment always costs at least one coin.
+A trader’s **Allegiance** panel shows eligibility. Pledge or switch there after reaching the faction threshold. Renounce from **Alignment**. The server allows one pledge at a time. Leaving costs reputation with the old faction and starts a cooldown. Existing hired personnel and previously captured faction territory stay with their respective owners. Membership can add discounts, access to exclusive presets, permission to claim settlements, and use of eligible military infrastructure. Recruitment always costs at least one coin.
 
 | Military.Reputation option | Default |
 | --- | --- |

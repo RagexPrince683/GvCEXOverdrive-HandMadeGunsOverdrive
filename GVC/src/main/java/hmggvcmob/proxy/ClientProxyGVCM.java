@@ -1,9 +1,7 @@
 package hmggvcmob.proxy;
 import cpw.mods.fml.client.registry.ClientRegistry;
 import cpw.mods.fml.common.registry.GameRegistry;
-import cpw.mods.fml.common.FMLCommonHandler;
 import hmggvcmob.event.EventRenderPlatoonInfo;
-import hmggvcmob.event.GVCMRenderSomeEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraftforge.common.MinecraftForge;
@@ -47,13 +45,11 @@ public class ClientProxyGVCM extends CommonSideProxyGVCM {
 	
 	@Override
 	public void registerClientEvents() {
-		GVCMRenderSomeEvent overlay = new GVCMRenderSomeEvent();
-		MinecraftForge.EVENT_BUS.register(overlay);
-		FMLCommonHandler.instance().bus().register(overlay);
 		MinecraftForge.EVENT_BUS.register(new EventRenderPlatoonInfo());
         MinecraftForge.EVENT_BUS.register(new MilitaryClientEvents());
         MinecraftForge.EVENT_BUS.register(new hmggvcmob.military.client.QuestMarkers());
         ArmyCommandScreen.register();
+        hmggvcmob.military.client.TerritoryAtlasScreen.register();
         hmggvcmob.military.client.MilitaryReputationHud.register();
 	}
 

@@ -52,6 +52,7 @@ final class VehicleEngagement {
             }
             if (available == 0) {
                 MilitaryVehicles.trackStation(vehicle, unit, observed);
+                if (contact != null && observed.id == contact.id && Result.LINE.priority > best.priority) best = Result.LINE;
                 detail.append("tracking last observation");
                 continue;
             }
@@ -76,11 +77,13 @@ final class VehicleEngagement {
     }
 
     static boolean permitted(EntityMilitaryUnit unit, Entity target, double infantryRange, long now) {
+        if (unit.getPlatoon().ceasesFire() || unit.getPlatoon().isRouting(now)
+                || target instanceof EntityLivingBase && unit.getMoveToPositionMng().isDisengagedFrom((EntityLivingBase)target)) return false;
         if (MilitaryVehicles.isCombatVehicle(target)) {
-            return MilitaryVehicles.liveCombatVehicle(target) && MilitaryVehicles.hostileVehicle(unit, target)
-                    && !unit.getPlatoon().ceasesFire() && !unit.getPlatoon().isRouting(now);
+            return MilitaryVehicles.liveCombatVehicle(target) && MilitaryVehicles.hostileVehicle(unit, target);
         }
-        return target instanceof EntityLivingBase && AIInfantryTarget.canEngage(unit, (EntityLivingBase)target, infantryRange);
+        // Infantry formation and site movement radii don't limit the reach of a mounted weapon.
+        return target instanceof EntityLivingBase && AIInfantryTarget.valid(unit, (EntityLivingBase)target, infantryRange);
     }
 
     String status() { return status; }

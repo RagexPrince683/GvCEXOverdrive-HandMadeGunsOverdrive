@@ -16,5 +16,71 @@
     "sounds": [
       "Gear_Moving"
     ]
+  },
+  "npc.male.idle": {
+    "category": "neutral",
+    "sounds": [
+      "npc/male/idle1",
+      "npc/male/idle2"
+    ]
+  },
+  "npc.male.hurt": {
+    "category": "neutral",
+    "sounds": [
+      "npc/male/hurt1",
+      "npc/male/hurt2",
+      "npc/male/hurt3"
+    ]
+  },
+  "npc.male.death": {
+    "category": "neutral",
+    "sounds": [
+      "npc/male/death1",
+      "npc/male/death2"
+    ]
+  },
+  "npc.female.idle": {
+    "category": "neutral",
+    "sounds": [
+      "npc/female/idle1",
+      "npc/female/idle2"
+    ]
+  },
+  "npc.female.hurt": {
+    "category": "neutral",
+    "sounds": [
+      "npc/female/hurt1",
+      "npc/female/hurt2",
+      "npc/female/hurt3"
+    ]
+  },
+  "npc.female.death": {
+    "category": "neutral",
+    "sounds": [
+      "npc/female/death1",
+      "npc/female/death2"
+    ]
+  },
+  "npc.child.idle": {
+    "category": "neutral",
+    "sounds": [
+      "npc/child/idle1",
+      "npc/child/idle2"
+    ]
+  },
+  "npc.child.hurt": {
+    "category": "neutral",
+    "sounds": [
+      "npc/child/hurt1",
+      "npc/child/hurt2",
+      "npc/child/hurt3"
+    ]
+  },
+  "npc.child.death": {
+    "category": "neutral",
+    "sounds": [
+      "npc/child/death1",
+      "npc/child/death2"
+    ]
   }
 }

@@ -164,7 +164,7 @@ public final class MilitaryRegions extends WorldSavedData {
     boolean spend(World world, long key, int amount) {
         Region region = establish(world, key);
         long now = world.getTotalWorldTime();
-        int budget = MilitaryConfig.regionalPopulation;
+        int budget = populationLimit(world, key);
         if (region.lastSupply < 0) {
             region.lastSupply = now;
             region.manpower = budget;
@@ -185,16 +185,25 @@ public final class MilitaryRegions extends WorldSavedData {
         return true;
     }
 
+    int populationLimit(World world, long key) {
+        return populationLimit(original(world, key));
+    }
+
+    private static int populationLimit(Region region) {
+        int limit = MilitaryConfig.regionalPopulation;
+        return MilitaryRelations.CINDER.equals(region.civilization) ? Math.min(192, limit + limit / 2) : limit;
+    }
+
     void restoreManpower(long key, int amount) {
         if (amount <= 0) return;
         Region region = regions.get(key);
-        region.manpower = Math.min(MilitaryConfig.regionalPopulation, region.manpower + amount);
+        region.manpower = Math.min(populationLimit(region), region.manpower + amount);
         markDirty();
     }
 
     static final class Region {
         final String civilization, neighbour, biome;
-        long lastSupply = -1, nextPatrol, nextRaid;
+        long lastSupply = -1, nextPatrol, nextRaid, nextVehicle;
         int manpower;
         Region(String civilization, String neighbour, String biome) {
             this.civilization = civilization;
@@ -250,6 +259,7 @@ public final class MilitaryRegions extends WorldSavedData {
             region.manpower = tag.getInteger("Manpower");
             region.nextPatrol = tag.getLong("NextPatrol");
             region.nextRaid = tag.getLong("NextRaid");
+            region.nextVehicle = tag.getLong("NextVehicle");
             regions.put(tag.getLong("Key"), region);
         }
     }
@@ -275,6 +285,7 @@ public final class MilitaryRegions extends WorldSavedData {
             tag.setInteger("Manpower", region.manpower);
             tag.setLong("NextPatrol", region.nextPatrol);
             tag.setLong("NextRaid", region.nextRaid);
+            tag.setLong("NextVehicle", region.nextVehicle);
             entries.appendTag(tag);
         }
         root.setTag("Regions", entries);

@@ -12,6 +12,8 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
+import net.minecraft.block.Block;
+import hmggvcmob.military.NpcVoice;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +22,7 @@ import static handmadevehicle.Utils.canMoveEntity;
 import static hmggvcmob.GVCMobPlus.*;
 
 public class EntitySoBase extends EntitySoBases implements IflagBattler {
+
 
 
 	public EntitySoBase(World par1World) {
@@ -121,5 +124,14 @@ public class EntitySoBase extends EntitySoBases implements IflagBattler {
 			if (!platoonOBJ.hasRoom()) break;
 		}
 	}
+
+
+    @Override protected String getLivingSound() { return NpcVoice.IDLE; }
+    @Override protected String getHurtSound() { return NpcVoice.HURT; }
+    @Override protected String getDeathSound() { return NpcVoice.DEATH; }
+
+    @Override protected void func_145780_a(int x, int y, int z, Block block) {
+        NpcVoice.step(this, x, y, z, block);
+    }
 
 }

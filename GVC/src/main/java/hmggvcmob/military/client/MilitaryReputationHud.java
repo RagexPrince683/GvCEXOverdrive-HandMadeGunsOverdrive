@@ -9,6 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.resources.I18n;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.boss.BossStatus;
 import net.minecraft.nbt.NBTTagCompound;
@@ -28,7 +29,7 @@ public final class MilitaryReputationHud {
     private World world;
     private NBTTagList factions = new NBTTagList();
     private NBTTagList changes = new NBTTagList();
-    private String allegiance = "";
+    private String allegiance = "", settlement = "", settlementFaction = "";
     private int index;
     private int changeTicks;
     private boolean visible = true;
@@ -48,11 +49,14 @@ public final class MilitaryReputationHud {
         INSTANCE.update(world, snapshot);
     }
 
-    public static int nearestSiteY(ScaledResolution resolution, int textWidth) {
-        if (!INSTANCE.draws(Minecraft.getMinecraft()) || BossStatus.statusBarTime > 0) return 5;
-        int screenWidth = resolution.getScaledWidth();
-        int left = (screenWidth - cardWidth(screenWidth)) / 2;
-        return 5 + textWidth >= left ? 36 + INSTANCE.changeRows(resolution, 6) * CHANGE_ROW_HEIGHT : 5;
+    static NBTTagCompound recentChange(String id) {
+        if (INSTANCE.world == Minecraft.getMinecraft().theWorld) {
+            for (int i = 0; i < INSTANCE.changes.tagCount(); i++) {
+                NBTTagCompound change = INSTANCE.changes.getCompoundTagAt(i);
+                if (id.equals(change.getString("Id"))) return change;
+            }
+        }
+        return new NBTTagCompound();
     }
 
     private static int cardWidth(int screenWidth) { return Math.min(190, screenWidth - 32); }
@@ -70,7 +74,10 @@ public final class MilitaryReputationHud {
 
     private void update(World current, NBTTagCompound snapshot) {
         String selected = world == current && factions.tagCount() > 0 ? factions.getCompoundTagAt(index).getString("Id") : "";
-        if (world != current) changeTicks = 0;
+        if (world != current) {
+            changes = new NBTTagList();
+            changeTicks = 0;
+        }
         if (snapshot.hasKey("Changes", 9)) {
             changes = snapshot.getTagList("Changes", 10);
             changeTicks = CHANGE_TICKS;
@@ -78,6 +85,8 @@ public final class MilitaryReputationHud {
         world = current;
         factions = snapshot.getTagList("Factions", 10);
         allegiance = snapshot.getString("Allegiance");
+        settlement = snapshot.getString("SettlementType");
+        settlementFaction = snapshot.getString("SettlementFaction");
         showcase = snapshot.getBoolean("Showcase");
         EventRenderPlatoonInfo.updateAllegiance(current, allegiance);
         int saved = find(selected.isEmpty() ? allegiance : selected);
@@ -117,7 +126,19 @@ public final class MilitaryReputationHud {
     @SubscribeEvent
     public void render(RenderGameOverlayEvent.Post event) {
         Minecraft client = Minecraft.getMinecraft();
-        if (event.type != RenderGameOverlayEvent.ElementType.TEXT || !draws(client)) return;
+        if (event.type != RenderGameOverlayEvent.ElementType.TEXT || client.theWorld != world) return;
+        if (!settlement.isEmpty() && !client.gameSettings.hideGUI && client.currentScreen == null) {
+            FontRenderer font = client.fontRenderer;
+            String name = I18n.format("gvc.military.gui.site." + settlement);
+            String label = I18n.format("gvc.atlas.settlement_hud", name, settlementFaction);
+            int available = draws(client) && BossStatus.statusBarTime <= 0
+                    ? (event.resolution.getScaledWidth() - cardWidth(event.resolution.getScaledWidth())) / 2 - 10
+                    : event.resolution.getScaledWidth() - 10;
+            int y = font.getStringWidth(label) > available && draws(client) && BossStatus.statusBarTime <= 0
+                    ? 36 + changeRows(event.resolution, 6) * CHANGE_ROW_HEIGHT : 5;
+            font.drawStringWithShadow(font.trimStringToWidth(label, event.resolution.getScaledWidth() - 10), 5, y, 0xEEEBDD);
+        }
+        if (!draws(client)) return;
         NBTTagCompound faction = factions.getCompoundTagAt(index);
         FontRenderer font = client.fontRenderer;
         int width = cardWidth(event.resolution.getScaledWidth());
@@ -128,11 +149,12 @@ public final class MilitaryReputationHud {
         String value = (score > 0 ? "+" : "") + score;
         int right = x + width - 12 - font.getStringWidth(value);
         int rows = changeRows(event.resolution, y);
-        Gui.drawRect(x, y, x + width, y + 27 + rows * CHANGE_ROW_HEIGHT, 0xD51A211F);
-        Gui.drawRect(x, y, x + width, y + 1, color);
+        Gui.drawRect(x, y, x + width, y + 27 + rows * CHANGE_ROW_HEIGHT, 0xFF000000 | faction.getInteger("Secondary"));
+        Gui.drawRect(x, y, x + width, y + 1, 0xFF000000 | faction.getInteger("Accent"));
+        FactionInsignia.fromKey(faction.getString("Insignia")).draw(x + 12, y + 4, color);
         font.drawStringWithShadow("<", x + 4, y + 4, 0xAAB9B1);
         font.drawStringWithShadow(">", x + width - 9, y + 4, 0xAAB9B1);
-        font.drawStringWithShadow(font.trimStringToWidth(faction.getString("Name"), Math.max(0, right - x - 19)), x + 13, y + 4, color);
+        font.drawStringWithShadow(font.trimStringToWidth(faction.getString("Name"), Math.max(0, right - x - 30)), x + 26, y + 4, color);
         font.drawStringWithShadow(value, right, y + 4, score < 0 ? 0xE5A08E : 0xF0F4EA);
         font.drawString(font.trimStringToWidth(faction.getString("Standing"), width - 70), x + 13, y + 15, 0xD9E1D8);
         int meterRight = x + width - 12, meterLeft = meterRight - 48, middle = meterLeft + 24;

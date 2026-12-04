@@ -269,8 +269,10 @@ final class VehiclePerception {
             effective = false;
             for (int i = 0; i < shortlist.length && shortlist[i] != null; i++) {
                 Contact contact = shortlist[i];
-                boolean usable = modes != 0 && contact.local
-                        && MilitaryVehicles.stationCanEngage(vehicle, unit, contact.resolveEntity(vehicle.worldObj), modes);
+                Entity candidate = contact.resolveEntity(vehicle.worldObj);
+                boolean usable = modes != 0 && contact.local && candidate != null
+                        && VehicleEngagement.permitted(unit, candidate, Double.POSITIVE_INFINITY, now)
+                        && MilitaryVehicles.stationCanEngage(vehicle, unit, candidate, modes);
                 double score = scores[i] + (usable ? 160 : 0);
                 if (score > bestScore) {
                     best = contact;

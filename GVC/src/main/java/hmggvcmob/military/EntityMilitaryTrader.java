@@ -170,4 +170,9 @@ public final class EntityMilitaryTrader extends EntityCreature {
         tag.setString("MilitaryStation", station);
         tag.setByte("Clothing", (byte)clothing());
     }
+
+    @Override protected String getLivingSound() { return NpcVoice.IDLE; }
+    @Override protected String getHurtSound() { return NpcVoice.HURT; }
+    @Override protected String getDeathSound() { return NpcVoice.DEATH; }
+
 }

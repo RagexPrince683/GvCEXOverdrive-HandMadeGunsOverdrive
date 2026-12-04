@@ -53,14 +53,25 @@ public final class MilitaryOccupation {
         }
     }
 
+    // Called only when a new site is registered. Ordinary save loads retain the original squads.
+    static void populate(World world, Occupation post) {
+        if (!MilitaryConfig.occupation || !post.occupied() || !MilitaryRelations.available(post.faction())) return;
+        reinforce(world, post, false, true);
+        reinforce(world, post, true, true);
+    }
+
     private static void reinforce(World world, Occupation post, boolean patrol) {
+        reinforce(world, post, patrol, false);
+    }
+
+    private static void reinforce(World world, Occupation post, boolean patrol, boolean initial) {
         int limit = patrol ? MilitaryConfig.patrolSize : MilitaryConfig.garrisonSize;
         int siteLimit = post.personnelLimit(patrol);
         if (siteLimit >= 0) limit = Math.min(patrol ? 16 : 24, siteLimit * MilitaryConfig.reinforcementPercent / 100);
         int rate = patrol ? MilitaryConfig.patrolRate : MilitaryConfig.garrisonRate;
-        if (limit == 0 || rate == 0) return;
+        if (limit == 0 || !initial && rate == 0) return;
         PlatoonOBJ team = PlatoonOBJ.find(world, patrol ? post.patrol : post.garrison);
-        int count = Math.min(rate, limit - (team == null ? 0 : team.size()));
+        int count = Math.min(initial ? limit : rate, limit - (team == null ? 0 : team.size()));
         if (count <= 0) return;
         String faction = post.faction();
         List<UnitPresets.Preset> presets = UnitPresets.pool(faction, true);
@@ -68,8 +79,10 @@ public final class MilitaryOccupation {
         if (weight <= 0) return;
         MilitaryRegions regions = MilitaryRegions.get(world);
         long key = regions.key(world, post.flagPos[0], post.flagPos[2]);
-        count = Math.min(count, RegionalForces.room(world, key));
-        if (!RegionalForces.reserve(world, key, count)) return;
+        if (!initial) {
+            count = Math.min(count, RegionalForces.room(world, key));
+            if (!RegionalForces.reserve(world, key, count)) return;
+        }
 
         int spawned = 0;
         for (int i = 0; i < count; i++) {
@@ -77,7 +90,11 @@ public final class MilitaryOccupation {
             ChunkCoordinates spot = patrol || team != null ? null : standingSpace(world, post.guardPoint, unit);
             if (spot == null) spot = findSpace(world, post.flagPos[0], post.flagPos[1], post.flagPos[2],
                     2, 8, false, post.underground ? 1 : 4, unit);
-            if (spot == null) break;
+            if (spot == null && initial && !post.underground && post.footprint > 8) {
+                spot = findSpace(world, post.flagPos[0], post.flagPos[1], post.flagPos[2],
+                        4, Math.min(24, post.footprint), false, 5, unit);
+            }
+            if (spot == null) continue;
             UnitPresets.Preset preset = team == null && !patrol ? UnitPresets.get(post.guardPreset) : null;
             if (preset == null || !faction.equals(preset.faction)) preset = choosePreset(presets, world.rand.nextInt(weight));
             unit.configure(preset, null, post);
@@ -104,7 +121,7 @@ public final class MilitaryOccupation {
                 unit.setPlatoon(team);
             }
         }
-        regions.restoreManpower(key, count - spawned);
+        if (!initial) regions.restoreManpower(key, count - spawned);
     }
 
     private static ChunkCoordinates standingSpace(World world, int[] spot, EntityLiving entity) {

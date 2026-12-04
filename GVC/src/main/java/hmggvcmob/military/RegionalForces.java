@@ -19,7 +19,7 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 public final class RegionalForces {
-    private static final int LEASE = 15000;
+    static final int LEASE = 15000;
     private static final Map<World, Map<Long, Set<UUID>>> ACTIVE = new WeakHashMap<>();
 
     private RegionalForces() {}
@@ -45,7 +45,7 @@ public final class RegionalForces {
     static int room(World world, long key) {
         Map<Long, Set<UUID>> tracked = ACTIVE.get(world);
         Set<UUID> units = tracked == null ? null : tracked.get(key);
-        return MilitaryConfig.regionalPopulation - (units == null ? 0 : units.size());
+        return MilitaryRegions.get(world).populationLimit(world, key) - (units == null ? 0 : units.size());
     }
 
     static boolean reserve(World world, long key, int count) {
@@ -110,6 +110,27 @@ public final class RegionalForces {
                     return;
                 }
             }
+        }
+        if (site == null && NoMansLand.contestedAt(world, x, z)) {
+            String first = state.civilization;
+            String opponent = NoMansLand.opposingSide(world, regions, x, z, first);
+            if (now >= state.nextPatrol && !opponent.isEmpty()) {
+                String side = world.rand.nextBoolean() ? first : opponent;
+                if (deploy(world, key, x, y, z, new MilitaryRegions.Power(side, null), 4, null)) {
+                    state.nextPatrol = now + MilitaryConfig.encounterTicks;
+                    regions.markDirty();
+                }
+            }
+            return;
+        }
+        int vehicleChance = raiding ? MilitaryConfig.cinderVehiclePatrolChance : MilitaryConfig.vehiclePatrolChance;
+        if (site == null && power.owner == null && MilitaryRelations.available(power.faction)
+                && now >= state.nextVehicle && world.rand.nextInt(100) < vehicleChance
+                && (!night || raiding || MilitaryConfig.nightPatrols)
+                && MilitaryVehicles.regionalPatrol(world, key, x, y - 1, z, power.faction, now + LEASE)) {
+            state.nextVehicle = now + (raiding ? LEASE / 2 : LEASE);
+            regions.markDirty();
+            return;
         }
         if (now < state.nextPatrol || !MilitaryRelations.available(power.faction)) return;
         if (night && !raiding && !MilitaryConfig.nightPatrols) return;

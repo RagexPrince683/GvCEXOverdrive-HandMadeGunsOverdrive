@@ -21,7 +21,8 @@ import java.util.UUID;
 
 public final class TerritoryAtlas extends Item {
     public static final int SIDE = 19;
-    public static final int TERRITORY_PAGE = 0, DIRECTORY_PAGE = 1, OUTPOST_PAGE = 2;
+    public static final int TERRITORY_PAGE = 0, DIRECTORY_PAGE = 1, OUTPOST_PAGE = 2,
+            ALIGNMENT_PAGE = 3, REGIONS_PAGE = 4, SETTLEMENTS_PAGE = 5;
     private static Item item;
 
     private TerritoryAtlas() {
@@ -89,19 +90,19 @@ public final class TerritoryAtlas extends Item {
     }
 
     static void send(EntityPlayerMP player, int openPage, String result) {
-        ItemStack held = player.getHeldItem();
-        boolean hasAtlas = held != null && held.getItem() == item;
+        boolean hasAtlas = player.inventory.hasItem(item);
         NBTTagCompound outpost = TerritoryCapture.nearby(player);
+        if (openPage == OUTPOST_PAGE && "SETTLEMENT".equals(outpost.getString("Classification"))) openPage = SETTLEMENTS_PAGE;
         MilitaryEconomy economy = MilitaryEconomy.get();
         MilitaryEconomy.Account existing = economy.findAccount(player.getUniqueID());
-        if (!hasAtlas && outpost.getString("Id").isEmpty() && (existing == null || existing.lastAtlas == null)) return;
+        if (openPage < 0 && outpost.getString("Id").isEmpty() && (existing == null || existing.lastAtlas == null)) return;
         MilitaryEconomy.Account account = economy.account(player.getUniqueID());
         long now = MilitaryEconomy.now();
         boolean refresh = openPage < 0 && result.isEmpty();
         if (refresh && now < account.nextAtlasRefresh) return;
         account.nextAtlasRefresh = now + 18;
         if (hasAtlas) visit(player);
-        NBTTagCompound packet = snapshot(player, account, hasAtlas);
+        NBTTagCompound packet = snapshot(player, account);
         packet.setTag("Outpost", outpost);
         packet.setBoolean("HasAtlas", hasAtlas);
         if (refresh && packet.equals(account.lastAtlas)) return;
@@ -111,11 +112,11 @@ public final class TerritoryAtlas extends Item {
         MilitaryNetwork.send(player, MilitaryNetwork.ATLAS_WINDOW, packet);
     }
 
-    private static NBTTagCompound snapshot(EntityPlayerMP player, MilitaryEconomy.Account account, boolean hasAtlas) {
+    private static NBTTagCompound snapshot(EntityPlayerMP player, MilitaryEconomy.Account account) {
         World world = player.worldObj;
         NBTTagCompound packet = new NBTTagCompound();
         MilitaryRelations.writeFactions(packet, account.owner);
-        if (!hasAtlas || !MilitaryRegions.enabled(world)) return packet;
+        if (!MilitaryRegions.enabled(world)) return packet;
         MilitaryRegions regions = MilitaryRegions.get(world);
         int px = MathHelper.floor_double(player.posX), pz = MathHelper.floor_double(player.posZ);
         int step = step(regions);
@@ -159,6 +160,8 @@ public final class TerritoryAtlas extends Item {
             int sx = Math.floorDiv(post.flagPos[0], step), sz = Math.floorDiv(post.flagPos[2], step);
             if (MilitaryConfig.atlasDiscovery && !known.contains(tile(sx, sz)) || landmarks.tagCount() >= 64) continue;
             NBTTagCompound row = new NBTTagCompound();
+            row.setString("Id", post.id.toString());
+            row.setInteger("Services", post.traders().size());
             row.setInteger("X", post.flagPos[0] - minX * step);
             row.setInteger("Z", post.flagPos[2] - minZ * step);
             row.setString("Type", post.type);
@@ -179,6 +182,20 @@ public final class TerritoryAtlas extends Item {
         packet.setTag("Regions", labels);
         packet.setTag("Landmarks", landmarks);
         return packet;
+    }
+
+    static void writeSettlementLocation(EntityPlayerMP player, NBTTagCompound hud) {
+        World world = player.worldObj;
+        if (MilitarySites.isShowcase(world)) return;
+        int x = MathHelper.floor_double(player.posX), z = MathHelper.floor_double(player.posZ);
+        for (Occupation post : WorldSavedData_Flag.get(world).near(x, z, 128)) {
+            if (post.classification() != Occupation.Classification.SETTLEMENT || !post.contains(player.posX, player.posZ)
+                    || Math.abs(player.posY - post.flagPos[1]) > (post.isUnderground() ? 4 : 32)
+                    || MilitarySites.loadedChunk(world, post.flagPos[0] >> 4, post.flagPos[2] >> 4) == null) continue;
+            hud.setString("SettlementType", post.type);
+            hud.setString("SettlementFaction", powerName(post.faction(), post.owner));
+            break;
+        }
     }
 
     static void readDiscovery(MilitaryEconomy.Account account, NBTTagCompound tag) {

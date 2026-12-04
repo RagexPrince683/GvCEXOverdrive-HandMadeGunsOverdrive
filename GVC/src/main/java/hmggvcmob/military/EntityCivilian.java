@@ -1,6 +1,8 @@
 package hmggvcmob.military;
 
 import hmggvcmob.world.WorldSavedData_Flag;
+import hmggvcmob.entity.util.MoveToPositionMng;
+import net.minecraft.pathfinding.PathEntity;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityCreature;
 import net.minecraft.entity.EntityLiving;
@@ -164,6 +166,12 @@ public final class EntityCivilian extends EntityCreature {
     boolean inDanger() { return ticksExisted < dangerUntil; }
 
     private void moveAround(Occupation post) {
+        PathEntity pathInUse = getNavigator().getPath();
+        if (pathInUse != null && !pathInUse.isFinished() && MoveToPositionMng.unsafeSegment(this, pathInUse.getPosition(this))) {
+            getNavigator().clearPathEntity();
+            getMoveHelper().setMoveTo(posX, boundingBox.minY, posZ, 0);
+            nextMove = ticksExisted;
+        }
         Entity threat = nearestThreat();
         if (threat != null) dangerUntil = ticksExisted + 100;
         boolean night = !worldObj.isDaytime();
@@ -183,7 +191,8 @@ public final class EntityCivilian extends EntityCreature {
             if (hiding) getNavigator().clearPathEntity();
             return;
         }
-        getNavigator().tryMoveToXYZ(spot.posX + .5, spot.posY, spot.posZ + .5, threat == null ? .72 : 1.25);
+        PathEntity path = MoveToPositionMng.safePath(this, spot.posX, spot.posY, spot.posZ, 16);
+        getNavigator().setPath(path, threat == null ? .72 : 1.25);
     }
 
     private Entity nearestThreat() {
@@ -203,6 +212,7 @@ public final class EntityCivilian extends EntityCreature {
 
     private boolean dangerous(EntityLivingBase entity) {
         if (entity == recentAttacker || entity instanceof IMob) return true;
+        if (entity instanceof EntityCivilian) return false;
         if (entity instanceof EntityPlayer) return MilitaryRelations.hostileToPlayer(entity.getUniqueID(), faction());
         String armed = MilitaryRelations.faction(entity);
         return MilitaryRelations.atWar(faction(), armed) || entity instanceof EntityLiving
@@ -268,4 +278,9 @@ public final class EntityCivilian extends EntityCreature {
         dataWatcher.updateObject(26, tag.getString("Occupation"));
         resize();
     }
+
+    @Override protected String getLivingSound() { return NpcVoice.IDLE; }
+    @Override protected String getHurtSound() { return NpcVoice.HURT; }
+    @Override protected String getDeathSound() { return NpcVoice.DEATH; }
+
 }

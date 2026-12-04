@@ -143,6 +143,7 @@ public class AIInfantryTarget extends EntityAIBase {
     public static boolean valid(EntityLiving soldier, EntityLivingBase target, double range) {
         return target != null && target != soldier && target.isEntityAlive() && soldier.worldObj == target.worldObj
                 && soldier.getDistanceSqToEntity(target) <= range * range && !soldier.isOnSameTeam(target)
+                && (!(target instanceof hmggvcmob.military.EntityCivilian) || MilitaryRelations.hostile(soldier, target))
                 && !((IFF)soldier).is_this_entity_friend(target)
                 && (!(target instanceof EntityPlayer) || !((EntityPlayer)target).capabilities.disableDamage);
     }

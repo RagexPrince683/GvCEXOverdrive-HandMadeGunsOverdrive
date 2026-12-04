@@ -66,6 +66,7 @@
     "boreal_works": {"x": 5, "z": -5, "turn": 0, "categories": {"truck": 2, "military_transport": 2}},
     "orkhon_frontier_camp": {"x": 5, "z": -2, "turn": 0, "categories": {"military_transport": 2, "armored_car": 1}},
     "cinder_raiders_breach": {"x": 6, "z": -4, "turn": 0, "categories": {"technical": 3, "armored_car": 1}},
+    "cinder_raiders_furnace_citadel": {"x": 10, "z": -22, "turn": 0, "categories": {"ifv": 4, "light_tank": 2, "main_battle_tank": 3, "tank_destroyer": 2}},
     "cinder_raiders_foundry": {"x": 8, "z": -7, "turn": 0, "categories": {"ifv": 4, "apc": 3, "main_battle_tank": 2, "armored_car": 1}}
   }
 }

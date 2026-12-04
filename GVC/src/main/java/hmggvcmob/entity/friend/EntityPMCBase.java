@@ -19,6 +19,8 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.potion.Potion;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.world.World;
+import net.minecraft.block.Block;
+import hmggvcmob.military.NpcVoice;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,6 +33,7 @@ import static hmggvcmob.GVCMobPlus.*;
 import static hmggvcutil.GVCUtils.platoonMatched;
 
 public class EntityPMCBase extends EntitySoBases implements IFF,IGVCmob, IflagBattler {
+
 
 	public int mode = 0;
 	public String platoonName = null;
@@ -191,4 +194,14 @@ public class EntityPMCBase extends EntitySoBases implements IFF,IGVCmob, IflagBa
 	public PlatoonInfoData getPlatoonMemberInfo(){
 		return platoonInfoData;
 	}
+
+    @Override protected String getLivingSound() { return this instanceof GVCEntityFriendGK ? super.getLivingSound() : NpcVoice.IDLE; }
+    @Override protected String getHurtSound() { return this instanceof GVCEntityFriendGK ? super.getHurtSound() : NpcVoice.HURT; }
+    @Override protected String getDeathSound() { return this instanceof GVCEntityFriendGK ? super.getDeathSound() : NpcVoice.DEATH; }
+
+    @Override protected void func_145780_a(int x, int y, int z, Block block) {
+        if (this instanceof GVCEntityFriendGK) super.func_145780_a(x, y, z, block);
+        else NpcVoice.step(this, x, y, z, block);
+    }
+
 }

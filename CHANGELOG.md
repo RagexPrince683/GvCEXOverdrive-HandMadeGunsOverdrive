@@ -606,3 +606,15 @@ Developer/backend
 - Keep the approved tucked bob, layered fringe, grey long sweep and long waves. Resolve older adult female appearance IDs to those styles while retaining each NPC's saved identity and colors.
 - Add distinct farm, factory, mechanic, market, formal and children's outfits. Local fabrics and garment cuts vary by culture and biome, including maritime knits, Boreal fleece, Orkhon steppe coats, Dunewatch tunics and Northline wool vests.
 - Dress general goods and resource merchants in local civilian clothes. Other trading posts continue to use their existing service clothing. Older civilian resource-pack sheets remain supported.
+
+2026-12-04 00:36 ? Stabilize regional encounters and consolidate faction screens
+
+- Deploy initial garrisons at site completion. Grade urban entrances, try smaller modern districts, and staff both sides of No Man's Land.
+- Add rare ground patrols, exterior vehicle parking and stronger Cinder vehicle presence. Let infantry reroute around damaging blocks and use mounted weapon range when crews engage infantry.
+- Open Alignment, Factions, Regions, Settlements, Sites and Map from the Faction Field Atlas. Limit the nearby-location HUD to settlements.
+- Apply configurable civilian protection to alignment and NPC target selection. Restore child leg pivots after vanilla pose updates.
+
+2026-12-04 00:36 ? Add NPC voices
+
+- Add distinct adult male, adult female and child idle, hurt and death pools. Use stable pitch, randomized ambient intervals and hurt cooldowns.
+- Add NPC voice volume and idle-frequency settings. Use positional Minecraft sounds and terrain footsteps for human infantry.

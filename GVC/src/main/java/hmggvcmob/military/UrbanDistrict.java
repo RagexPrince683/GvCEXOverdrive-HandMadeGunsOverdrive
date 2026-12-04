@@ -65,8 +65,8 @@ final class UrbanDistrict {
         return true;
     }
 
-    private static int gateGrade(MilitarySiteLayout site, int end) {
-        return Math.max(-1, Math.min(1, site.surface(0, end)));
+    static int gateGrade(MilitarySiteLayout site, int end) {
+        return Math.max(-5, Math.min(5, site.surface(0, end)));
     }
 
     void build(Occupation post, Random random) {
@@ -92,10 +92,15 @@ final class UrbanDistrict {
 
     private void streets() {
         for (int i = -radius; i <= radius; i++) {
-            int y = Math.abs(i) == radius ? gateGrade(site, i) : 0;
+            int lip = Math.abs(i) > radius - 7 ? gateGrade(site, Integer.signum(i) * radius) : 0;
+            int y = Integer.signum(lip) * Math.max(0, Math.abs(lip) - (radius - Math.abs(i)));
             for (int j = -WALK; j <= WALK; j++) {
-                if (y < 0) site.put(j, 0, i, Blocks.air);
-                if (y > 0) site.put(j, 0, i, Blocks.stonebrick);
+                if (y != 0 && Math.abs(j) > STREET) {
+                    site.put(j, 0, i, Blocks.stonebrick);
+                    continue;
+                }
+                for (int cut = y + 1; cut <= 1; cut++) site.put(j, cut, i, Blocks.air);
+                for (int fill = 0; fill < y; fill++) site.put(j, fill, i, Blocks.stonebrick);
                 if (Math.abs(i) <= STREET && Math.abs(j) > STREET) pave(j, y, i, i, j);
                 else pave(j, y, i, j, i);
                 // The cross street ends at the parking and loading lanes inside the site.

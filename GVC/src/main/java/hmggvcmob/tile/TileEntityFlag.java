@@ -43,7 +43,6 @@ public class TileEntityFlag extends TileEntity {
     public CampObj campObj;
     private Occupation territory;
     private String militaryType = "";
-    private String militaryFactionName = "";
     private boolean undergroundSite;
     private boolean militarySiteMarker;
     private boolean wasCountingDown;
@@ -83,7 +82,6 @@ public class TileEntityFlag extends TileEntity {
         NBTTagCompound tag = new NBTTagCompound();
         writeToNBT(tag);
         if (territory != null && !territory.campObj.isRaidType) {
-            tag.setString("MilitaryFactionName", hmggvcmob.military.TerritoryAtlas.powerName(territory.faction(), territory.owner));
             tag.setBoolean("MilitarySiteMarker", !territory.hasBeaconService());
             tag.setBoolean("UndergroundSite", territory.isUnderground());
         }
@@ -94,17 +92,12 @@ public class TileEntityFlag extends TileEntity {
     public void onDataPacket(NetworkManager network, S35PacketUpdateTileEntity packet) {
         NBTTagCompound tag = packet.func_148857_g();
         readFromNBT(tag);
-        militaryFactionName = tag.getString("MilitaryFactionName");
         militarySiteMarker = tag.getBoolean("MilitarySiteMarker");
         undergroundSite = tag.getBoolean("UndergroundSite");
     }
 
-    public String militaryFactionName() { return militaryFactionName; }
     public boolean isMilitarySiteMarker() { return militarySiteMarker; }
     public boolean isUndergroundSite() { return undergroundSite; }
-    public boolean showsOnHud(double viewerY) {
-        return isActiveBeacon() && (!undergroundSite || Math.abs(yCoord + .5 - viewerY) < 4);
-    }
 
     @Override
     public void onChunkUnload() {

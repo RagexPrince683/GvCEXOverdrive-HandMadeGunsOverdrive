@@ -51,6 +51,7 @@ public final class MilitaryConfig {
     public static int weaponLoot, ammunitionLoot, supplyLoot, reinforcementLootCooldown;
     public static boolean nightPatrols, atlasDiscovery, borderBiome, customBorderProviders;
     public static int encounterTicks, patrolChance, cinderChance, cinderFormation, regionalPopulation, regionalVehicleChance;
+    public static int vehiclePatrolChance, cinderVehiclePatrolChance;
     public static int regionalLocalPopulation, regionalSupplyInterval;
     public static int civilianPopulationPercent, civilianRegionCap, civilianArrivalTicks, civilianReplacementTicks;
     public static int borderBiomeId, borderBiomeWidth, borderBiomePercent, captureHoldTicks;
@@ -58,9 +59,15 @@ public final class MilitaryConfig {
     public static int cinderBiomeId, cinderBiomePercent, frontierVegetation, cinderVegetation;
     public static int[] regionalDimensions;
 
+    public static float npcVoiceVolume;
+    public static int npcIdleVoiceTicks;
+
     private MilitaryConfig() {}
 
     public static void load(Configuration config, int legacyInterval, int legacyStrength) {
+        npcVoiceVolume = config.getFloat("volume", "Military.NpcSound", .8F, 0F, 1F, "Volume multiplier for NPC vocals. Zero mutes them.");
+        npcIdleVoiceTicks = config.getInt("ambientIntervalTicks", "Military.NpcSound", 1400, 0, 24000,
+                "Approximate interval between nearby NPC idle sounds per NPC, before local crowd throttling. Zero disables idle vocals.");
         legacyRecipes = config.getBoolean("legacyRecipes", RECRUITMENT, false, "Restore recipes for legacy soldier eggs and deployment devices.");
         legacyHiring = config.getBoolean("legacyHiring", RECRUITMENT, legacyRecipes, "Restore survival use of old recruitment items. Creative use remains available.");
         String command = "Military.Command";
@@ -162,7 +169,9 @@ public final class MilitaryConfig {
         civilianRegionCap = config.getInt("civilianRegionCap", regions, 64, 0, 192, "Civilian resident slots per region, independent of military manpower.");
         civilianArrivalTicks = config.getInt("civilianArrivalTicks", regions, 300, 100, 7200, "Ticks between civilian arrivals at a settlement near a player.");
         civilianReplacementTicks = config.getInt("civilianReplacementTicks", regions, 3600, 400, 72000, "Minimum ticks before a killed civilian can be replaced.");
-        regionalVehicleChance = config.getInt("regionalVehiclePercent", regions, 12, 0, 100, "Chance for an eligible installation to dispatch a supported vehicle.");
+        regionalVehicleChance = config.getInt("regionalVehiclePercent", regions, 12, 0, 100, "Chance to restaff an eligible installation's vehicle.");
+        vehiclePatrolChance = config.getInt("vehiclePatrolPercent", regions, 4, 0, 100, "Chance per regional encounter attempt to dispatch a ground vehicle. Requires MCHeli Overdrive.");
+        cinderVehiclePatrolChance = config.getInt("cinderVehiclePatrolPercent", regions, 16, 0, 100, "Vehicle patrol chance in Cinder territory.");
         atlasDiscovery = config.getBoolean("atlasDiscoveryRequired", regions, true, "Require visiting a chart sector before it is visible on the atlas.");
         borderBiome = config.getBoolean("noMansLand", regions, true, "Generate the physical No Man's Land biome on eligible Overworld frontiers.");
         borderBiomeId = config.get(regions, "noMansLandBiomeId", DEFAULT_BORDER_BIOME_ID,

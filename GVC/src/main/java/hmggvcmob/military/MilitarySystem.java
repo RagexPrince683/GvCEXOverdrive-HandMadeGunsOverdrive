@@ -44,6 +44,7 @@ public final class MilitarySystem implements IGuiHandler {
     private static volatile Thread serverThread;
     private static Path directory;
     private static final MilitaryRespawn respawn = new MilitaryRespawn();
+    private static final NpcVoice voices = new NpcVoice();
 
     private static volatile Thread generationThread;
 
@@ -80,6 +81,7 @@ public final class MilitarySystem implements IGuiHandler {
         NetworkRegistry.INSTANCE.registerGuiHandler(mod, events);
         MinecraftForge.EVENT_BUS.register(events);
         MinecraftForge.EVENT_BUS.register(respawn);
+        MinecraftForge.EVENT_BUS.register(voices);
         FMLCommonHandler.instance().bus().register(events);
         FMLCommonHandler.instance().bus().register(respawn);
     }
@@ -168,6 +170,7 @@ public final class MilitarySystem implements IGuiHandler {
         if (event.phase == TickEvent.Phase.END && Thread.currentThread() == serverThread) {
             MilitaryRoads.tick(event.world);
             RegionalForces.tick(event.world);
+            voices.tick(event.world);
         }
     }
 

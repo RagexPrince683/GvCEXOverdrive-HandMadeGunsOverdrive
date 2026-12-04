@@ -53,25 +53,9 @@ public class GVCEntitySoldierRPG extends EntitySoBase implements IHasVehicleGach
 		return false;
 	}
 	
-    protected String getLivingSound()
-    {
-        return "mob.skeleton.say";
-    }
 
-    protected String getHurtSound()
-    {
-        return "mob.skeleton.hurt";
-    }
 
-    protected String getDeathSound()
-    {
-        return "mob.skeleton.death";
-    }
 
-    protected void func_145780_a(int p_145780_1_, int p_145780_2_, int p_145780_3_, Block p_145780_4_)
-    {
-        this.playSound("mob.skeleton.step", 0.15F, 1.0F);
-    }
     @Override
     public ArrayList<VehicleSpawnGachaOBJ> getVehicleGacha() {
         return vehicleSpawnGachaOBJs_Soldier;

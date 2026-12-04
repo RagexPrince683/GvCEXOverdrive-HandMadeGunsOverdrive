@@ -227,6 +227,7 @@ public final class MilitaryRelations {
     }
 
     public static String faction(Entity entity) {
+        if (entity instanceof EntityCivilian) return ((EntityCivilian)entity).faction();
         if (entity instanceof EntityMilitaryUnit) return ((EntityMilitaryUnit) entity).faction();
         if (entity instanceof EntityMilitaryTrader) return ((EntityMilitaryTrader) entity).faction();
         if (entity instanceof IflagBattler) return faction(((IflagBattler) entity).getCampObj());
@@ -325,8 +326,11 @@ public final class MilitaryRelations {
             if (MilitaryReputation.retaliating(source, other)) return true;
             return playerRelation((EntityPlayer) other, faction) < definition(faction).hostileBelow;
         }
-        if (MilitaryReputation.retaliating(source, other)) return true;
         String opposing = faction(other);
+        if (other instanceof EntityCivilian) {
+            if (definition(faction).civilianPolicy != CivilianPolicy.ENCOURAGED || !atWar(faction, opposing)) return false;
+        }
+        if (MilitaryReputation.retaliating(source, other)) return true;
         if (!isFaction(opposing)) return false;
         UUID otherOwner = combatOwner(other);
         if (owner != null && owner.equals(otherOwner)) return false;
@@ -398,6 +402,13 @@ public final class MilitaryRelations {
             row.setString("Doctrine", faction.doctrine);
             row.setString("Architecture", faction.architecture);
             row.setInteger("Color", faction.color);
+            row.setInteger("Secondary", faction.secondaryColor);
+            row.setInteger("Accent", faction.accentColor);
+            row.setString("CivilianPolicy", faction.civilianPolicy.name());
+            row.setInteger("HostileBelow", faction.hostileBelow);
+            row.setInteger("TradeRequired", Math.max(faction.hostileBelow, faction.tradeRequired));
+            row.setInteger("RecruitRequired", Math.max(faction.hostileBelow, faction.recruitRequired));
+            row.setBoolean("Permanent", permanentlyHostile(id));
             row.setInteger("Score", score);
             row.setString("Standing", rank.label);
             row.setInteger("Tier", recruitmentTier(id, score));
@@ -452,6 +463,8 @@ public final class MilitaryRelations {
         }
     }
 
+    enum CivilianPolicy { ENCOURAGED, ALLOWED, DISALLOWED }
+
     static final class Faction {
         String id, name, description = "", camp = "contract";
         String insignia = "independent", architecture = "", doctrine = "", lore = "";
@@ -462,6 +475,7 @@ public final class MilitaryRelations {
         int initialReputation = 0, hostileBelow = -100, tradeRequired = -100, recruitRequired = 0;
         int allegianceRequired = 1000, allegianceDiscount = 10, color = 0xD8BA72;
         Integer entryTier;
+        CivilianPolicy civilianPolicy = CivilianPolicy.DISALLOWED;
         double gainMultiplier = 1, lossMultiplier = 1;
         boolean enabled = true, pledging = true, settlementCapture = true, memberInfrastructure = true;
 
@@ -471,7 +485,7 @@ public final class MilitaryRelations {
                     && validId(insignia) && architecture != null && architecture.length() <= 64
                     && doctrine != null && doctrine.length() <= 64 && lore != null && lore.length() <= 900
                     && biomes != null && structures != null && equipment != null && firearmClasses != null
-                    && recruitment != null && quests != null && loot != null
+                    && recruitment != null && quests != null && loot != null && civilianPolicy != null
                     && regionalWeight >= 0 && regionalWeight <= 1000 && price >= 25 && price <= 400
                     && initialReputation == clamp(initialReputation) && hostileBelow == clamp(hostileBelow)
                     && tradeRequired == clamp(tradeRequired) && recruitRequired == clamp(recruitRequired)

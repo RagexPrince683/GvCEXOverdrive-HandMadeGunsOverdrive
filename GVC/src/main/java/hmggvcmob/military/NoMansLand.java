@@ -92,6 +92,22 @@ final class NoMansLand {
         return there != here && MilitaryRelations.atWar(first, regions.original(world, there).civilization);
     }
 
+    static boolean contestedAt(World world, int x, int z) {
+        return biome != null && MilitarySites.loadedChunk(world, x >> 4, z >> 4) != null
+                && world.getBiomeGenForCoords(x, z) == biome;
+    }
+
+    static String opposingSide(World world, MilitaryRegions regions, int x, int z, String first) {
+        int width = Math.min(regions.width() / 6, MilitaryConfig.borderBiomeWidth);
+        for (int offset : new int[]{width, -width}) {
+            String alongX = regions.original(world, regions.key(world, x + offset, z)).civilization;
+            if (MilitaryRelations.atWar(first, alongX)) return alongX;
+            String alongZ = regions.original(world, regions.key(world, x, z + offset)).civilization;
+            if (MilitaryRelations.atWar(first, alongZ)) return alongZ;
+        }
+        return "";
+    }
+
     static boolean frontierAt(World world, int x, int z) {
         if ((biome == null && cinder == null) || MilitarySites.loadedChunk(world, x >> 4, z >> 4) == null) return false;
         BiomeGenBase actual = world.getBiomeGenForCoords(x, z);
@@ -130,8 +146,8 @@ final class NoMansLand {
             int x = startX + dx, z = startZ + dz;
             if (MilitarySites.protectedStartingArea(x, z) || !MilitarySites.proceduralAt(world, x, z)) continue;
             boolean frontier = frontierPatch && hostileEdge(world, regions, x, z, width);
-            boolean corrupted = cinderPatch && cinderColumn(world, regions, x, z);
-            BiomeGenBase target = corrupted ? cinder : frontier ? biome : null;
+            boolean corrupted = !frontier && cinderPatch && cinderColumn(world, regions, x, z);
+            BiomeGenBase target = frontier ? biome : corrupted ? cinder : null;
             if (target == null) continue;
             BiomeGenBase underlying = world.getWorldChunkManager().getBiomeGenAt(x, z);
             if (!MilitarySites.registeredBiome(underlying)

@@ -4,6 +4,7 @@ package hmggvcmob.military.client;
 import hmggvcmob.military.EntityMilitaryUnit;
 import hmggvcmob.military.MilitaryContainer;
 import hmggvcmob.military.MilitaryNetwork;
+import hmggvcmob.military.TerritoryAtlas;
 import hmggvcmob.military.MilitarySupplies;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
@@ -64,12 +65,12 @@ public final class MilitaryScreen extends GuiContainer {
     private EntityMilitaryUnit portrait;
     private List<String> hover = Collections.emptyList();
     private final Set<String> selectedUnits = new LinkedHashSet<>();
-    private boolean organization, settlementView, allegianceView;
+    private boolean organization, allegianceView;
     private int serviceTab = MilitaryContainer.RECRUIT;
     private final TradePanel commerce = new TradePanel();
     private final QuestPanel journal = new QuestPanel();
-    private int groupOffset, factionOffset, nameAction = -1, confirmation = -1;
-    private String selectedGroup = "-", selectedFaction = "";
+    private int groupOffset, nameAction = -1, confirmation = -1;
+    private String selectedGroup = "-";
 
     public MilitaryScreen(EntityPlayer player, int trader) {
         super(new MilitaryContainer(player, trader));
@@ -82,7 +83,6 @@ public final class MilitaryScreen extends GuiContainer {
 
     public void applySnapshot(int window, NBTTagCompound data) {
         if (inventorySlots.windowId != window || data == null) return;
-        boolean hadAllegiance = !snapshot.getString("Allegiance").isEmpty();
         snapshot = data;
         if (recruiting && !snapshot.getString("Role").equals(priorRole)) {
             priorRole = snapshot.getString("Role");
@@ -99,11 +99,8 @@ public final class MilitaryScreen extends GuiContainer {
             feedback = data.getString("Result");
             pending = 0;
             refreshControls();
-        } else if (tab == FACTIONS && hadAllegiance != !snapshot.getString("Allegiance").isEmpty()) {
-            refreshControls();
         }
         if (group(selectedGroup) == null) selectedGroup = "-";
-        if (faction(selectedFaction) == null && factions().tagCount() > 0) selectedFaction = factions().getCompoundTagAt(0).getString("Id");
         groupOffset = Math.min(groupOffset, Math.max(0, groups().tagCount() - 3));
     }
 
@@ -174,14 +171,6 @@ public final class MilitaryScreen extends GuiContainer {
         } else if (tab == SUPPLIES) {
             control(15, 17, 108, 56, 16, label("deposit_one"));
             control(16, 77, 108, 56, 16, label("full_stack"));
-        } else if (tab == FACTIONS) {
-            control(63, 151, 50, 127, 13, label(settlementView ? "faction_details" : "nearby_settlement"));
-            if (settlementView) {
-                control(64, 155, 171, 117, 17, label("claim_faction"));
-                control(65, 155, 190, 117, 17, label("neutralize"));
-            } else if (!snapshot.getString("Allegiance").isEmpty()) {
-                control(62, 155, 205, 117, 17, label("renounce"));
-            }
         } else if (tab == JOURNAL) journal.controls();
         if (tab == OVERVIEW) control(66, 219, 7, 58, 15, label("field_manual"));
     }
@@ -215,6 +204,10 @@ public final class MilitaryScreen extends GuiContainer {
     }
 
     private void switchTab(int selected) {
+        if (selected == FACTIONS) {
+            MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_OPEN, TerritoryAtlas.DIRECTORY_PAGE);
+            return;
+        }
         if (tab == selected) return;
         tab = lastTab = selected;
         feedback = "";
@@ -260,7 +253,7 @@ public final class MilitaryScreen extends GuiContainer {
             refreshControls();
         } else if (id >= 41 && id <= 54) {
             groupAction(id);
-        } else if (id >= 60 && id <= 65) {
+        } else if (id == 60 || id == 61) {
             factionAction(id);
         } else if (id == 66) {
             MilitaryFieldManual.open(mc);
@@ -330,9 +323,8 @@ public final class MilitaryScreen extends GuiContainer {
     }
 
     private void factionAction(int id) {
-        if (id == 60 || id == 63) {
-            if (id == 60) allegianceView = !allegianceView;
-            else settlementView = !settlementView;
+        if (id == 60) {
+            allegianceView = !allegianceView;
             confirmation = -1;
             feedback = "";
             refreshControls();
@@ -341,11 +333,7 @@ public final class MilitaryScreen extends GuiContainer {
             feedback = "";
         } else {
             confirmation = -1;
-            if (id == 61 || id == 62) {
-                transact(MilitaryNetwork.PLEDGE, 0, id == 61 ? snapshot.getString("FactionId") : "");
-            } else {
-                transact(MilitaryNetwork.CAPTURE, id == 64 ? 1 : 0, snapshot.getCompoundTag("Settlement").getString("Id"));
-            }
+            transact(MilitaryNetwork.PLEDGE, 0, snapshot.getString("FactionId"));
         }
     }
 
@@ -451,8 +439,6 @@ public final class MilitaryScreen extends GuiContainer {
             scrollTo(offset + (wheel < 0 ? 1 : -1));
         } else if (wheel != 0 && !recruiting && tab == PERSONNEL && organization && x >= 150 && y >= 64 && y < 106) {
             groupOffset = Math.max(0, Math.min(Math.max(0, groups().tagCount() - 3), groupOffset + (wheel < 0 ? 1 : -1)));
-        } else if (wheel != 0 && !recruiting && tab == FACTIONS && x >= LIST_X && x < 146 && y >= LIST_Y) {
-            factionOffset = Math.max(0, Math.min(Math.max(0, factions().tagCount() - 6), factionOffset + (wheel < 0 ? 1 : -1)));
         }
     }
 
@@ -464,7 +450,6 @@ public final class MilitaryScreen extends GuiContainer {
         amount.updateCursorCounter();
         groupName.updateCursorCounter();
         NBTTagCompound group = group(selectedGroup), pledge = faction(snapshot.getString("FactionId"));
-        NBTTagCompound settlement = snapshot.getCompoundTag("Settlement");
         boolean custom = group != null && !"-".equals(selectedGroup);
         boolean ready = pending == 0;
         if (trading()) commerce.update();
@@ -508,14 +493,6 @@ public final class MilitaryScreen extends GuiContainer {
                             && !snapshot.getString("Allegiance").equals(pledge.getString("Id")) && snapshot.getLong("AllegianceWait") == 0;
                     button.displayString = label(confirmation == 61 ? "confirm_action" : snapshot.getString("Allegiance").isEmpty() ? "pledge" : "switch_allegiance");
                     break;
-                case 62:
-                    button.enabled = ready && snapshot.getLong("AllegianceWait") == 0;
-                    button.displayString = label(confirmation == 62 ? "confirm_action" : "renounce");
-                    break;
-                case 64: case 65:
-                    button.enabled = ready && settlement.getBoolean(button.id == 64 ? "Claim" : "Neutralize");
-                    button.displayString = label(confirmation == button.id ? "confirm_action" : button.id == 64 ? "claim_faction" : "neutralize");
-                    break;
                 default: break;
             }
         }
@@ -553,15 +530,6 @@ public final class MilitaryScreen extends GuiContainer {
         int relativeX = x - guiLeft, relativeY = y - guiTop;
         if (trading() && commerce.click(x, y, relativeX, relativeY, button)) return;
         if (questView() && button == 0 && journal.click(relativeX, relativeY)) return;
-        if (!recruiting && tab == FACTIONS && button == 0 && inside(relativeX, relativeY, LIST_X, LIST_Y, LIST_W, ROW_H * 6)) {
-            int index = factionOffset + (relativeY - LIST_Y) / ROW_H;
-            if (index < factions().tagCount()) {
-                selectedFaction = factions().getCompoundTagAt(index).getString("Id");
-                confirmation = -1;
-                feedback = "";
-            }
-            return;
-        }
         if (!recruiting && tab == PERSONNEL && organization && button == 0) {
             if (nameAction >= 0) groupName.mouseClicked(x, y, button);
             if (inside(relativeX, relativeY, 153, 65, 122, 39)) {
@@ -626,7 +594,7 @@ public final class MilitaryScreen extends GuiContainer {
 
     @Override protected void drawGuiContainerBackgroundLayer(float partialTicks, int mouseX, int mouseY) {
         FieldMenuStyle.frame(mc, guiLeft, guiTop, WIDTH, HEIGHT, 27);
-        if (hasList() || !recruiting && tab == FACTIONS || allegianceView) background(149, LIST_Y, 278, 224, PANEL);
+        if (hasList() || allegianceView) background(149, LIST_Y, 278, 224, PANEL);
         if (trading()) commerce.background();
         if (questView()) {
             background(9, 66, 145, 223, PANEL);
@@ -666,7 +634,6 @@ public final class MilitaryScreen extends GuiContainer {
         else if (tab == PERSONNEL) roster(x, y);
         else if (tab == TREASURY) treasury(x, y);
         else if (tab == SUPPLIES) supplies(x, y);
-        else factionPanel(x, y);
         if (!recruiting && y >= 28 && y < 47) {
             for (int i = 0; i < TABS.length; i++) {
                 if (x >= TAB_LEFT[i] && x < TAB_LEFT[i] + TAB_WIDTH[i]) {
@@ -1245,94 +1212,6 @@ public final class MilitaryScreen extends GuiContainer {
 
     private static String groupTitle(NBTTagCompound row) {
         return "-".equals(row.getString("Id")) ? label("unassigned_pool") : row.getString("Name");
-    }
-
-    private void factionPanel(int x, int y) {
-        String allegiance = snapshot.getString("Allegiance");
-        NBTTagCompound pledged = faction(allegiance);
-        title(pledged == null ? label("unaligned") : label("pledged_to", pledged.getString("Name")), 11, 51, 135, GOLD);
-        for (int i = 0; i < 6 && i + factionOffset < factions().tagCount(); i++) {
-            NBTTagCompound faction = factions().getCompoundTagAt(factionOffset + i);
-            int top = LIST_Y + ROW_H * i;
-            boolean selected = selectedFaction.equals(faction.getString("Id"));
-            drawRect(LIST_X, top, LIST_X + LIST_W, top + ROW_H - 1, selected ? PICKED : INSET);
-            drawRect(LIST_X, top, LIST_X + 2, top + ROW_H - 1, 0xFF000000 | faction.getInteger("Color"));
-            FactionInsignia.fromKey(faction.getString("Insignia")).draw(LIST_X + 6, top + 5, faction.getInteger("Color"));
-            title(faction.getString("Name"), LIST_X + 23, top + 3, 99, INK);
-            int tint = faction.getBoolean("Hostile") ? RED : GREEN;
-            String score = number(faction.getInteger("Score"));
-            int scoreWidth = fontRendererObj.getStringWidth(score);
-            title(faction.getString("Standing"), LIST_X + 23, top + 13, 95 - scoreWidth, tint);
-            title(score, LIST_X + LIST_W - scoreWidth - 3, top + 13, scoreWidth, tint);
-        }
-        if (factionOffset > 0) title("↑", SCROLL_X, LIST_Y + 2, 9, GOLD);
-        if (factionOffset + 6 < factions().tagCount()) title("↓", SCROLL_X, LIST_Y + ROW_H * 6 - 11, 9, GOLD);
-        if (settlementView) {
-            capturePanel();
-            return;
-        }
-        NBTTagCompound row = faction(selectedFaction);
-        if (row == null) return;
-        title(row.getString("Name"), 156, 71, 117, INK);
-        title(label("faction_score", row.getString("Standing"), number(row.getInteger("Score"))),
-                156, 83, 117, row.getBoolean("Hostile") ? RED : GOLD);
-        int score = row.getInteger("Score"), next = row.getInteger("Next"), previous = row.getInteger("Previous");
-        if (previous == -1000000 && next > score) previous = Math.min(score, next - 100);
-        double progress = next == score ? 1 : (score - previous) / (double) Math.max(1, next - previous);
-        drawRect(156, 96, 271, 101, INSET);
-        drawRect(156, 96, 156 + (int) (115 * progress), 101, 0xFF000000 | row.getInteger("Color"));
-        title(next == score ? label("top_standing") : label("next_standing", number(next - score)), 156, 105, 117, MUTED);
-        wrapped(row.getString("Description"), 156, 116, 115, 3, INK);
-        title(label("recruit_tier_discount", row.getInteger("Tier"), row.getInteger("Discount")), 156, 149, 117, MUTED);
-        title(label(row.getBoolean("Hostile") ? "faction_hostile" : row.getBoolean("Trade") ? "trade_open" : "trade_closed"),
-                156, 160, 117, row.getBoolean("Trade") ? GREEN : RED);
-        title(row.getBoolean("Pledging") ? label("pledge_required", number(row.getInteger("PledgeRequired"))) : label("pledge_disabled"),
-                156, 171, 117, MUTED);
-        String allies = row.getString("Allies"), enemies = row.getString("Enemies");
-        title(label("faction_allies", allies.isEmpty() ? "–" : allies), 156, 182, 117, GREEN);
-        title(label("faction_enemies", enemies.isEmpty() ? "–" : enemies), 156, 193, 117, RED);
-        if (inside(x, y, 149, 65, 129, 137)) {
-            ArrayList<String> lines = new ArrayList<>();
-            lines.add(row.getString("Name"));
-            if (!row.getString("Doctrine").isEmpty()) lines.add(label("faction_doctrine", row.getString("Doctrine")));
-            if (!row.getString("Architecture").isEmpty()) lines.add(label("faction_architecture", row.getString("Architecture")));
-            lines.add(label("pledge_discount", row.getInteger("PledgeDiscount")));
-            lines.add(label(row.getBoolean("Capture") ? "privilege_capture" : "privilege_no_capture"));
-            lines.add(label(row.getBoolean("Infrastructure") ? "privilege_infrastructure" : "privilege_no_infrastructure"));
-            lines.add(label("faction_record", row.getInteger("CompletedQuests"), row.getInteger("Discovered")));
-            lines.add(label("faction_defeated", row.getInteger("Defeated")));
-            lines.add(label("faction_sites_controlled", row.getInteger("Captured"), row.getInteger("Neutralized")));
-            if (!allies.isEmpty()) lines.add(label("faction_allies", allies));
-            if (!enemies.isEmpty()) lines.add(label("faction_enemies", enemies));
-            if (!row.getString("Neutral").isEmpty()) lines.add(label("faction_neutral", row.getString("Neutral")));
-            hover = lines;
-        }
-        if (confirmation == 62) wrapped(label("leaving_warning", snapshot.getInteger("AllegiancePenalty")), 11, 204, 126, 3, RED);
-        else if (!feedback.isEmpty()) title(result(feedback), 11, 218, 134, feedbackColor());
-    }
-
-
-    private void capturePanel() {
-        NBTTagCompound post = snapshot.getCompoundTag("Settlement");
-        if (post.getString("Id").isEmpty()) {
-            wrapped(label("no_nearby_settlement"), 156, 74, 114, 4, MUTED);
-            return;
-        }
-        title(label("site." + post.getString("Type")), 156, 72, 118, INK);
-        title(post.getString("Faction").isEmpty() ? label("faction_unclaimed") : post.getString("Faction"), 156, 84, 118, GOLD);
-        String state = post.getString("State");
-        title(label("beacon." + state), 156, 96, 118, state.equals("CONTESTED") ? RED : MUTED);
-        String detail = confirmation == 64 ? "claim_warning" : confirmation == 65 ? "neutralize_warning"
-                : post.getBoolean("Claim") ? "claim_available" : state.equals("NEUTRALIZED") ? "neutralized_site" : "capture_site_hint";
-        wrapped(label(detail), 156, 113, 115, 5, confirmation >= 0 ? GOLD : MUTED);
-        if (confirmation < 0) {
-            if (state.equals("CONTESTED")) {
-                int progress = post.getInteger("CaptureTicks") * 100 / Math.max(1, post.getInteger("HoldTicks"));
-                title(label("capture_progress", progress), 156, 147, 118, GOLD);
-            } else title(label("site_class." + post.getString("Classification")), 156, 147, 118, MUTED);
-            title(label("site_stations", post.getInteger("TraderStations")), 156, 158, 118, MUTED);
-        }
-        if (!feedback.isEmpty()) title(result(feedback), 156, 210, 115, feedbackColor());
     }
 
     private void allegiancePanel() {

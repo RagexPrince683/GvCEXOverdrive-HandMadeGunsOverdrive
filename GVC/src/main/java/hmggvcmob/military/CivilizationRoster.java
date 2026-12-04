@@ -49,6 +49,16 @@ final class CivilizationRoster {
                 "Unpledged commanders can establish a charter by claiming a defeated installation. Its people build a regional watch through captured supply and recruitment infrastructure.",
                 "independent", "Inherited local construction and charter colours", "Locally raised security and patrols", 0, 0x384459, 0xE6D09B);
         MilitaryRelations.definition("independent").pledging = false;
+        MilitaryRelations.definition("maritime").civilianPolicy = MilitaryRelations.CivilianPolicy.DISALLOWED;
+        MilitaryRelations.definition("insurgency").civilianPolicy = MilitaryRelations.CivilianPolicy.DISALLOWED;
+        MilitaryRelations.definition("free_company").civilianPolicy = MilitaryRelations.CivilianPolicy.ALLOWED;
+        raiders.civilianPolicy = MilitaryRelations.CivilianPolicy.ENCOURAGED;
+        MilitaryRelations.definition("crossroads").civilianPolicy = MilitaryRelations.CivilianPolicy.DISALLOWED;
+        MilitaryRelations.definition("dunewatch").civilianPolicy = MilitaryRelations.CivilianPolicy.DISALLOWED;
+        MilitaryRelations.definition("northline").civilianPolicy = MilitaryRelations.CivilianPolicy.DISALLOWED;
+        MilitaryRelations.definition("boreal").civilianPolicy = MilitaryRelations.CivilianPolicy.DISALLOWED;
+        MilitaryRelations.definition("orkhon").civilianPolicy = MilitaryRelations.CivilianPolicy.ENCOURAGED;
+        MilitaryRelations.definition("independent").civilianPolicy = MilitaryRelations.CivilianPolicy.DISALLOWED;
     }
 
     private static void profile(String id, String name, String summary, String lore, String emblem,

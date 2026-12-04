@@ -224,6 +224,7 @@ public final class RenderCivilian extends RenderLiving implements IResourceManag
             super.setRotationAngles(time, stride, age, yaw, pitch, scale, entity);
             // The biped animation writes adult joints in some poses. Keep the shorter limb origins.
             bipedHead.rotationPointY = bipedHeadwear.rotationPointY = 8;
+            bipedRightLeg.rotationPointY = bipedLeftLeg.rotationPointY = 16;
             bipedRightArm.rotationPointX = -4.5F;
             bipedLeftArm.rotationPointX = 4.5F;
         }

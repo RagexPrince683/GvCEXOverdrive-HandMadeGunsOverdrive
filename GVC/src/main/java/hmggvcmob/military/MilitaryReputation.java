@@ -88,7 +88,7 @@ final class MilitaryReputation {
             }
         }
         if (killer == null) return;
-        MilitaryQuests.combat(killer, victim, defeated);
+        if (!(victim instanceof EntityCivilian)) MilitaryQuests.combat(killer, victim, defeated);
         apply(killer, victim, defeated, 1);
         if (MilitaryConfig.shareReputation) {
             for (Map.Entry<UUID, Long> participant : combat.participants.entrySet()) {
@@ -124,6 +124,26 @@ final class MilitaryReputation {
     private static void apply(UUID player, EntityLivingBase victim, String faction, double participation) {
         MilitaryEconomy economy = MilitaryEconomy.get();
         MilitaryEconomy.Account account = economy.account(player);
+        if (victim instanceof EntityCivilian) {
+            // The victim's own faction records the loss. Each enemy applies its policy to enemy civilians.
+            int loss = MilitaryConfig.reputationLoss + (faction.equals(account.allegiance) ? MilitaryConfig.ownFactionPenalty : 0);
+            adjust(account, faction, -points(loss * participation * MilitaryRelations.definition(faction).lossMultiplier));
+            boolean rewardChecked = false, rewardAvailable = false;
+            for (String opponent : MilitaryRelations.opponents(faction)) {
+                MilitaryRelations.Faction reaction = MilitaryRelations.definition(opponent);
+                if (reaction.civilianPolicy == MilitaryRelations.CivilianPolicy.DISALLOWED) {
+                    adjust(account, opponent, -points(MilitaryConfig.reputationLoss * participation * reaction.lossMultiplier));
+                } else if (reaction.civilianPolicy == MilitaryRelations.CivilianPolicy.ENCOURAGED) {
+                    if (!rewardChecked) {
+                        rewardAvailable = reward(economy, account);
+                        rewardChecked = true;
+                    }
+                    if (rewardAvailable) adjust(account, opponent,
+                            points(MilitaryConfig.reputationPerKill * participation * reaction.gainMultiplier));
+                }
+            }
+            return;
+        }
         UnitPresets.Preset preset = victim instanceof EntityMilitaryUnit ? ((EntityMilitaryUnit) victim).preset() : null;
         double importance = preset == null ? victim instanceof EntityMilitaryTrader ? 1.5 : 1
                 : (1 + (preset.tier - 1) * .25 + preset.rank * .35) * VALUES.getOrDefault(preset.classification, 1.0);
@@ -135,19 +155,25 @@ final class MilitaryReputation {
                 || !MilitaryConfig.rewardTraders && victim instanceof EntityMilitaryTrader
                 || !MilitaryConfig.rewardReinforcements && victim instanceof EntityMilitaryUnit
                     && ((EntityMilitaryUnit) victim).isReinforcement()) return;
-        long now = MilitaryEconomy.now();
-        if (now - account.reputationWindow >= MilitaryConfig.reputationWindow || now < account.reputationWindow) {
-            account.reputationWindow = now;
-            account.creditedKills = 0;
-        }
-        if (MilitaryConfig.reputationKillLimit > 0 && account.creditedKills >= MilitaryConfig.reputationKillLimit) return;
-        account.creditedKills++;
-        economy.markDirty();
+        if (!reward(economy, account)) return;
         for (String opponent : MilitaryRelations.opponents(faction)) {
             if (opponent.equals(account.allegiance) && player.equals(MilitaryRelations.owner(victim))) continue;
             adjust(account, opponent, points(MilitaryConfig.reputationPerKill * importance * participation
                     * MilitaryRelations.definition(opponent).gainMultiplier));
         }
+    }
+
+    private static boolean reward(MilitaryEconomy economy, MilitaryEconomy.Account account) {
+        if (MilitaryConfig.reputationPerKill == 0) return false;
+        long now = MilitaryEconomy.now();
+        if (now - account.reputationWindow >= MilitaryConfig.reputationWindow || now < account.reputationWindow) {
+            account.reputationWindow = now;
+            account.creditedKills = 0;
+        }
+        if (MilitaryConfig.reputationKillLimit > 0 && account.creditedKills >= MilitaryConfig.reputationKillLimit) return false;
+        account.creditedKills++;
+        economy.markDirty();
+        return true;
     }
 
     private static int points(double value) {
@@ -189,6 +215,7 @@ final class MilitaryReputation {
                     int current = MilitaryRelations.reputation(id, faction);
                     int previous = current - delta;
                     NBTTagCompound change = new NBTTagCompound();
+                    change.setString("Id", faction);
                     change.setString("Name", definition.name);
                     change.setInteger("Delta", delta);
                     changes.appendTag(change);
@@ -197,6 +224,12 @@ final class MilitaryReputation {
                         player.addChatComponentMessage(new ChatComponentTranslation("gvc.faction.unlock",
                                 definition.name, currentTier));
                     }
+                    int previousTier = MilitaryRelations.recruitmentTier(faction, previous);
+                    if (previousTier > currentTier) player.addChatComponentMessage(new ChatComponentTranslation(
+                            "gvc.atlas.recruitment_changed", definition.name, currentTier));
+                    int trade = Math.max(definition.tradeRequired, definition.hostileBelow);
+                    if ((previous >= trade) != (current >= trade)) player.addChatComponentMessage(new ChatComponentTranslation(
+                            current >= trade ? "gvc.atlas.trade_opened_notice" : "gvc.atlas.trade_closed_notice", definition.name));
                     int threshold = Math.max(definition.allegianceRequired, definition.hostileBelow);
                     if (definition.pledging && previous < threshold && current >= threshold) {
                         player.addChatComponentMessage(new ChatComponentTranslation("gvc.faction.pledge_available", definition.name));
