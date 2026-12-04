@@ -188,7 +188,7 @@ public final class MilitaryCommand extends CommandBase {
             String faction = args[2].toLowerCase(Locale.ROOT);
             UnitPresets.Preset preset = requireCrewPreset(faction);
             String category = args[3].toLowerCase(Locale.ROOT);
-            String vehicleId = MilitaryVehicles.vehicleId(faction, category);
+            String vehicleId = MilitaryVehicles.adminVehicleId(faction, category, player.worldObj.rand);
             if (vehicleId.isEmpty() || "civilian".equals(category)) {
                 throw new CommandException("gvc.military.crew.no_roster_vehicle", MilitaryRelations.displayName(faction), category);
             }
@@ -320,7 +320,7 @@ public final class MilitaryCommand extends CommandBase {
             }
             if (args.length == 4 && "spawn".equals(args[1])) {
                 return getListOfStringsMatchingLastWord(args, java.util.Arrays.stream(MilitaryVehicles.VEHICLE_TYPES)
-                        .filter(type -> !"civilian".equals(type) && !MilitaryVehicles.vehicleId(args[2], type).isEmpty())
+                        .filter(type -> !GroundVehicleRoster.nonCombat(type) && !MilitaryVehicles.vehicleId(args[2], type).isEmpty())
                         .toArray(String[]::new));
             }
         }

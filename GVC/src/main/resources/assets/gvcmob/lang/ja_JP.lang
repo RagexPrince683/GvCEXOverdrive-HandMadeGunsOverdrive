@@ -132,3 +132,7 @@ gvc.army.support.state.pitch=砲の仰角範囲外。
 gvc.army.support.state.range=武器の射程外。
 gvc.army.support.state.no_arc=通る射線がありません。
 gvc.army.support.state.trigger=砲が発射を拒否しました。
+
+tile.gvc.supply_barrel.name=物資ドラム缶
+tile.gvc.safe.name=金庫
+tile.gvc.ammo_crate.name=弾薬箱

@@ -195,7 +195,7 @@ final class MilitaryFieldworks {
         int cacheZ = "FIGHTING_PITS".equals(plan.site.layout) ? -2 : "TRENCH_LINE".equals(plan.site.layout) ? 0 : 0;
         if (plan.get(cacheX, deck, cacheZ).getMaterial().isSolid()
                 && plan.get(cacheX, anchor(), cacheZ) == Blocks.air && plan.get(cacheX, anchor() + 1, cacheZ) == Blocks.air) {
-            plan.stock(cacheX, anchor(), cacheZ, random);
+            plan.stockAlong(cacheX, anchor(), cacheZ, cacheX, cacheZ, -1, MilitaryLoot.Role.ARMORY);
         }
     }
 
@@ -236,7 +236,7 @@ final class MilitaryFieldworks {
         chamber(-2, -2, 2, compound ? 6 : 3, retaining);
         chamber(-5, -1, -2, 3, Blocks.planks);
         plan.fill(-2, anchor(), 0, -2, anchor() + 1, 1, Blocks.air);
-        if (post != null) plan.stock(-4, anchor(), 2, random);
+        if (post != null) plan.stockAlong(-4, anchor(), 2, -4, 2, -1, MilitaryLoot.Role.ARMORY);
         plan.put(-4, anchor(), -1, Blocks.crafting_table);
         plan.put(-5, anchor(), 2, Blocks.bookshelf);
         plan.bed(-4, 1, deck);
@@ -247,7 +247,7 @@ final class MilitaryFieldworks {
             plan.fill(2, anchor(), -1, 2, anchor() + 1, 0, Blocks.air);
             plan.fill(2, anchor(), 4, 2, anchor() + 1, 5, Blocks.air);
             plan.fill(-2, anchor(), 4, -2, anchor() + 1, 5, Blocks.air);
-            if (post != null) plan.stock(4, anchor(), 5, random);
+            if (post != null) plan.stockAlong(4, anchor(), 5, 4, 5, -1, MilitaryLoot.Role.SUPPLY);
             plan.put(5, anchor(), -1, Blocks.anvil);
             plan.put(8, anchor(), 6, Blocks.crafting_table);
             plan.bed(-8, 4, deck);

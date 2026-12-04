@@ -986,3 +986,27 @@ gvc.military.gui.remove_casualty=Remove casualty
 gvc.military.gui.clear_casualties=Clear deceased
 gvc.military.gui.auto_clear_on=Auto-clear: On
 gvc.military.gui.auto_clear_off=Auto-clear: Off
+
+tile.gvc.supply_barrel.name=Supply Barrel
+tile.gvc.safe.name=Safe
+tile.gvc.ammo_crate.name=Ammo Crate
+
+gvc.atlas.vehicle_variants=%s (%s)
+gvc.military.gui.site.corps_regional_fortress=Maritime Regional Fortress
+gvc.vehicle.category.civilian=Civilian vehicles
+gvc.vehicle.category.agricultural=Farm machinery
+gvc.vehicle.category.industrial=Industrial machinery
+gvc.vehicle.category.military_transport=Utility vehicles
+gvc.vehicle.category.truck=Trucks
+gvc.vehicle.category.technical=Technicals
+gvc.vehicle.category.armored_car=Armored cars
+gvc.vehicle.category.apc=Armored personnel carriers
+gvc.vehicle.category.ifv=Infantry fighting vehicles
+gvc.vehicle.category.light_tank=Light tanks
+gvc.vehicle.category.legacy_tank=Legacy armor
+gvc.vehicle.category.main_battle_tank=Main battle tanks
+gvc.vehicle.category.tank_destroyer=Tank destroyers
+gvc.vehicle.category.self_propelled_artillery=Self-propelled artillery
+gvc.vehicle.category.static_artillery=Static artillery
+gvc.vehicle.category.emplacement=Emplacements
+gvc.vehicle.category.anti_air=Air defense

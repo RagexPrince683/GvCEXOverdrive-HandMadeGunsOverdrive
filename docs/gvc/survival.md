@@ -113,7 +113,11 @@ New trench networks survey both entrances and the floor of every connected corri
 
 ## Exploration spoils
 
-Civilian caches contain currency, food, tools, and trade materials. Larger towns have more draws and can contain larger denominations. Military caches use the occupying faction's personnel presets to stock weapons and compatible ammunition. Major installations have larger caches and a small chance to contain an item from the faction's MCHeli vehicle roster. Caches are stocked during placement. Capture and revisits use the same physical inventory.
+Supply barrels hold household supplies, tools, trade materials, or industrial stock according to their location. Safes in offices and command rooms favor currency and valuables. Ammo crates in barracks, armories, and depots use the founding garrison's HMG weapon presets for magazines. Major military armories can also contain the registered reload supplies for weapons on the faction's MCHeli vehicles.
+
+Small posts usually have a single cache. Towns, cities, and major military sites distribute supplies across their buildings. Check accessible upper floors in cities and command buildings. The main cache uses the full tier roll count. Additional containers use about half that count and weight their contents by room purpose. The rare vehicle setting rolls once per eligible major installation, using its main stockpile. A fortress can host civilians and still use military stockpiles.
+
+All three blocks are craftable 27-slot inventories. Player-placed blocks start empty and drop their contents when broken. Exploring, capturing, unloading, and restarting a site preserve its existing inventory. Sites generated before the update retain their original loot chests.
 
 Hostile NPCs can drop coins, a weapon they were carrying, compatible magazines, and faction or role supplies. Site replacements share a cooldown for salvage.
 
@@ -123,7 +127,7 @@ Hostile NPCs can drop coins, a weapon they were carrying, compatible magazines, 
 | `militaryRolls` | 5 |
 | `strongholdRolls` | 8 |
 | `coinWeight`, `supplyWeight`, `equipmentWeight` | 4, 7, 3 |
-| `maximumSupplyQuantity` | 6, doubled in major military installations |
+| `maximumSupplyQuantity` | 6, doubled for major military armories and their main stockpile |
 | `majorSiteVehicleChancePerThousand` | 12 |
 
 The existing `Military.Economy` settings `hostileCoinDrop`, `weaponLootPercent`, `ammunitionLootPercent`, `supplyLootPercent`, and `reinforcementLootCooldownTicks` control NPC salvage. Faction loot definitions and personnel presets supply the faction-specific entries.

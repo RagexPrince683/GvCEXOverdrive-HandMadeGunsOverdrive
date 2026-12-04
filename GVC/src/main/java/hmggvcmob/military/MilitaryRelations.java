@@ -400,6 +400,7 @@ public final class MilitaryRelations {
             row.setString("Biomes", String.join(", ", faction.biomes));
             row.setString("Insignia", faction.insignia);
             row.setString("Doctrine", faction.doctrine);
+            MilitaryVehicles.equipmentSummary(id, row);
             row.setString("Architecture", faction.architecture);
             row.setInteger("Color", faction.color);
             row.setInteger("Secondary", faction.secondaryColor);

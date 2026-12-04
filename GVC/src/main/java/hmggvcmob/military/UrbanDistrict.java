@@ -218,6 +218,7 @@ final class UrbanDistrict {
                 floor(y, level);
                 envelope(y, level);
                 furnish(y, level);
+                stock(y + 1, level);
                 if (stories > 1) stairs(y);
                 if (inset(level) && !inset(level - 1)) ledge(y, width - 1, length - 1);
             }
@@ -402,6 +403,31 @@ final class UrbanDistrict {
                         }
                     }
                 }
+            }
+        }
+
+        private void stock(int y, int level) {
+            int top = stories - 1;
+            if (level != 0 && level != top && !(stories >= 5 && level == 2)) return;
+            MilitaryLoot.Role role;
+            switch (use) {
+                case ADMIN: role = level == top ? MilitaryLoot.Role.VALUABLES : MilitaryLoot.Role.TRADE; break;
+                case OFFICE: role = level == top ? MilitaryLoot.Role.VALUABLES : MilitaryLoot.Role.TRADE; break;
+                case MARKET: role = MilitaryLoot.Role.TRADE; break;
+                case MIXED: role = level == 0 ? MilitaryLoot.Role.TRADE : MilitaryLoot.Role.HOUSEHOLD; break;
+                case WAREHOUSE: case FACTORY: case UTILITIES: case GARAGE: role = MilitaryLoot.Role.INDUSTRIAL; break;
+                case SECURITY: case BARRACKS:
+                    role = site.site.classification == Occupation.Classification.SETTLEMENT ? MilitaryLoot.Role.SUPPLY
+                            : use == Use.SECURITY ? MilitaryLoot.Role.ARMORY : MilitaryLoot.Role.BARRACKS;
+                    break;
+                default: role = MilitaryLoot.Role.HOUSEHOLD; break;
+            }
+            int wall = x + right(level) - 1;
+            int rear = back(level) - 1;
+            site.stockAlong(wall, y, direction * (8 + rear), wall, direction * (8 + Math.max(3, rear - 6)), 3, role);
+            if (level == 0 && industrial && rear >= 11) {
+                site.stockAlong(x + 1, y, direction * (8 + rear - 1), x + 1, direction * (8 + rear - 5),
+                        1, MilitaryLoot.Role.SUPPLY);
             }
         }
 

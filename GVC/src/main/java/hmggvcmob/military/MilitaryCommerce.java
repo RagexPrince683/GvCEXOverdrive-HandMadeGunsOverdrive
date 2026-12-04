@@ -16,6 +16,7 @@ import net.minecraftforge.oredict.OreDictionary;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import hmggvcmob.military.GroundVehicleRoster.Entry;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -134,9 +135,10 @@ final class MilitaryCommerce {
             rule.stock = 1;
             switch (vehicle) {
                 case "civilian": rule.buy = 180; rule.reputation = 0; break;
-                case "military_transport": case "truck": rule.buy = 400; rule.reputation = 100; break;
+                case "military_transport": case "truck": case "agricultural": rule.buy = 400; rule.reputation = 100; break;
+                case "industrial": rule.buy = 620; rule.reputation = 180; break;
                 case "technical": case "armored_car": case "emplacement": rule.buy = 700; rule.reputation = 300; break;
-                case "apc": case "ifv": case "light_tank": case "static_artillery": rule.buy = 1200; rule.reputation = 600; break;
+                case "apc": case "ifv": case "light_tank": case "legacy_tank": case "static_artillery": rule.buy = 1200; rule.reputation = 600; break;
                 default: rule.buy = 2200; rule.reputation = 1000; break;
             }
         }
@@ -168,7 +170,7 @@ final class MilitaryCommerce {
         boolean explicit = Arrays.asList(role.items).contains(listing.id);
         if (!explicit && !Arrays.asList(role.categories).contains(listing.rule.category)) return false;
         String vehicle = MilitaryVehicles.saleCategory(listing.stack.getItem());
-        if (vehicle != null && !MilitaryVehicles.offersVehicle(faction, listing.stack.getItem(), vehicle)) return false;
+        if (vehicle != null && MilitaryVehicles.marketEntry(faction, listing.stack.getItem()) == null) return false;
         if (sell || "resources".equals(listing.rule.category) || "supplies".equals(listing.rule.category)) return true;
         MilitaryRelations.Faction profile = MilitaryRelations.definition(faction);
         String[] equipment = post.equipment.length > 0 ? post.equipment : profile.equipment;
@@ -184,6 +186,8 @@ final class MilitaryCommerce {
         if (!sell) {
             int calculated = (int)(((long)listing.rule.buy * factionPrice * role.price * post.pricePercent()
                     * (100 - discount) + 99999999) / 100000000);
+            Entry vehicle = MilitaryVehicles.marketEntry(faction, stack.getItem());
+            if (vehicle != null) calculated = (int)Math.min(Integer.MAX_VALUE, (calculated * (long)vehicle.tier.pricePercent + 99) / 100);
             return Math.max((listing.rule.buy + 2) / 3, calculated);
         }
         int bestSale = listing.rule.sell * (100 + Math.min(settings.saleBonus, discount)) / 100;
@@ -206,7 +210,20 @@ final class MilitaryCommerce {
         String[] equipment = trader.post().equipment;
         if (equipment.length == 0) equipment = MilitaryRelations.definition(trader.faction()).equipment;
         if (equipment.length > 0 && !Arrays.asList(equipment).contains(listing.id)) return null;
-        return new VehiclePrice(price(listing, stack, trader.faction(), role, trader.post(), player, false), listing.rule.reputation);
+        Entry vehicle = MilitaryVehicles.marketEntry(trader.faction(), stack.getItem());
+        if (vehicle == null) return null;
+        return new VehiclePrice(price(listing, stack, trader.faction(), role, trader.post(), player, false), required(listing, vehicle));
+    }
+
+    private static int required(Listing listing, Entry vehicle) {
+        if (vehicle == null || vehicle.tier == GroundVehicleRoster.Tier.LEGACY) return listing.rule.reputation;
+        int scale = Math.min(100, vehicle.tier.pricePercent);
+        return Math.max(listing.rule.reputation * scale / 100, vehicle.tier.reputation);
+    }
+
+    static boolean vehicleAllegiance(EntityPlayer player, String faction, Entry vehicle) {
+        return vehicle == null || vehicle.tier != GroundVehicleRoster.Tier.EXCEPTIONAL
+                || faction.equals(MilitaryRelations.allegiance(player.getUniqueID()));
     }
 
     static final class VehiclePrice {
@@ -232,7 +249,12 @@ final class MilitaryCommerce {
         if (bid.sell && !ItemStack.areItemStacksEqual(bid.stack, stack)) return "trade_changed";
         Listing listing = bid.sell ? selling(stack) : BUY.get(bid.id);
         if (!permitted(listing, faction, role, post, bid.sell)) return "trade_invalid";
-        if (!bid.sell && MilitaryRelations.reputation(player.getUniqueID(), faction) < listing.rule.reputation) return "reputation_locked";
+        if (!bid.sell) {
+            Entry vehicle = MilitaryVehicles.marketEntry(faction, listing.stack.getItem());
+            if (vehicle != null && !MilitaryVehicles.marketStock(trader, epoch).contains(vehicle)) return "trade_changed";
+            if (!vehicleAllegiance(player, faction, vehicle)) return "allegiance_locked";
+            if (MilitaryRelations.reputation(player.getUniqueID(), faction) < required(listing, vehicle)) return "reputation_locked";
+        }
         int price = price(listing, stack, faction, role, post, player, bid.sell);
         if (price != bid.price || price <= 0 || count > bid.maximum) return "trade_changed";
         long total = (long)price * count;
@@ -305,10 +327,16 @@ final class MilitaryCommerce {
             if (matches(listing, filter, needle)) offers.add(bid);
         }
         if (!sell) {
+            List<Entry> stock = MilitaryVehicles.marketStock(trader, epoch);
             for (Listing listing : BUY.values()) {
                 if (!permitted(listing, faction, role, post, false) || !matches(listing, filter, needle)) continue;
-                int count = reputation >= listing.rule.reputation ? Math.min(settings.maxQuantity, available(location, listing, epoch)) : 0;
-                offers.add(new Bid(listing, listing.stack, false, -1, price(listing, listing.stack, faction, role, post, player, false), count));
+                Entry vehicle = MilitaryVehicles.marketEntry(faction, listing.stack.getItem());
+                if (vehicle != null && !stock.contains(vehicle)) continue;
+                int requirement = required(listing, vehicle);
+                int count = reputation >= requirement && vehicleAllegiance(player, faction, vehicle)
+                        ? Math.min(settings.maxQuantity, available(location, listing, epoch)) : 0;
+                offers.add(new Bid(listing, listing.stack, false, -1,
+                        price(listing, listing.stack, faction, role, post, player, false), count, requirement));
             }
             offers.sort(Comparator.comparing((Bid bid) -> bid.category).thenComparing(bid -> bid.id, String.CASE_INSENSITIVE_ORDER));
         }
@@ -371,9 +399,13 @@ final class MilitaryCommerce {
         final int slot, price, maximum, reputation;
 
         Bid(Listing listing, ItemStack stack, boolean sell, int slot, int price, int maximum) {
+            this(listing, stack, sell, slot, price, maximum, listing.rule.reputation);
+        }
+
+        Bid(Listing listing, ItemStack stack, boolean sell, int slot, int price, int maximum, int reputation) {
             id = listing.id;
             category = listing.rule.category;
-            reputation = listing.rule.reputation;
+            this.reputation = reputation;
             this.stack = stack;
             this.sell = sell;
             this.slot = slot;

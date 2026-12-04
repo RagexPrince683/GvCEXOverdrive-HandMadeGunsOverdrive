@@ -6,7 +6,7 @@ import net.minecraft.entity.item.EntityItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.init.Items;
-import net.minecraft.tileentity.TileEntityChest;
+import net.minecraft.inventory.IInventory;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraftforge.event.entity.living.LivingDropsEvent;
@@ -17,61 +17,130 @@ import java.util.UUID;
 final class MilitaryLoot {
     private MilitaryLoot() {}
 
-    static void stock(TileEntityChest chest, MilitarySites.Definition site, String faction, Random random) {
-        boolean civilian = site.classification == Occupation.Classification.SETTLEMENT;
-        boolean ruin = site.classification == Occupation.Classification.ABANDONED;
-        boolean large = site.urban() || site.width >= 31;
-        boolean major = !civilian && !ruin && (site.width >= 37 || "CINDER_CITADEL".equals(site.layout)
-                || "HEADQUARTERS".equals(site.layout) || "FORTRESS".equals(site.layout));
-        int rolls = civilian || ruin ? MilitaryConfig.civilianLootRolls : major ? MilitaryConfig.strongholdLootRolls : MilitaryConfig.militaryLootRolls;
-        if (rolls == 0) return;
-        if (civilian && large) rolls += 3;
-        MilitaryRelations.Faction definition = MilitaryRelations.definition(faction);
-        List<ItemStack> supplies = new ArrayList<>(), equipment = new ArrayList<>();
-        collect(supplies, site.loot);
-        if (definition != null) collect(supplies, definition.loot);
-        if (civilian || ruin) {
-            for (Item item : new Item[]{Items.bread, Items.cooked_beef, Items.coal, Items.iron_ingot, Items.paper, Items.leather}) {
-                supplies.add(new ItemStack(item));
-            }
-            for (Item item : new Item[]{Items.iron_pickaxe, Items.compass, Items.bucket, Items.shears, Items.map}) {
-                equipment.add(new ItemStack(item));
-            }
-        } else {
-            for (Item item : new Item[]{Items.bread, Items.iron_ingot, Items.gunpowder, Items.redstone}) supplies.add(new ItemStack(item));
-            for (UnitPresets.Preset preset : UnitPresets.pool(faction, true)) {
-                if (!major && preset.tier > (large ? 4 : 2)) continue;
-                collect(equipment, preset.equipment);
-            }
-        }
-        int coinWeight = MilitaryConfig.lootCoins * (civilian && large ? 2 : 1);
-        int supplyWeight = supplies.isEmpty() ? 0 : MilitaryConfig.lootSupplies;
-        int gearWeight = MilitaryConfig.lootEquipment * (major ? 2 : 1);
-        int weight = coinWeight + supplyWeight + gearWeight;
-        if (weight == 0) return;
-        if (major && random.nextInt(1000) < MilitaryConfig.vehicleLootPermille) {
-            insert(chest, MilitaryVehicles.lootVehicle(faction, random), random);
-        }
-        if (coinWeight > 0) insert(chest, coins(random, large || major), random);
-        boolean armed = false;
-        for (int i = 0; i < rolls; i++) {
-            int draw = random.nextInt(weight);
-            if (draw < coinWeight) {
-                insert(chest, coins(random, large || major), random);
-            } else if (draw < coinWeight + supplyWeight) {
-                ItemStack supply = supplies.get(random.nextInt(supplies.size())).copy();
-                supply.stackSize = Math.min(supply.getMaxStackSize(), 1 + random.nextInt(MilitaryConfig.lootQuantity * (major ? 2 : 1)));
-                insert(chest, supply, random);
-            } else if (!civilian && !ruin && (!armed || random.nextInt(3) == 0)) {
-                armed |= weaponKit(chest, faction, major, large, random);
-            } else if (!equipment.isEmpty()) {
-                insert(chest, equipment.get(random.nextInt(equipment.size())).copy(), random);
-            }
-        }
-        if (!civilian && !ruin && gearWeight > 0 && !armed) weaponKit(chest, faction, major, large, random);
+    enum Role {
+        HOUSEHOLD(LootStorage.Kind.BARREL), TRADE(LootStorage.Kind.BARREL),
+        VALUABLES(LootStorage.Kind.SAFE), SUPPLY(LootStorage.Kind.BARREL),
+        INDUSTRIAL(LootStorage.Kind.BARREL), BARRACKS(LootStorage.Kind.AMMO),
+        ARMORY(LootStorage.Kind.AMMO);
+
+        final LootStorage.Kind kind;
+        Role(LootStorage.Kind kind) { this.kind = kind; }
     }
 
-    private static boolean weaponKit(TileEntityChest chest, String faction, boolean major, boolean large, Random random) {
+    static final class SiteStock {
+        private final String faction;
+        private final boolean civilian, ruin, developed, major;
+        private final int rolls;
+        private final List<ItemStack> local = new ArrayList<>(), equipment = new ArrayList<>();
+        private final List<ItemStack> magazines = new ArrayList<>(), vehicleAmmo;
+
+        SiteStock(MilitarySites.Definition site, String faction) {
+            this.faction = faction;
+            boolean stronghold = "CINDER_CITADEL".equals(site.layout) || "HEADQUARTERS".equals(site.layout)
+                    || "FORTRESS".equals(site.layout);
+            civilian = site.classification == Occupation.Classification.SETTLEMENT && !stronghold;
+            ruin = site.classification == Occupation.Classification.ABANDONED;
+            developed = site.urban() || site.width >= 31;
+            major = !civilian && !ruin && (site.width >= 37 || stronghold);
+            int base = civilian || ruin ? MilitaryConfig.civilianLootRolls
+                    : major ? MilitaryConfig.strongholdLootRolls : MilitaryConfig.militaryLootRolls;
+            rolls = base > 0 && civilian && developed ? base + 3 : base;
+            collect(local, site.loot);
+            MilitaryRelations.Faction definition = MilitaryRelations.definition(faction);
+            if (definition != null) collect(local, definition.loot);
+            if (civilian || ruin) {
+                addItems(equipment, Items.iron_pickaxe, Items.compass, Items.bucket, Items.shears, Items.map);
+            } else {
+                for (UnitPresets.Preset preset : UnitPresets.pool(faction, true)) {
+                    if (!major && preset.tier > (developed ? 4 : 2)) continue;
+                    collect(equipment, preset.equipment);
+                    collectMagazines(preset.primary, preset.primaryPools);
+                    collectMagazines(preset.secondary, preset.secondaryPools);
+                }
+            }
+            vehicleAmmo = major ? MilitaryVehicles.lootAmmunition(faction) : java.util.Collections.emptyList();
+        }
+
+        private void collectMagazines(String weapon, String[] pools) {
+            for (ItemStack stack : WeaponCatalog.compatibleMagazines(weapon, pools)) {
+                if (magazines.stream().noneMatch(stack::isItemEqual)) magazines.add(stack);
+            }
+        }
+
+        boolean enabled() { return rolls > 0; }
+
+        void rareReward(IInventory location, Random random) {
+            if (location != null && major && rolls > 0
+                    && MilitaryConfig.lootCoins + MilitaryConfig.lootSupplies + MilitaryConfig.lootEquipment > 0
+                    && random.nextInt(1000) < MilitaryConfig.vehicleLootPermille) {
+                insert(location, MilitaryVehicles.lootVehicle(faction, random), random);
+            }
+        }
+
+        void fill(IInventory inventory, Role role, boolean primary, Random random) {
+            boolean ammo = role == Role.BARRACKS || role == Role.ARMORY;
+            boolean safe = role == Role.VALUABLES;
+            boolean trade = role == Role.TRADE;
+            List<ItemStack> supplies = new ArrayList<>();
+            switch (role) {
+                case HOUSEHOLD: addItems(supplies, Items.bread, Items.cooked_beef, Items.leather, Items.coal); break;
+                case TRADE: addItems(supplies, Items.paper, Items.leather, Items.wheat, Items.iron_ingot); break;
+                case VALUABLES: addItems(supplies, Items.gold_ingot, Items.emerald, Items.redstone); break;
+                case INDUSTRIAL: addItems(supplies, Items.iron_ingot, Items.coal, Items.redstone, Items.clay_ball); break;
+                case BARRACKS: addItems(supplies, Items.bread, Items.leather, Items.paper); break;
+                case ARMORY: addItems(supplies, Items.gunpowder, Items.iron_ingot, Items.redstone); break;
+                default: addItems(supplies, Items.bread, Items.coal, Items.iron_ingot, Items.paper); break;
+            }
+            if (!safe) for (ItemStack item : local) {
+                if (!(item.getItem() instanceof HMGItem_Unified_Guns) && !MilitaryVehicles.isVehicleItem(item.getItem())) {
+                    supplies.add(item);
+                }
+            }
+            int coinWeight = MilitaryConfig.lootCoins * (safe ? 3 : trade ? 2 : 1);
+            int gearWeight = MilitaryConfig.lootEquipment * (ammo ? 3 : safe ? 0 : 1);
+            int supplyWeight = MilitaryConfig.lootSupplies;
+            int weight = coinWeight + supplyWeight + gearWeight;
+            if (weight == 0) return;
+            boolean rich = safe || trade && developed || primary && (major || developed);
+            int count = primary ? rolls : Math.max(1, (rolls + (ammo || safe ? 1 : 0)) / 2);
+            int quantity = MilitaryConfig.lootQuantity * (major && (primary || ammo) ? 2 : 1);
+            if (coinWeight > 0 && (primary || safe)) insert(inventory, coins(random, rich), random);
+            if (ammo && !magazines.isEmpty() && gearWeight > 0) {
+                insert(inventory, quantity(magazines.get(random.nextInt(magazines.size())), 2 + random.nextInt(quantity)), random);
+            }
+            if (role == Role.ARMORY && !vehicleAmmo.isEmpty() && gearWeight > 0 && random.nextInt(3) == 0) {
+                insert(inventory, vehicleAmmo.get(random.nextInt(vehicleAmmo.size())).copy(), random);
+            }
+            if (primary && !civilian && !ruin && MilitaryConfig.lootEquipment > 0 && !safe) {
+                weaponKit(inventory, faction, major, developed, random);
+            }
+            for (int i = 0; i < count; i++) {
+                int draw = random.nextInt(weight);
+                if (draw < coinWeight) {
+                    insert(inventory, coins(random, rich), random);
+                } else if (draw < coinWeight + supplyWeight) {
+                    insert(inventory, quantity(supplies.get(random.nextInt(supplies.size())),
+                            1 + random.nextInt(safe ? Math.min(2, quantity) : quantity)), random);
+                } else if (ammo && !magazines.isEmpty()) {
+                    insert(inventory, quantity(magazines.get(random.nextInt(magazines.size())), 1 + random.nextInt(quantity)), random);
+                } else if (!equipment.isEmpty()) {
+                    insert(inventory, equipment.get(random.nextInt(equipment.size())).copy(), random);
+                }
+            }
+        }
+    }
+
+    private static void addItems(List<ItemStack> pool, Item... items) {
+        for (Item item : items) pool.add(new ItemStack(item));
+    }
+
+    private static ItemStack quantity(ItemStack item, int count) {
+        ItemStack stack = item.copy();
+        stack.stackSize = Math.min(stack.getMaxStackSize(), count);
+        return stack;
+    }
+
+    private static boolean weaponKit(IInventory chest, String faction, boolean major, boolean large, Random random) {
         List<UnitPresets.Preset> presets = new ArrayList<>(UnitPresets.pool(faction, true));
         presets.removeIf(preset -> !major && preset.tier > (large ? 4 : 2));
         while (!presets.isEmpty()) {
@@ -91,13 +160,14 @@ final class MilitaryLoot {
     }
 
     private static void collect(List<ItemStack> items, String[] ids) {
+        if (ids == null) return;
         for (String id : ids) {
             ItemStack stack = UnitPresets.Preset.item(id);
             if (stack != null) items.add(stack);
         }
     }
 
-    private static void insert(TileEntityChest chest, ItemStack stack, Random random) {
+    private static void insert(IInventory chest, ItemStack stack, Random random) {
         if (stack == null) return;
         int size = chest.getSizeInventory(), start = random.nextInt(size);
         for (int i = 0; i < size; i++) {

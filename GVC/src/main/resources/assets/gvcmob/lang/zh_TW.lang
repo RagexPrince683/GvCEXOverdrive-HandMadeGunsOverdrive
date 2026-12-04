@@ -86,3 +86,7 @@ gvc.army.support.state.pitch=超出砲架的俯仰範圍。
 gvc.army.support.state.range=超出武器射程。
 gvc.army.support.state.no_arc=沒有暢通的射擊弧線。
 gvc.army.support.state.trigger=原生武器拒絕發射。
+
+tile.gvc.supply_barrel.name=補給桶
+tile.gvc.safe.name=保險櫃
+tile.gvc.ammo_crate.name=彈藥箱

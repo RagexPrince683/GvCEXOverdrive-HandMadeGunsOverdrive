@@ -103,6 +103,27 @@ public final class WeaponCatalog {
         return null;
     }
 
+    static List<ItemStack> compatibleMagazines(String id, String[] pools) {
+        Entry exact = WEAPONS.get(id == null ? "" : id);
+        if (exact != null && exact.canEquip()) return magazines(Collections.singletonList(exact));
+        if (pools != null) for (String pool : pools) {
+            if (pool == null) continue;
+            List<Entry> eligible = POOLS.get(pool.toUpperCase(Locale.ROOT));
+            if (eligible != null && !eligible.isEmpty()) return magazines(eligible);
+        }
+        return Collections.emptyList();
+    }
+
+    private static List<ItemStack> magazines(List<Entry> weapons) {
+        List<ItemStack> result = new ArrayList<>();
+        for (Entry weapon : weapons) for (Item magazine : weapon.gun.gunInfo.magazine) {
+            if (magazine != null && result.stream().noneMatch(stack -> stack.getItem() == magazine)) {
+                result.add(new ItemStack(magazine));
+            }
+        }
+        return result;
+    }
+
     public static String classification(HMGItem_Unified_Guns gun) {
         Entry entry = WEAPONS.get(Item.itemRegistry.getNameForObject(gun));
         return entry == null ? "" : entry.classification;

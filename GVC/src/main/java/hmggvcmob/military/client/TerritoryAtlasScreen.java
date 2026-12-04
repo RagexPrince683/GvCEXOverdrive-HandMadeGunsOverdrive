@@ -358,6 +358,13 @@ public final class TerritoryAtlasScreen extends GuiScreen {
             if (line.isEmpty()) details.add("");
             else details.addAll(fontRendererObj.listFormattedStringToWidth(line, width));
         }
+        NBTTagList equipment = row.getTagList("VehicleCategories", 10);
+        if (equipment.tagCount() > 0) details.add("");
+        for (int i = 0; i < equipment.tagCount(); i++) {
+            NBTTagCompound group = equipment.getCompoundTagAt(i);
+            String category = net.minecraft.client.resources.I18n.format("gvc.vehicle.category." + group.getString("Category"));
+            details.addAll(fontRendererObj.listFormattedStringToWidth(text("vehicle_variants", category, group.getInteger("Variants")), width));
+        }
         NBTTagList diplomacy = row.getTagList("Diplomacy", 10);
         details.add("");
         for (int i = 0; i < diplomacy.tagCount(); i++) {

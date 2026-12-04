@@ -42,6 +42,7 @@ final class MilitaryMaterials {
         register(TREADWAY, "military_treadway");
         register(BATTLE_RUBBLE, "battle_rubble");
         register(BARBED_WIRE, "barbed_wire");
+        LootStorage.register();
         CONCRETE.setHarvestLevel("pickaxe", 1);
         CORRUGATED.setHarvestLevel("pickaxe", 0);
         BLAST_WALL.setHarvestLevel("pickaxe", 1);

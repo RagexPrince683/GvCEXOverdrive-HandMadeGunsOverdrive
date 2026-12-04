@@ -625,3 +625,11 @@ Developer/backend
 - Widen vehicle patrols, bound engagement repositioning, and use HMG projectile obstruction for infantry fire checks. Crew costs and upkeep account for the underlying vehicle.
 - Stock civilian and military exploration caches, add rare faction vehicles, and expand role-based hostile infantry salvage.
 - Add persistent soldier cargo, death recovery, individual casualty removal, and automatic cleanup.
+
+2026-12-04 14:26 — Distribute settlement loot and improve vehicle defense
+
+Stock buildings and accessible floors with supply barrels, safes, and compatible ammunition crates. Keep vehicle salvage to one roll per eligible military site. Add craftable inventories and let defending vehicles search inside their assigned area for unobstructed firing positions.
+
+2026-12-04 14:47 — Expand faction rosters and imperial settlements
+
+Use weighted vehicle tiers in patrols, parking, commerce, crew recruitment, and salvage. Add British equipment to Maritime, expand Orkhon and Boreal, stock civilian machinery in suitable settlements, and retain legacy roster files. Show the available categories in the Field Atlas.

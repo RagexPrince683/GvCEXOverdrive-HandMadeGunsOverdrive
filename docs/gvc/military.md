@@ -91,7 +91,14 @@ Weapon crews scan when idle and use the ammunition, reloads, traverse rate, elev
 
 Crews favor rapid direct-fire guns against exposed infantry and lightly protected vehicles. Against armored ground targets, they consider anti-tank seekers and any native gun that can deliver meaningful damage under the target definition's hull protection. A crew without a suitable shot holds a designated attack order until it has an eligible target.
 
-Mobile vehicles on Defend use a short route around the assigned position. Area patrols use the wider configured radius. Crews on Attack, Defend, or Patrol can attempt a new firing position within their orders. Move, Follow, and Regroup retain their destinations. Hold keeps the vehicle in place.
+Mobile vehicles on Defend use a short route around the assigned position. A blocked defender searches for a clear firing lane across that area and resumes local defense when the search runs out or combat ends. Area patrols use the wider configured radius. Attack and Patrol crews can attempt a new firing position within their orders. Move, Follow, and Regroup retain their destinations. Hold keeps the vehicle in place.
+
+Faction equipment comes from `config/gvc-military/ground-vehicles.json`. Categories accept arrays of entries with an exact MCHeli `id`, `tier`, and relative `weight` from 1 to 1000. An existing category-to-ID string remains valid and retains its previous availability and pricing. Existing config files are read as written. Move an earlier generated copy aside to extract the new bundled roster on the next launch.
+
+Ordinary regional patrols draw from Common, Standard, and Reserve vehicles in their combat categories. Command sites can deploy Advanced and Exceptional equipment. Merchants rotate up to two variants per category at ordinary posts and three at command posts. Crewed offers use the same rotation and identify the selected vehicle. Advanced listings require at least 1,200 reputation. Exceptional listings require 2,800 and a pledge to the issuing faction. Common and Reserve vehicles cost 85% and 70% of their normal listing price. Advanced and Exceptional vehicles cost 140% and 190%. Crew signing and upkeep still use native vehicle capability.
+
+Agricultural and industrial categories use civilian MCHeli definitions. Applicable farms, markets, cities, and works yards can park these vehicles. A major military site that succeeds on its one vehicle salvage roll draws an eligible military category, then a weighted variant from that faction. Exceptional salvage uses half its configured weight, with a minimum of one.
+
 
 Infantry and vehicle crews under fire look for an accessible position with blocks between them and the attacker. After reaching cover, they look for nearby allies they can reach under cover. Infantry on Defend keep their own position and elevation. Defenders posted indoors look for nearby cover within the roofed area. Troops with critical health and squads that lose most of their members in combat can temporarily flee. Immobile vehicle crews can leave their stations if they rout. Troops retain their original orders and squad membership.
 

@@ -8,7 +8,9 @@ import net.minecraft.block.material.Material;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
-import net.minecraft.tileentity.TileEntityChest;
+import hmggvcmob.military.MilitaryLoot.Role;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.BiomeGenBase;
@@ -43,6 +45,22 @@ final class MilitarySiteLayout {
     private static final int OUTSIDE_TRENCH = Integer.MIN_VALUE;
     private static final int[] BANK_X = {1, -1, 0, 0}, BANK_Z = {0, 0, 1, -1};
     private int[] cache;
+    private final List<StockLocation> stockLocations = new ArrayList<>();
+
+    private static final class StockLocation {
+        final int x, y, z, x2, z2, direction;
+        final Role role;
+
+        StockLocation(int x, int y, int z, int x2, int z2, int direction, Role role) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.x2 = x2;
+            this.z2 = z2;
+            this.direction = direction;
+            this.role = role;
+        }
+    }
     static final int MAX_WIDTH = 81;
     private static final int MAX_RISE = 18;
     private static final int ARTILLERY_X = -13, ARTILLERY_HALF_WIDTH = 5, ARTILLERY_HALF_LENGTH = 4;
@@ -251,6 +269,7 @@ final class MilitarySiteLayout {
             case VILLAGE_OFFICE:
                 new VillageOffice(site.width, site.faction, (px, py, pz, block, meta) ->
                         put(px - r, py, pz - r, block, meta)).build();
+                cache(-3, 1, 3);
                 break;
             case FORTRESS: fortress(); break;
             case SUPPLY_TOWN: supplyTown(); break;
@@ -270,7 +289,10 @@ final class MilitarySiteLayout {
                 post.hasBeaconService() ? 0 : GVCBlockFlag.SITE_MARKER);
         TileEntity flag = world.getTileEntity(x, anchorY(), z);
         if (flag instanceof TileEntityFlag) ((TileEntityFlag)flag).designate(site.id);
-        if (works != null) return;
+        if (works != null) {
+            loot(random);
+            return;
+        }
         FactionStandard.place(this, post);
         if (MilitaryRelations.permanentlyHostile(post.faction())) {
             loot(random);
@@ -536,8 +558,8 @@ final class MilitarySiteLayout {
     private void barracks() {
         fence(Blocks.iron_bars);
         int edge = r - 2;
-        room(-edge, 0, alternate ? -edge + 2 : -edge, -2, alternate ? 4 : 5, edge,
-                alternate ? Shape.BARREL : Shape.GABLE);
+        stockRoom(-edge, 0, alternate ? -edge + 2 : -edge, -2, alternate ? 4 : 5, edge,
+                alternate ? Shape.BARREL : Shape.GABLE, Role.BARRACKS);
         aperture(-2, 0, 0, 0, 2);
         bunks(-edge + 1, -edge + (alternate ? 4 : 2), edge - 1);
         if (edge >= 8) bunks(-5, 4, edge - 1);
@@ -545,7 +567,7 @@ final class MilitarySiteLayout {
             for (int z : new int[]{-1, 5}) fill(-edge + 1, 1, z, -edge + 2, 2, z, frame);
         }
         int mess = edge >= 6 ? 2 : 0;
-        room(2, 0, mess, edge, 5, edge, alternate ? Shape.HIP : Shape.SHED);
+        stockRoom(2, 0, mess, edge, 5, edge, alternate ? Shape.HIP : Shape.SHED, Role.SUPPLY);
         dining(3, edge - 1, mess + 2, edge - 1);
         path(-2, -2, edge - 1, mess);
         if (edge >= 9) {
@@ -564,13 +586,13 @@ final class MilitarySiteLayout {
         int hall = alternate ? 6 : 7;
         room(-edge, 0, 3, edge, hall, edge, Shape.PARAPET);
         if (alternate && edge >= 10) {
-            room(-edge + 2, hall, 4, 2, hall + 5, edge, Shape.HIP);
+            stockRoom(-edge + 2, hall, 4, 2, hall + 5, edge, Shape.HIP, Role.VALUABLES);
             stairs(-edge + 3, -edge + 4, 5, 0, hall, frame);
             commandRoom(-edge + 2, hall, 5, 1, edge - 3);
             fill(3, hall, 3, edge, hall, edge, roofBlock());
         }
-        room(-edge, 0, -edge, -3, 5, 0, Shape.SHED);
-        room(3, 0, -edge + 1, edge, 5, -2, alternate ? Shape.HIP : Shape.MONITOR);
+        stockRoom(-edge, 0, -edge, -3, 5, 0, Shape.SHED, Role.ARMORY);
+        stockRoom(3, 0, -edge + 1, edge, 5, -2, alternate ? Shape.HIP : Shape.MONITOR, Role.SUPPLY);
         aperture(-5, 0, 0, 2, 0);
         aperture(4, 0, -2, 2, 0);
         canopy(-3, 3, 1, 3, 4, roof);
@@ -611,9 +633,9 @@ final class MilitarySiteLayout {
         int edge = r - 2;
         boolean ruined = site.classification == Occupation.Classification.ABANDONED;
         int front = alternate ? 1 : 0;
-        room(-edge, 0, front, -2, 5, edge, palette == Palette.CIVILIAN && alternate ? Shape.HIP : Shape.GABLE);
+        stockRoom(-edge, 0, front, -2, 5, edge, palette == Palette.CIVILIAN && alternate ? Shape.HIP : Shape.GABLE, Role.HOUSEHOLD);
         aperture(-2, 0, 1, 0, 1);
-        room(2, 0, 2, edge, 4, edge, palette == Palette.IMPROVISED ? Shape.SHED : Shape.GABLE);
+        stockRoom(2, 0, 2, edge, 4, edge, palette == Palette.IMPROVISED ? Shape.SHED : Shape.GABLE, Role.SUPPLY);
         aperture(3, 0, 2, 2, 0);
         path(-edge + 1, -1, edge - 1, -1);
         for (int dx = 2; dx <= edge; dx++) for (int dz = -edge; dz <= -2; dz++) {
@@ -672,10 +694,10 @@ final class MilitarySiteLayout {
         int edge = r - 2;
         boolean salvage = palette == Palette.SALVAGED;
         int front = salvage || alternate ? 3 : 2;
-        room(-edge, 0, front, edge, salvage ? 5 : 7, edge, salvage ? Shape.SHED : Shape.MONITOR);
+        stockRoom(-edge, 0, front, edge, salvage ? 5 : 7, edge, salvage ? Shape.SHED : Shape.MONITOR, Role.INDUSTRIAL);
         bay(-edge + 2, -3, front);
         bay(1, Math.min(5, edge - 2), front);
-        room(-edge, 0, -edge, -3, 5, -1, salvage ? Shape.GABLE : Shape.SHED);
+        stockRoom(-edge, 0, -edge, -3, 5, -1, salvage ? Shape.GABLE : Shape.SHED, Role.TRADE);
         aperture(-5, 0, -1, 2, 0);
         office(-edge + 1, -4, 0, -edge + 1);
         path(-edge + 1, 0, edge - 1, 1);
@@ -701,8 +723,8 @@ final class MilitarySiteLayout {
     private void market() {
         int edge = r - 2;
         boolean desert = palette == Palette.SANDSTONE || dry();
-        room(-edge, 0, 3, -2, 5, edge, desert ? Shape.PARAPET : Shape.HIP);
-        room(2, 0, alternate ? 4 : 3, edge, 5, edge, desert ? Shape.PARAPET : Shape.SHED);
+        stockRoom(-edge, 0, 3, -2, 5, edge, desert ? Shape.PARAPET : Shape.HIP, Role.TRADE);
+        stockRoom(2, 0, alternate ? 4 : 3, edge, 5, edge, desert ? Shape.PARAPET : Shape.SHED, Role.SUPPLY);
         path(-edge, -7, edge, 2);
         stall(-5, -5, 0, desert ? 1 : 9);
         stall(5, -5, 0, desert ? 12 : 14);
@@ -742,8 +764,8 @@ final class MilitarySiteLayout {
 
     private void lodge() {
         int edge = r - 2;
-        room(-edge, 0, 2, edge, 6, edge, Shape.GABLE);
-        room(-edge, 0, -edge, -3, 4, -1, alternate ? Shape.GABLE : Shape.SHED);
+        stockRoom(-edge, 0, 2, edge, 6, edge, Shape.GABLE, Role.HOUSEHOLD);
+        stockRoom(-edge, 0, -edge, -3, 4, -1, alternate ? Shape.GABLE : Shape.SHED, Role.SUPPLY);
         canopy(-3, 3, 0, 2, 4, Blocks.planks);
         fill(edge - 1, 1, edge - 1, edge - 1, 10, edge - 1, Blocks.cobblestone);
         put(edge - 2, 1, edge - 1, Blocks.furnace, facing(0));
@@ -758,14 +780,14 @@ final class MilitarySiteLayout {
     private void rig(boolean ruined) {
         int inset = r - 2;
         path(-1, -r + 1, 1, r - 2);
-        room(-inset, 0, 2, -2, 5, inset, Shape.MONITOR);
+        stockRoom(-inset, 0, 2, -2, 5, inset, Shape.MONITOR, Role.INDUSTRIAL);
         aperture(-4, 0, 2, 1, 0);
-        room(-inset, 0, -inset + 1, -6, 4, -3, Shape.SHED);
+        stockRoom(-inset, 0, -inset + 1, -6, 4, -3, Shape.SHED, Role.VALUABLES);
         aperture(-6, 0, -5, 0, 1);
         commandRoom(-inset + 1, 0, 2, -3, inset - 1);
         workbench(-inset + 1, -7, -4);
         if (inset >= 10) {
-            room(3, 0, -inset, inset, 4, -5, Shape.SHED);
+            stockRoom(3, 0, -inset, inset, 4, -5, Shape.SHED, Role.SUPPLY);
             aperture(3, 0, -7, 0, 1);
             if (ruined) shelving(inset - 1, 1, -inset + 2, -6);
             else clinic(4, inset - 1, -inset + 2, -7);
@@ -827,19 +849,19 @@ final class MilitarySiteLayout {
         fill(-r + 1, 0, -1, r - 1, 0, 1, Blocks.stonebrick);
         path(-outer, -mid, outer, -mid + 1);
         path(-outer, mid + 2, outer, mid + 2);
-        room(-outer, 0, -outer, -4, 7, -mid - 1, palette == Palette.CIVILIAN ? Shape.GABLE : Shape.PARAPET);
+        stockRoom(-outer, 0, -outer, -4, 7, -mid - 1, palette == Palette.CIVILIAN ? Shape.GABLE : Shape.PARAPET, Role.VALUABLES);
         aperture((-outer - 4) / 2, 0, -mid - 1, 1, 0);
         commandRoom(-outer + 1, 0, -outer, -5, -mid - 2);
-        room(4, 0, -outer + 1, outer, 6, -mid - 1, Shape.MONITOR);
+        stockRoom(4, 0, -outer + 1, outer, 6, -mid - 1, Shape.MONITOR, Role.INDUSTRIAL);
         aperture((outer + 4) / 2 - 1, 0, -mid - 1, 3, 0);
         shelves(5, outer - 1, -outer + 3, -mid - 3);
-        room(-outer, 0, 3, -4, 5, mid, Shape.GABLE);
-        room(4, 0, 3, outer - 2, 5, mid, Shape.SHED);
+        stockRoom(-outer, 0, 3, -4, 5, mid, Shape.GABLE, Role.HOUSEHOLD);
+        stockRoom(4, 0, 3, outer - 2, 5, mid, Shape.SHED, Role.TRADE);
         aperture(-9, 0, 3, 2, 0);
         aperture(7, 0, 3, 3, 0);
         bunks(-outer + 1, 4, mid - 1);
         serving(5, outer - 3, mid - 1);
-        room(-outer, 0, mid + 3, -4, 5, outer, Shape.SHED);
+        stockRoom(-outer, 0, mid + 3, -4, 5, outer, Shape.SHED, Role.SUPPLY);
         clinic(-outer + 1, -5, mid + 5, outer - 1);
         fill(5, 0, mid + 3, outer, 0, outer, Blocks.stonebrick);
         canopy(6, outer - 1, outer - 4, outer, 4, roof);
@@ -881,9 +903,10 @@ final class MilitarySiteLayout {
         }
 
         int commandBack = precinct - 2;
-        room(-10, 0, 8, 10, 6, commandBack, Shape.FLAT);
+        stockRoom(-10, 0, 8, 10, 6, commandBack, Shape.FLAT, Role.VALUABLES);
         room(-10, 6, 8, 10, 12, commandBack, irregular ? Shape.SHED
                 : palette == Palette.INDUSTRIAL ? Shape.MONITOR : Shape.HIP);
+        stockAlong(-9, 7, commandBack - 5, -9, commandBack - 12, 1, Role.VALUABLES);
         aperture(-2, 0, 8, 4, 0);
         fill(-1, 7, 8, 1, 8, 8, Blocks.glass_pane);
         canopy(-4, 4, 6, 8, 5, roof);
@@ -893,17 +916,18 @@ final class MilitarySiteLayout {
         fortressCommand(commandBack, curtain);
         lamp(13, 1, 7);
 
-        room(-precinct + 1, 0, -precinct + 8, -7, 6, -5, irregular ? Shape.GABLE : Shape.BARREL);
+        stockRoom(-precinct + 1, 0, -precinct + 8, -7, 6, -5, irregular ? Shape.GABLE : Shape.BARREL, Role.BARRACKS);
         aperture(-7, 0, -9, 0, 2);
         bunks(-precinct + 2, -precinct + 10, -6);
-        room(7, 0, -precinct + 8, precinct - 1, 7, -4, Shape.MONITOR);
+        stockRoom(7, 0, -precinct + 8, precinct - 1, 7, -4, Shape.MONITOR, Role.ARMORY);
         aperture(10, 0, -4, 4, 0);
         for (int x = 10; x < precinct - 2; x += 6) cargo(x, -11, x + 2, -8, false);
-        room(-precinct + 1, 0, 7, -14, 6, commandBack, Shape.SHED);
+        stockAlong(8, 1, -precinct + 12, 8, -precinct + 16, 1, Role.ARMORY);
+        stockRoom(-precinct + 1, 0, 7, -14, 6, commandBack, Shape.SHED, Role.SUPPLY);
         aperture(-14, 0, 10, 0, 1);
         dining(-precinct + 2, -15, 14, commandBack - 2);
         shelves(-precinct + 2, -16, 8, 9);
-        room(14, 0, 7, precinct - 1, 6, commandBack, Shape.MONITOR);
+        stockRoom(14, 0, 7, precinct - 1, 6, commandBack, Shape.MONITOR, Role.ARMORY);
         aperture(14, 0, 10, 0, 2);
         workbench(15, precinct - 2, commandBack - 2);
         path(-precinct + 2, 4, -13, 6);
@@ -984,10 +1008,10 @@ final class MilitarySiteLayout {
         Block lane = "improvised".equals(site.palette) ? Blocks.gravel : MilitaryMaterials.TREADWAY;
         fill(-2, 0, -r + 1, 2, 0, r - 1, lane);
         fill(-limit, 0, -2, limit, 0, 2, lane);
-        room(-limit, 0, -limit, -5, 6, -6, palette == Palette.CIVILIAN ? Shape.GABLE : Shape.PARAPET);
-        room(5, 0, -limit + 2, limit, 7, -5, Shape.MONITOR);
-        room(-limit, 0, 6, -6, 6, far, Shape.GABLE);
-        room(5, 0, 7, limit - 2, 5, far, Shape.SHED);
+        stockRoom(-limit, 0, -limit, -5, 6, -6, palette == Palette.CIVILIAN ? Shape.GABLE : Shape.PARAPET, Role.VALUABLES);
+        stockRoom(5, 0, -limit + 2, limit, 7, -5, Shape.MONITOR, Role.INDUSTRIAL);
+        stockRoom(-limit, 0, 6, -6, 6, far, Shape.GABLE, Role.HOUSEHOLD);
+        stockRoom(5, 0, 7, limit - 2, 5, far, Shape.SHED, Role.SUPPLY);
         aperture(-5, 0, -13, 0, 2);
         aperture(5, 0, -13, 0, 2);
         aperture(-6, 0, 9, 0, 2);
@@ -1041,27 +1065,27 @@ final class MilitarySiteLayout {
             for (int pz : new int[]{-25, -16, -4, 8, 16, 25}) lamp(side * 5, 1, pz);
         }
 
-        room(-edge + 3, 0, -edge + 2, -10, 6, -20, industrial ? Shape.MONITOR : house);
+        stockRoom(-edge + 3, 0, -edge + 2, -10, 6, -20, industrial ? Shape.MONITOR : house, Role.INDUSTRIAL);
         workbench(-edge + 5, -12, -22);
         bay(-edge + 6, -edge + 10, -edge + 2);
-        room(9, 0, -edge + 2, edge - 3, 7, -20, industrial ? Shape.BARREL : house);
+        stockRoom(9, 0, -edge + 2, edge - 3, 7, -20, industrial ? Shape.BARREL : house, Role.SUPPLY);
         racksForMarket(11, edge - 6, -edge + 4, -22);
-        room(-edge + 3, 0, -15, -12, 5, -6, house);
-        room(-10, 0, -15, -5, 5, -6, house);
-        room(12, 0, -15, edge - 3, 7, -6, hall);
+        stockRoom(-edge + 3, 0, -15, -12, 5, -6, house, Role.HOUSEHOLD);
+        stockRoom(-10, 0, -15, -5, 5, -6, house, Role.HOUSEHOLD);
+        stockRoom(12, 0, -15, edge - 3, 7, -6, hall, Role.VALUABLES);
         commandRoom(14, 0, -13, edge - 5, -7);
         aperture((12 + edge - 3) / 2, 0, -6, 2, 0);
         for (int px : new int[]{-17, -9, 9, 17}) {
             stall(px, 5, 0, accent());
         }
 
-        room(-edge + 3, 0, 8, -8, 6, 13, industrial || alternate ? Shape.MONITOR : house);
+        stockRoom(-edge + 3, 0, 8, -8, 6, 13, industrial || alternate ? Shape.MONITOR : house, Role.TRADE);
         shelves(-edge + 5, -10, 10, 11);
-        room(8, 0, 8, edge - 3, 6, 13, hall);
+        stockRoom(8, 0, 8, edge - 3, 6, 13, hall, Role.SUPPLY);
         bunks(edge - 5, 9, 12);
-        room(-edge + 3, 0, 20, -15, 5, edge - 3, house);
+        stockRoom(-edge + 3, 0, 20, -15, 5, edge - 3, house, Role.HOUSEHOLD);
         bed(-edge + 6, 23, 0);
-        room(-13, 0, 20, -5, 5, edge - 3, house);
+        stockRoom(-13, 0, 20, -5, 5, edge - 3, house, Role.HOUSEHOLD);
         bed(-10, 23, 0);
         managedFields(8, edge - 3, 20, edge - 3, courtyards);
 
@@ -1137,13 +1161,13 @@ final class MilitarySiteLayout {
         path(-3, -r + 1, 3, edge);
         path(-edge, 2, edge, 5);
         townBoundary(edge, frame);
-        room(-edge + 2, 0, -edge + 2, -7, 6, -3, alternate ? Shape.GABLE : Shape.MONITOR);
-        room(7, 0, -edge + 2, edge - 2, 7, -3, Shape.BARREL);
+        stockRoom(-edge + 2, 0, -edge + 2, -7, 6, -3, alternate ? Shape.GABLE : Shape.MONITOR, Role.BARRACKS);
+        stockRoom(7, 0, -edge + 2, edge - 2, 7, -3, Shape.BARREL, Role.ARMORY);
         bay(8, Math.min(14, edge - 3), -edge + 2);
         maintenance(8, edge - 3, -edge + 4, -6);
         bunks(-edge + 4, -edge + 4, -5);
-        room(-edge + 2, 0, 7, -6, 6, edge - 2, Shape.GABLE);
-        room(6, 0, 7, edge - 2, 6, edge - 2, Shape.MONITOR);
+        stockRoom(-edge + 2, 0, 7, -6, 6, edge - 2, Shape.GABLE, Role.SUPPLY);
+        stockRoom(6, 0, 7, edge - 2, 6, edge - 2, Shape.MONITOR, Role.ARMORY);
         office(-edge + 4, -8, 0, edge - 4);
         shelving(edge - 4, 1, 9, edge - 4);
         tower(-edge + 1, -edge + 1, 2, alternate ? 9 : 7, false);
@@ -1289,16 +1313,19 @@ final class MilitarySiteLayout {
             tower(side * (edge - 2), -edge + 3, 3, 11, false);
             tower(side * (edge - 2), edge - 3, 3, 9, false);
         }
-        room(-edge + 6, 0, -edge + 4, -8, 9, -7, Shape.MONITOR);
-        room(8, 0, -edge + 4, edge - 6, 9, -7, Shape.BARREL);
+        stockRoom(-edge + 6, 0, -edge + 4, -8, 9, -7, Shape.MONITOR, Role.VALUABLES);
+        stockRoom(8, 0, -edge + 4, edge - 6, 9, -7, Shape.BARREL, Role.ARMORY);
         maintenance(10, edge - 8, -edge + 6, -9);
-        room(-edge + 5, 0, 8, -7, 7, edge - 5, Shape.PARAPET);
-        room(7, 0, 8, edge - 5, 8, edge - 5, Shape.PARAPET);
+        stockRoom(-edge + 5, 0, 8, -7, 7, edge - 5, Shape.PARAPET, Role.BARRACKS);
+        stockRoom(7, 0, 8, edge - 5, 8, edge - 5, Shape.PARAPET, Role.ARMORY);
         bunks(-edge + 7, 11, edge - 9);
         for (int px : new int[]{-12, -5, 5, 12}) {
             fill(px, 1, 15, px, 9, 16, Blocks.nether_brick);
             put(px, 10, 15, Blocks.glowstone);
         }
+        stockAlong(9, 1, -edge + 8, 9, -edge + 12, 1, Role.ARMORY);
+        stockAlong(-edge + 7, 1, -edge + 8, -edge + 7, -edge + 13, 1, Role.SUPPLY);
+        stockAlong(-edge + 6, 1, edge - 7, -edge + 6, edge - 12, 1, Role.SUPPLY);
         cache(9, 1, edge - 7);
     }
 
@@ -1313,6 +1340,13 @@ final class MilitarySiteLayout {
             scavenger.setLocationAndAngles(x + rotateX(px, pz, turn) + .5, floor + 1, z + rotateZ(px, pz, turn) + .5, 0, 0);
             if (world.spawnEntityInWorld(scavenger)) count++;
         }
+    }
+
+    private void stockRoom(int x1, int base, int z1, int x2, int top, int z2, Shape shape, Role role) {
+        room(x1, base, z1, x2, top, z2, shape);
+        int inside = x2 - x1 >= 5 ? x2 - 1 : x1 + 1;
+        stockAlong(inside, base + 1, z2 - 1, inside, Math.max(z1 + 1, z2 - 5),
+                inside == x1 + 1 ? 1 : 3, role);
     }
 
     private void room(int x1, int base, int z1, int x2, int top, int z2, Shape shape) {
@@ -1400,11 +1434,11 @@ final class MilitarySiteLayout {
         path(-2, -edge, 2, edge);
         perimeter(-edge, 1, -edge, edge, edge, Blocks.nether_brick_fence);
         aperture(-2, 0, -edge, 4, 0);
-        room(-edge, 0, 2, -3, 5, edge, Shape.PARAPET);
+        stockRoom(-edge, 0, 2, -3, 5, edge, Shape.PARAPET, Role.SUPPLY);
         aperture(-5, 0, 2, 1, 0);
         bunks(-edge + 1, 4, edge - 1);
         shelving(-4, 1, 4, edge - 1);
-        room(3, 0, 2, edge, 6, edge, Shape.MONITOR);
+        stockRoom(3, 0, 2, edge, 6, edge, Shape.MONITOR, Role.ARMORY);
         aperture(4, 0, 2, 2, 0);
         fill(4, 1, edge - 1, edge - 1, 1, edge - 1, Blocks.furnace);
         put(edge - 1, 1, edge - 2, Blocks.crafting_table);
@@ -1680,29 +1714,104 @@ final class MilitarySiteLayout {
     int stairFacing(int direction) { return new int[]{3, 0, 2, 1}[(direction + turn) & 3]; }
 
     private void loot(Random random) {
-        if (cache != null && availableCache(cache[0], cache[1], cache[2])) {
-            stock(cache[0], cache[1], cache[2], random);
-            return;
+        MilitaryLoot.SiteStock stock = new MilitaryLoot.SiteStock(site, lootFaction);
+        if (!stock.enabled()) return;
+        Random spoils = new Random(random.nextLong());
+        java.util.Map<LootStorage.Storage, Role> containers = new java.util.LinkedHashMap<>();
+        for (StockLocation location : stockLocations) {
+            LootStorage.Storage tile = placeStock(location);
+            if (tile != null) containers.put(tile, location.role);
         }
-        for (int[] spot : new int[][]{{-2, 2}, {2, 2}, {-2, -2}, {2, -2}, {0, -2}, {-3, 0}, {3, 0}}) {
-            if (availableCache(spot[0], 1, spot[1])) {
-                stock(spot[0], 1, spot[1], random);
-                return;
+        if (containers.isEmpty()) {
+            Role role = defaultStockRole();
+            LootStorage.Storage fallback = cache == null ? null : placeStock(
+                    new StockLocation(cache[0], cache[1], cache[2], cache[0], cache[2], -1, role));
+            if (fallback == null && works == null) {
+                for (int[] spot : new int[][]{{-2, 2}, {2, 2}, {-2, -2}, {2, -2}, {0, -2}, {-3, 0}, {3, 0}}) {
+                    fallback = placeStock(new StockLocation(spot[0], 1, spot[1], spot[0], spot[1], -1, role));
+                    if (fallback != null) break;
+                }
+            }
+            if (fallback == null) return;
+            containers.put(fallback, role);
+        }
+        LootStorage.Storage primary = null;
+        int importance = -1;
+        for (java.util.Map.Entry<LootStorage.Storage, Role> entry : containers.entrySet()) {
+            int rank = stockRank(entry.getValue());
+            if (rank > importance) {
+                importance = rank;
+                primary = entry.getKey();
             }
         }
+        // Reserve the rare slot before the normal rolls fill the primary container.
+        stock.rareReward(primary, spoils);
+        for (java.util.Map.Entry<LootStorage.Storage, Role> entry : containers.entrySet()) {
+            stock.fill(entry.getKey(), entry.getValue(), entry.getKey() == primary, spoils);
+        }
     }
 
-    private boolean availableCache(int px, int py, int pz) {
-        return !traderAt(px, pz) && get(px, py - 1, pz).getMaterial().isSolid()
+    private static int stockRank(Role role) {
+        switch (role) {
+            case ARMORY: return 4;
+            case BARRACKS: return 3;
+            case VALUABLES: return 2;
+            case TRADE: return 1;
+            default: return 0;
+        }
+    }
+
+    private Role defaultStockRole() {
+        switch (layout) {
+            case BARRACKS: return Role.BARRACKS;
+            case DEPOT: case HEADQUARTERS: case FORTRESS: case FORWARD_BASE: case CINDER_CITADEL: return Role.ARMORY;
+            case MARKET: return Role.TRADE;
+            case FARM: case LODGE: return Role.HOUSEHOLD;
+            case VILLAGE_OFFICE: return Role.VALUABLES;
+            case RIG: case DERELICT_RIG: case WAREHOUSE_RUIN: return Role.INDUSTRIAL;
+            default: return Role.SUPPLY;
+        }
+    }
+
+    void stockAlong(int px, int py, int pz, int x2, int z2, int direction, Role role) {
+        stockLocations.add(new StockLocation(px, py, pz, x2, z2, direction, role));
+    }
+
+    private static final int[] FRONT_X = {0, 1, 0, -1}, FRONT_Z = {-1, 0, 1, 0};
+
+    private LootStorage.Storage placeStock(StockLocation location) {
+        int stepX = Integer.compare(location.x2, location.x), stepZ = Integer.compare(location.z2, location.z);
+        int span = Math.max(Math.abs(location.x2 - location.x), Math.abs(location.z2 - location.z));
+        for (int i = 0; i <= span; i++) {
+            int px = location.x + stepX * i, py = location.y, pz = location.z + stepZ * i;
+            if (Math.abs(px) >= r || Math.abs(pz) >= r || (px == 0 && pz == 0)
+                    || !stockAccess(px, py, pz)) continue;
+            boolean neighboring = false;
+            for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
+                if (Math.abs(dx) + Math.abs(dz) <= 2 && get(px + dx, py, pz + dz) instanceof LootStorage) neighboring = true;
+            }
+            if (neighboring) continue;
+            for (int direction = 0; direction < 4; direction++) {
+                if (location.direction >= 0 && direction != location.direction) continue;
+                int dx = FRONT_X[direction], dz = FRONT_Z[direction];
+                if (!stockAccess(px + dx, py, pz + dz)) continue;
+                if (!stockAccess(px + 2 * dx, py, pz + 2 * dz)
+                        && !stockAccess(px + dx + dz, py, pz + dz + dx)
+                        && !stockAccess(px + dx - dz, py, pz + dz - dx)) continue;
+                put(px, py, pz, location.role.kind.block, facing(direction));
+                int[] worldPoint = point(px, py, pz);
+                TileEntity tile = world.getTileEntity(worldPoint[0], worldPoint[1], worldPoint[2]);
+                if (tile instanceof LootStorage.Storage) return (LootStorage.Storage)tile;
+                break;
+            }
+        }
+        return null;
+    }
+
+    private boolean stockAccess(int px, int py, int pz) {
+        return (py > 2 || !traderAt(px, pz)) && get(px, py - 1, pz).isSideSolid(world,
+                x + rotateX(px, pz, turn), floor + py - 1, z + rotateZ(px, pz, turn), net.minecraftforge.common.util.ForgeDirection.UP)
                 && get(px, py, pz) == Blocks.air && get(px, py + 1, pz) == Blocks.air;
-    }
-
-    void stock(int px, int py, int pz, Random random) {
-        if (get(px, py, pz) == Blocks.chest) return;
-        put(px, py, pz, Blocks.chest, facing(0));
-        TileEntity tile = world.getTileEntity(x + rotateX(px, pz, turn), floor + py, z + rotateZ(px, pz, turn));
-        if (!(tile instanceof TileEntityChest)) return;
-        MilitaryLoot.stock((TileEntityChest)tile, site, lootFaction, random);
     }
 
     private boolean traderAt(int px, int pz) {
