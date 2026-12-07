@@ -10,6 +10,7 @@ import hmggvcmob.entity.util.SquadSightings;
 import hmggvcmob.military.EntityMilitaryUnit;
 import hmggvcmob.military.MilitaryRelations;
 import hmggvcmob.military.MilitaryConfig;
+import hmggvcmob.military.TroopSkill;
 import net.minecraft.entity.EntityList;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
@@ -31,6 +32,7 @@ public class AIInfantryTarget extends EntityAIBase {
     private final ContactSweep sweep = new ContactSweep();
     private long nextScan, nextSweep, lastRevenge;
     private int[] candidates = new int[0];
+    private int acquiringId;
 
     public AIInfantryTarget(EntityLiving soldier) {
         this.soldier = soldier;
@@ -47,8 +49,12 @@ public class AIInfantryTarget extends EntityAIBase {
     public void updateTask() {
         long tick = soldier.worldObj.getTotalWorldTime();
         EntityLivingBase current = soldier.getAttackTarget();
-        double awareness = Math.min(512, Math.max(MilitaryConfig.infantryAwareness,
-                soldier.getEntityAttribute(SharedMonsterAttributes.followRange).getAttributeValue() * cfg_infantryAggression));
+        if (!InfantryEncounter.ready(soldier)) {
+            if (current != null) soldier.setAttackTarget(null);
+            return;
+        }
+        double awareness = InfantryEncounter.range(soldier, Math.min(512, Math.max(MilitaryConfig.infantryAwareness,
+                soldier.getEntityAttribute(SharedMonsterAttributes.followRange).getAttributeValue() * cfg_infantryAggression)));
         if (current != null && !canEngage(soldier, current, awareness)) {
             soldier.setAttackTarget(null);
             current = null;
@@ -61,10 +67,14 @@ public class AIInfantryTarget extends EntityAIBase {
         PlatoonOBJ squad = ((IPlatoonable)soldier).getPlatoon();
         EntityLivingBase marked = squad == null ? null : squad.designatedContact(soldier.worldObj);
         EntityLivingBase threat = soldier.getAITarget();
+        net.minecraft.entity.Entity pending = soldier.worldObj.getEntityByID(acquiringId);
         final EntityLivingBase active = current;
         observe(current, squad, awareness, tick);
         if (marked != current) observe(marked, squad, awareness, tick);
         if (threat != current && threat != marked) observe(threat, squad, awareness, tick);
+        if (pending instanceof EntityLivingBase && pending != current && pending != marked && pending != threat) {
+            observe((EntityLivingBase)pending, squad, awareness, tick);
+        }
         if (!soldier.isPotionActive(Potion.blindness)) {
             if (tick >= nextSweep) {
                 nextSweep = tick + 19 + (soldier.getEntityId() & 3);
@@ -78,14 +88,16 @@ public class AIInfantryTarget extends EntityAIBase {
                     }
                 }
             }
-            sweep.advance(soldier, candidates, 5, target -> target != active && target != marked && target != threat
+            sweep.advance(soldier, candidates, 5, target -> target != active && target != marked && target != threat && target != pending
                     && isOrdinaryTarget(soldier, target) && observe(target, squad, awareness, tick));
         }
         known.prune(soldier.worldObj, tick, MilitaryConfig.contactMemory, target -> valid(soldier, target, awareness)
                 && (target == active || target == marked || target == threat || isOrdinaryTarget(soldier, target)));
 
         EntityLivingBase best = null;
-        double bestScore = Double.NEGATIVE_INFINITY;
+        double bestScore = Double.NEGATIVE_INFINITY, pendingScore = Double.NEGATIVE_INFINITY;
+        acquiringId = 0;
+        int acquisitionTicks = TroopSkill.of(soldier).acquisitionTicks();
         long lastShot = soldier.getEntityData().getLong("HMGGunshotTick");
         boolean firing = lastShot > 0 && tick - lastShot <= 24;
         for (CombatContacts.Contact contact : known.entries()) {
@@ -94,6 +106,13 @@ public class AIInfantryTarget extends EntityAIBase {
             double score = (contact.local ? 65 : 0) + (target == marked ? 160 : target == threat ? 40 : 0)
                     + (target == active ? firing ? 30 : 14 : 0)
                     - Math.sqrt(soldier.getDistanceSq(contact.position.x, contact.position.y, contact.position.z)) * .65;
+            if (target != active && tick - contact.visibleSince < acquisitionTicks) {
+                if (score > pendingScore) {
+                    pendingScore = score;
+                    acquiringId = contact.id;
+                }
+                continue;
+            }
             if (score > bestScore) {
                 best = target;
                 bestScore = score;
@@ -130,7 +149,7 @@ public class AIInfantryTarget extends EntityAIBase {
     }
 
     public static boolean valid(EntityLiving soldier, EntityLivingBase target, double range) {
-        return target != null && target != soldier && target.isEntityAlive() && soldier.worldObj == target.worldObj
+        return InfantryEncounter.ready(soldier) && target != null && target != soldier && target.isEntityAlive() && soldier.worldObj == target.worldObj
                 && soldier.getDistanceSqToEntity(target) <= range * range && !soldier.isOnSameTeam(target)
                 && (!(target instanceof hmggvcmob.military.EntityCivilian) || MilitaryRelations.hostile(soldier, target))
                 && !((IFF)soldier).is_this_entity_friend(target)

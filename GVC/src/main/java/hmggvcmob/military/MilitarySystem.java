@@ -137,6 +137,8 @@ public final class MilitarySystem implements IGuiHandler {
     @SubscribeEvent
     public void playerLogout(cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedOutEvent event) {
         MilitaryNetwork.removeReputationHud(event.player.getUniqueID());
+        MilitaryEconomy.Account account = MilitaryEconomy.get().findAccount(event.player.getUniqueID());
+        if (account != null) account.lastAtlas = null;
     }
 
     @SubscribeEvent
@@ -232,6 +234,11 @@ public final class MilitarySystem implements IGuiHandler {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void militaryDamage(LivingHurtEvent event) {
         if (event.entityLiving.worldObj.isRemote || event.ammount <= 0) return;
+        Entity source = MilitaryReputation.attackSource(event.source);
+        if (source != null && source != event.entityLiving) {
+            if (event.entityLiving instanceof EntityPlayer) SettlementTravel.combat(event.entityLiving.getUniqueID());
+            SettlementTravel.combat(source instanceof EntityPlayer ? source.getUniqueID() : MilitaryReputation.responsible(event.source));
+        }
         MilitaryReputation.hurt(event.entityLiving, event.source);
         recordCombatThreat(event.entityLiving, event.source, false);
     }
@@ -239,7 +246,7 @@ public final class MilitarySystem implements IGuiHandler {
     private static void recordCombatThreat(EntityLivingBase victim, DamageSource damage, boolean casualty) {
         if (!(victim instanceof EntityLiving) || !(victim instanceof IGVCmob)
                 || !(victim instanceof IPlatoonable) || !(victim instanceof IFF)) return;
-        EntityLivingBase attacker = combatAttacker(damage.getEntity());
+        EntityLivingBase attacker = combatAttacker(MilitaryReputation.attackSource(damage));
         if (attacker == null || attacker == victim || victim.isOnSameTeam(attacker)
                 || ((IFF)victim).is_this_entity_friend(attacker)) return;
         long now = victim.worldObj.getTotalWorldTime();

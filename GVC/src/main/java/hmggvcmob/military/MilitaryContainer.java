@@ -21,6 +21,7 @@ import java.util.UUID;
 
 public final class MilitaryContainer extends Container {
     public static final int VISIBLE_ROWS = 6;
+    public static final int MAX_ROSTER_ROWS = 24;
     public static final int TREASURY = 2, SUPPLIES = 3, FACTIONS = 4;
     public static final int JOURNAL = 5, RECRUIT = 10, BUY = 11, SELL = 12, ALLEGIANCE = 13, CONTRACTS = 14;
     private final EntityPlayer owner;
@@ -36,7 +37,7 @@ public final class MilitaryContainer extends Container {
     private boolean sentCooldown;
     private ItemStack lastCurrency, lastFood;
     private String result = "";
-    private int tradeOffset, tradeCategory, quote;
+    private int tradeOffset, tradeCategory, quote, tradePage = MilitaryCommerce.PAGE, rosterRows = VISIBLE_ROWS;
     private String tradeQuery = "";
     private long tradeCheck = -1;
     private int tradeState;
@@ -68,13 +69,18 @@ public final class MilitaryContainer extends Container {
     boolean isProvider(Entity provider) { return provider.worldObj == owner.worldObj && traderId == provider.getEntityId(); }
 
     public void positionInventory(int tab) {
+        positionInventory(tab, 0, 0);
+    }
+
+    public void positionInventory(int tab, int xOffset, int yOffset) {
         if (isRecruitment()) return;
         view = tab;
         boolean visible = tab == TREASURY || tab == SUPPLIES;
         for (int i = 0; i < inventorySlots.size(); i++) {
             Slot slot = getSlot(i);
             if (!visible || i == 0 && tab != TREASURY || i == 1 && tab != SUPPLIES) slot.xDisplayPosition = -1024;
-            else slot.xDisplayPosition = i < 2 ? 17 : 61 + (i - 2) % 9 * 18;
+            else slot.xDisplayPosition = i < 2 ? 17 : 61 + xOffset + (i - 2) % 9 * 18;
+            if (i >= 2) slot.yDisplayPosition = (i < 29 ? 145 + (i - 2) / 9 * 18 : 203) + yOffset;
         }
     }
 
@@ -131,6 +137,10 @@ public final class MilitaryContainer extends Container {
             offset = value & 1023;
             filter = value >> 10 & 3;
             grouping = (value & 4096) != 0;
+            int requested = value >> 13 & 31;
+            int rows = requested == 0 ? VISIBLE_ROWS : Math.min(MAX_ROSTER_ROWS, requested);
+            if (rows != rosterRows) sentRevision = -1;
+            rosterRows = rows;
         } else if (type == MilitaryNetwork.TAB) {
             int tab = isRecruitment() ? Math.max(RECRUIT, Math.min(CONTRACTS, value)) : Math.max(0, Math.min(JOURNAL, value));
             if (tab != view) {
@@ -142,6 +152,8 @@ public final class MilitaryContainer extends Container {
         } else if (type == MilitaryNetwork.TRADE_QUERY && isRecruitment() && (view == BUY || view == SELL)) {
             tradeOffset = value & 65535;
             tradeCategory = value >> 16 & 7;
+            int requested = value >> 20 & 127;
+            tradePage = requested == 0 ? MilitaryCommerce.PAGE : Math.min(MilitaryCommerce.MAX_PAGE, requested);
             tradeQuery = preset;
             sentRevision = -1;
         } else if (type == MilitaryNetwork.GROUP_FILTER && !isRecruitment()) {
@@ -289,7 +301,7 @@ public final class MilitaryContainer extends Container {
             snapshot.setBoolean("QuestsEnabled", MilitaryQuests.providersEnabled() && MilitaryCommerce.offersQuests(role));
             if (trader != null && view == RECRUIT) writeOffers(snapshot, trader);
             if (tradeView) {
-                MilitaryCommerce.snapshot(snapshot, owner, trader, view == SELL, tradeCategory, tradeOffset, tradeQuery, ++quote, bids);
+                MilitaryCommerce.snapshot(snapshot, owner, trader, view == SELL, tradeCategory, tradeOffset, tradePage, tradeQuery, ++quote, bids);
                 while (bids.size() > 126) bids.remove(bids.keySet().iterator().next());
             }
             if (questView) MilitaryQuests.writeJournal(snapshot, owner, entity, questOffers);
@@ -334,7 +346,7 @@ public final class MilitaryContainer extends Container {
         int total = offers.size() + vehicles.size();
         boundOffset(snapshot, total);
         NBTTagList rows = new NBTTagList();
-        for (int index = offset; index < Math.min(total, offset + VISIBLE_ROWS); index++) {
+        for (int index = offset; index < Math.min(total, offset + rosterRows); index++) {
             MilitaryVehicles.CrewOffer vehicle = index < offers.size() ? null : vehicles.get(index - offers.size());
             UnitPresets.Preset preset = vehicle == null ? offers.get(index) : vehicle.preset;
             NBTTagCompound row = new NBTTagCompound();
@@ -394,7 +406,7 @@ public final class MilitaryContainer extends Container {
         int index = -1;
         for (RosterEntry entry : entries.values()) {
             if (++index < offset) continue;
-            if (index >= offset + VISIBLE_ROWS) break;
+            if (index >= offset + rosterRows) break;
             MilitaryEconomy.Personnel person = entry.person;
             NBTTagCompound row = person.write();
             row.setLong("Wage", entry.wage);
@@ -475,7 +487,7 @@ public final class MilitaryContainer extends Container {
     }
 
     private void boundOffset(NBTTagCompound snapshot, int size) {
-        offset = Math.max(0, Math.min(offset, size - VISIBLE_ROWS));
+        offset = Math.max(0, Math.min(offset, size - rosterRows));
         snapshot.setInteger("Offset", offset);
         snapshot.setInteger("Total", size);
         snapshot.setInteger("Filter", filter);

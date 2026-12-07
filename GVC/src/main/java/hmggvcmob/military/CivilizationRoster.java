@@ -41,6 +41,14 @@ final class CivilizationRoster {
         profile("cinder_raiders", "Cinder Raiders", "Nether companies that seize surface land to feed their foundries.",
                 "Broken portals exposed charcoal forests and water to Nether foundries. Ash captains pushed quarry crews through the breaches, chaining their commands to furnace fortresses. Their foundries repair and rebuild captured vehicles from several eras. They strip routes for fuel and metal, raid by night and treat every surface settlement as a target.",
                 "raiders", "Nether brick, scorched steel and obsidian", "Night raids and fortified mechanized columns", 4, 0x301F22, 0xF28A44, "mesa", "desert", "hills", "taiga", "forest", "plains", "swamp");
+        MilitaryRelations.definition("maritime").troopSkillWeights = new int[]{12, 58, 21, 7, 2};
+        MilitaryRelations.definition("insurgency").troopSkillWeights = new int[]{34, 44, 15, 6, 1};
+        MilitaryRelations.definition("cinder_raiders").troopSkillWeights = new int[]{38, 43, 13, 5, 1};
+        MilitaryRelations.definition("free_company").troopSkillWeights = new int[]{8, 53, 25, 10, 4};
+        MilitaryRelations.definition("crossroads").troopSkillWeights = new int[]{37, 49, 10, 3, 1};
+        MilitaryRelations.definition("orkhon").troopSkillWeights = new int[]{25, 50, 15, 7, 3};
+        MilitaryRelations.definition("boreal").troopSkillWeights = new int[]{15, 52, 22, 9, 2};
+        MilitaryRelations.definition("northline").troopSkillWeights = new int[]{12, 52, 24, 10, 2};
         MilitaryRelations.definition("free_company").price = 112;
         MilitaryRelations.definition("insurgency").price = 91;
         MilitaryRelations.definition("crossroads").price = 95;

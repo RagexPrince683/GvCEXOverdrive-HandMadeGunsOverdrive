@@ -67,6 +67,8 @@ public final class MilitaryVehicles {
     private static final java.util.function.ObjIntConsumer<Entity> AIM_WRITER = (entity, aim) -> {
         if (entity instanceof EntityMilitaryUnit) ((EntityMilitaryUnit)entity).setGroundAim(aim);
     };
+    private static final java.util.function.ToIntFunction<Entity> AIM_ERROR = entity ->
+            entity instanceof EntityMilitaryUnit ? ((EntityMilitaryUnit)entity).stationAimError : 0;
     private static final java.util.function.Consumer<Entity> CONTROLLER = MilitaryVehicles::tick;
     private static final java.util.function.BiConsumer<Entity, Entity> ATTACK_LISTENER = MilitaryVehicles::onNativeAttack;
     private static final Set<Method> loggedFailures = new HashSet<>();
@@ -94,6 +96,7 @@ public final class MilitaryVehicles {
         }
         call(bridge.registerOperatorPresentation, null, OPERATOR_PRESENTATION);
         call(bridge.registerOperatorAim, null, AIM_READER, AIM_WRITER);
+        call(bridge.registerOperatorAimError, null, AIM_ERROR);
         if (bridge.registerController != null && bridge.drivePose != null && bridge.mobility != null) {
             call(bridge.registerController, null, CONTROLLER);
         }
@@ -1188,6 +1191,14 @@ public final class MilitaryVehicles {
         return bridge.combatVehicleClass != null && bridge.combatVehicleClass.isInstance(target);
     }
 
+    static boolean isNativeProjectile(Entity source) {
+        return bridge != null && bridge.nativeProjectile != null && bridge.nativeProjectile.isInstance(source);
+    }
+
+    static Entity combatOperator(Entity vehicle) {
+        return bridge == null ? null : call(bridge.combatRider, null, vehicle);
+    }
+
     static boolean liveCombatVehicle(Entity target) {
         return call(bridge.liveCombatHull, false, target);
     }
@@ -1210,9 +1221,14 @@ public final class MilitaryVehicles {
         return target instanceof EntityLivingBase && call(bridge.stationCanEngage, false, vehicle, operator, target, modes);
     }
 
-    static String operateStation(Entity vehicle, EntityMilitaryUnit operator, Entity target, int modes) {
-        if (bridge.operateHull != null) return call(bridge.operateHull, "unavailable", vehicle, operator, target, modes);
-        return target instanceof EntityLivingBase ? call(bridge.operate, "unavailable", vehicle, operator, target, modes) : "unavailable";
+    static String operateStation(Entity vehicle, EntityMilitaryUnit operator, Entity target, int modes, int aimError) {
+        operator.stationAimError = aimError;
+        try {
+            if (bridge.operateHull != null) return call(bridge.operateHull, "unavailable", vehicle, operator, target, modes);
+            return target instanceof EntityLivingBase ? call(bridge.operate, "unavailable", vehicle, operator, target, modes) : "unavailable";
+        } finally {
+            operator.stationAimError = 0;
+        }
     }
 
     static boolean fireSupportEnabled() {
@@ -1672,13 +1688,15 @@ public final class MilitaryVehicles {
         final Method capability, capabilityById, clearGroundShot, groundAmmunition;
         final Method registerController, vehicleCategory, movementStatus, drivePose, mobility, sampleGround, sampleTerrain, clearanceRadius,
                 canEngage, operate, registerAttackListener, healthFraction, stockDeployment, stationCount,
-                registerOperatorAim, recognize, recognizeFromSeat, scan, track, stationCanEngage, stationRole,
+                registerOperatorAim, registerOperatorAimError, recognize, recognizeFromSeat, scan, track, stationCanEngage, stationRole,
                 describeIndirect, operateIndirect, placeIndirect, awareness, combatHull, liveCombatHull,
                 combatRider, legacyCombatTarget, recognizeHull, stationCanEngageHull, crewCanEngageHull, operateHull;
         final Class<? extends Entity> combatVehicleClass;
+        final Class<?> nativeProjectile;
 
         Bridge() throws ReflectiveOperationException {
             Class<?> api = Class.forName("mcheli.compat.MCH_GroundVehicleApi");
+            nativeProjectile = Class.forName("mcheli.weapon.MCH_EntityBaseBullet", false, api.getClassLoader());
             category = api.getMethod("category", String.class);
             item = api.getMethod("item", String.class);
             place = api.getMethod("place", World.class, String.class, int.class, int.class, int.class, float.class, AxisAlignedBB.class);
@@ -1694,6 +1712,7 @@ public final class MilitaryVehicles {
             setOwner = api.getMethod("setOwner", Entity.class, UUID.class);
             registerOperatorAim = optional(api, "registerOperatorAim",
                     java.util.function.ToIntFunction.class, java.util.function.ObjIntConsumer.class);
+            registerOperatorAimError = optional(api, "registerOperatorAimError", java.util.function.ToIntFunction.class);
             recognize = optional(api, "recognize", Entity.class, EntityLivingBase.class);
             recognizeFromSeat = optional(api, "recognizeFromSeat", Entity.class, EntityLivingBase.class, EntityLivingBase.class);
             scan = optional(api, "scan", Entity.class, EntityLivingBase.class);

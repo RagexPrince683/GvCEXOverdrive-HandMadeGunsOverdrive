@@ -471,6 +471,7 @@ public final class MilitaryRelations {
         String insignia = "independent", architecture = "", doctrine = "", lore = "";
         int secondaryColor = 0x333A40, accentColor = 0xE4D6AA;
         String[] biomes = {}, structures = {}, equipment = {}, firearmClasses = {}, recruitment = {}, quests = {}, loot = {};
+        int[] troopSkillWeights = {22, 56, 16, 5, 1};
         Map<String, Integer> relations = new LinkedHashMap<>();
         int regionalWeight = 8, price = 100;
         int initialReputation = 0, hostileBelow = -100, tradeRequired = -100, recruitRequired = 0;
@@ -487,6 +488,8 @@ public final class MilitaryRelations {
                     && doctrine != null && doctrine.length() <= 64 && lore != null && lore.length() <= 900
                     && biomes != null && structures != null && equipment != null && firearmClasses != null
                     && recruitment != null && quests != null && loot != null && civilianPolicy != null
+                    && troopSkillWeights != null && troopSkillWeights.length == 5
+                    && java.util.Arrays.stream(troopSkillWeights).allMatch(weight -> weight >= 0 && weight <= 1000)
                     && regionalWeight >= 0 && regionalWeight <= 1000 && price >= 25 && price <= 400
                     && initialReputation == clamp(initialReputation) && hostileBelow == clamp(hostileBelow)
                     && tradeRequired == clamp(tradeRequired) && recruitRequired == clamp(recruitRequired)

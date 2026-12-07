@@ -5,6 +5,10 @@ import hmggvcmob.ai.CombatContacts.Contact;
 import hmggvcmob.entity.util.SquadSightings;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.util.MathHelper;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /** Each occupied weapon station runs independently from the driver and reports its native result. */
 final class VehicleEngagement {
@@ -12,6 +16,7 @@ final class VehicleEngagement {
     private Result primary = Result.NO_WEAPON;
     private float hullHeading = Float.NaN;
     private long blockedSince, lastShot = -1;
+    private final Map<Integer, StationAim> aim = new HashMap<>();
 
     void update(Entity vehicle, EntityMilitaryUnit[] stations, VehiclePerception perception,
                 Contact contact, int modes, int indirect, boolean ceaseFire, boolean fleeing, long now) {
@@ -21,12 +26,16 @@ final class VehicleEngagement {
         boolean suppressed = modes == 0 || ceaseFire || fleeing;
         for (int seat = 0; seat < stations.length; seat++) {
             EntityMilitaryUnit unit = stations[seat];
-            if (unit == null || unit.isGroundPassenger()) continue;
+            if (unit == null || unit.isGroundPassenger()) {
+                aim.remove(seat);
+                continue;
+            }
             Contact observed = perception.stationContact(seat);
             Entity target = observed == null ? null : observed.resolveEntity(vehicle.worldObj);
             boolean hull = MilitaryVehicles.isCombatVehicle(target);
             if (hull && !MilitaryVehicles.liveCombatVehicle(target)) target = null;
             if (target == null) {
+                aim.remove(seat);
                 MilitaryVehicles.scanStation(vehicle, unit);
                 continue;
             }
@@ -34,6 +43,7 @@ final class VehicleEngagement {
             else detail.append(", ");
             detail.append(seat).append(" target=").append(observed.id).append(' ');
             if (suppressed || !permitted(unit, target, Double.POSITIVE_INFINITY, now)) {
+                aim.remove(seat);
                 MilitaryVehicles.trackStation(vehicle, unit, observed);
                 detail.append("tracking, fire withheld");
                 continue;
@@ -51,17 +61,36 @@ final class VehicleEngagement {
                 available &= fresh ? indirect : 0;
             }
             if (available == 0) {
+                StationAim previous = aim.get(seat);
+                if (previous != null) previous.lostSight = true;
                 MilitaryVehicles.trackStation(vehicle, unit, observed);
                 if (contact != null && observed.id == contact.id && Result.LINE.priority > best.priority) best = Result.LINE;
                 detail.append("tracking last observation");
                 continue;
             }
+            StationAim station = aim.get(seat);
+            if (station == null || station.operator != unit || station.target != target || station.local != local
+                    || station.lostSight || local && station.visibleSince != observed.visibleSince) {
+                TroopSkill skill = unit.troopSkill();
+                boolean reacquiring = station != null && station.operator == unit && station.target == target && local;
+                station = new StationAim(unit, target, local, observed.visibleSince, now + (reacquiring ? skill.reacquisitionTicks()
+                        : skill.acquisitionTicks() + skill.settlingTicks()));
+                aim.put(seat, station);
+            }
+            if (now < station.readyAt) {
+                MilitaryVehicles.trackStation(vehicle, unit, observed);
+                detail.append("acquiring contact");
+                continue;
+            }
             String nativeStatus = !local && positionApi
                     ? MilitaryVehicles.operateIndirectAt(vehicle, new Entity[]{unit}, observed.position.x, observed.aimY, observed.position.z)
-                    : MilitaryVehicles.operateStation(vehicle, unit, target, available);
+                    : MilitaryVehicles.operateStation(vehicle, unit, target, available, station.error(vehicle, now));
             Result result = Result.read(nativeStatus);
             perception.outcome(seat, observed, result, now);
-            if (result == Result.FIRED) lastShot = now;
+            if (result == Result.FIRED) {
+                lastShot = now;
+                station.recoil = Math.min(2, station.recoil + unit.troopSkill().sway * .18);
+            }
             if (contact != null && observed.id == contact.id && result.priority > best.priority) {
                 best = result;
                 heading = result == Result.YAW ? readHeading(nativeStatus) : Float.NaN;
@@ -74,6 +103,44 @@ final class VehicleEngagement {
         hullHeading = heading;
         status = ceaseFire ? "cease fire" : fleeing ? "crew retreating" : modes == 0 ? "weapons disabled"
                 : detail == null ? (contact == null ? "scanning" : "observing, no valid firing contact") : detail.toString();
+    }
+
+    private static final class StationAim {
+        final EntityMilitaryUnit operator;
+        final Entity target;
+        final boolean local;
+        final long visibleSince, readyAt;
+        boolean lostSight;
+        private long nextSample;
+        private double yaw, pitch, sampleYaw, samplePitch, recoil;
+
+        StationAim(EntityMilitaryUnit operator, Entity target, boolean local, long visibleSince, long readyAt) {
+            this.operator = operator;
+            this.target = target;
+            this.local = local;
+            this.visibleSince = visibleSince;
+            this.readyAt = readyAt;
+        }
+
+        int error(Entity vehicle, long now) {
+            TroopSkill skill = operator.troopSkill();
+            if (now >= nextSample) {
+                nextSample = now + 14 + operator.getRNG().nextInt(12);
+                sampleYaw = operator.getRNG().nextDouble() * 2 - 1;
+                samplePitch = operator.getRNG().nextDouble() - .5;
+            }
+            yaw += (sampleYaw - yaw) * .13;
+            pitch += (samplePitch - pitch) * .13;
+            recoil *= skill.recoilRetention;
+            double speed = Math.hypot(vehicle.posX - vehicle.prevPosX, vehicle.posZ - vehicle.prevPosZ)
+                    + Math.hypot(target.posX - target.prevPosX, target.posZ - target.prevPosZ);
+            double distance = Math.sqrt(vehicle.getDistanceSqToEntity(target));
+            double error = skill.sway * .48 * Math.min(1.55, .55 + distance / 150)
+                    * (1 + Math.min(1, speed * 3) * skill.movementError);
+            int yawError = MathHelper.floor_double(yaw * error * MilitaryConfig.skillAimScale * 16 + .5);
+            int pitchError = MathHelper.floor_double((pitch * error - recoil) * MilitaryConfig.skillAimScale * 16 + .5);
+            return (yawError << 16) | (pitchError & 0xFFFF);
+        }
     }
 
     static boolean permitted(EntityMilitaryUnit unit, Entity target, double infantryRange, long now) {

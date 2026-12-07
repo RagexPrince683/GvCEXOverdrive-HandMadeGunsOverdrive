@@ -1,9 +1,12 @@
 package hmggvcmob.military;
 
+import handmadeguns.items.guns.HMGItem_Unified_Guns;
+import hmggvcmob.ai.InfantryEncounter;
 import hmggvcmob.entity.util.PlatoonOBJ;
 import hmggvcmob.entity.util.PlatoonOrder;
 import hmggvcmob.world.WorldSavedData_Flag;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.util.MathHelper;
@@ -17,6 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.stream.Collectors;
 
 public final class RegionalForces {
     static final int LEASE = 15000;
@@ -87,7 +91,7 @@ public final class RegionalForces {
         if (nether) {
             if (MilitaryRelations.available(MilitaryRelations.CINDER) && now >= state.nextRaid
                     && world.rand.nextInt(100) < MilitaryConfig.cinderChance
-                    && deploy(world, key, x, y, z, new MilitaryRegions.Power(MilitaryRelations.CINDER, null), 3, null)) {
+                    && deployEncounter(world, key, x, y, z, new MilitaryRegions.Power(MilitaryRelations.CINDER, null), 3, 2)) {
                 state.nextRaid = now + MilitaryConfig.encounterTicks * 2L;
                 regions.markDirty();
             }
@@ -98,25 +102,30 @@ public final class RegionalForces {
         MilitaryRegions.Power power = site == null ? control.controller : new MilitaryRegions.Power(site.faction(), site.owner);
         int threat = control.influence.getOrDefault(new MilitaryRegions.Power(MilitaryRelations.CINDER, null), 0);
         boolean raiding = power.faction.equals(MilitaryRelations.CINDER);
+        boolean safeArea = MilitarySites.protectedStartingArea(world, x, z);
+        boolean frontier = site == null && NoMansLand.contestedAt(world, x, z);
+        int danger = safeArea || world.difficultySetting == EnumDifficulty.EASY ? 0
+                : raiding || frontier || control.contested || threat >= 8 ? 2 : 1;
+        int raidChance = danger == 0 ? MilitaryConfig.cinderChance / 3
+                : danger == 1 ? MilitaryConfig.cinderChance / 2 : MilitaryConfig.cinderChance + Math.min(25, threat * 2);
         if (night && world.provider.dimensionId == 0 && MilitaryConfig.cinderChance > 0
                 && MilitaryRelations.available(MilitaryRelations.CINDER) && now >= state.nextRaid
-                && world.rand.nextInt(100) < Math.min(100, MilitaryConfig.cinderChance + threat * 3)) {
-            boolean safeArea = MilitarySites.protectedStartingArea(world, x, z);
+                && world.rand.nextInt(100) < Math.min(100, raidChance)) {
             if (site == null || raiding || threat >= 6 && !safeArea && control.contested) {
-                int size = threat >= 8 ? MilitaryConfig.cinderFormation : safeArea ? 1 : 2;
-                if (deploy(world, key, x, y, z, new MilitaryRegions.Power(MilitaryRelations.CINDER, null), size, null)) {
-                    state.nextRaid = now + MilitaryConfig.encounterTicks * 2L;
+                int size = danger == 2 ? Math.min(4, MilitaryConfig.cinderFormation) : danger == 1 ? 2 : 1;
+                if (deployEncounter(world, key, x, y, z, new MilitaryRegions.Power(MilitaryRelations.CINDER, null), size, danger)) {
+                    state.nextRaid = now + MilitaryConfig.encounterTicks * (danger == 2 ? 3L : 5L);
                     regions.markDirty();
                     return;
                 }
             }
         }
-        if (site == null && NoMansLand.contestedAt(world, x, z)) {
+        if (frontier) {
             String first = state.civilization;
             String opponent = NoMansLand.opposingSide(world, regions, x, z, first);
             if (now >= state.nextPatrol && !opponent.isEmpty()) {
                 String side = world.rand.nextBoolean() ? first : opponent;
-                if (deploy(world, key, x, y, z, new MilitaryRegions.Power(side, null), 4, null)) {
+                if (deployEncounter(world, key, x, y, z, new MilitaryRegions.Power(side, null), danger == 2 ? 3 : 2, danger)) {
                     state.nextPatrol = now + MilitaryConfig.encounterTicks;
                     regions.markDirty();
                 }
@@ -124,7 +133,7 @@ public final class RegionalForces {
             return;
         }
         int vehicleChance = raiding ? MilitaryConfig.cinderVehiclePatrolChance : MilitaryConfig.vehiclePatrolChance;
-        if (site == null && power.owner == null && MilitaryRelations.available(power.faction)
+        if (!safeArea && site == null && power.owner == null && MilitaryRelations.available(power.faction)
                 && now >= state.nextVehicle && world.rand.nextInt(100) < vehicleChance
                 && (!night || raiding || MilitaryConfig.nightPatrols)
                 && MilitaryVehicles.regionalPatrol(world, key, x, y - 1, z, power.faction, now + LEASE)) {
@@ -133,15 +142,17 @@ public final class RegionalForces {
             return;
         }
         if (now < state.nextPatrol || !MilitaryRelations.available(power.faction)) return;
+        if (night && raiding && site == null) return;
         if (night && !raiding && !MilitaryConfig.nightPatrols) return;
         int activity = Math.min(24, control.logistics * 3 + (control.contested ? 10 : 0));
         if (world.rand.nextInt(100) >= Math.min(100, MilitaryConfig.patrolChance + activity)) return;
         if (site != null && (!garrisonReady(world, site) || site.attacked)) return;
         if (site == null && power.owner == null && !MilitarySites.eligible(power.faction, climate)) return;
         if (power.owner != null && control.influence.getOrDefault(power, 0) < 2) return;
-        int count = raiding ? MilitaryConfig.cinderFormation
-                : site == null ? (control.contested ? 4 : 3) : Math.min(6, 3 + site.regionalValue() / 3);
-        if (deploy(world, key, x, y, z, power, count, site)) {
+        int count = site == null ? danger + 1 : raiding ? MilitaryConfig.cinderFormation : Math.min(6, 3 + site.regionalValue() / 3);
+        boolean deployed = site == null ? deployEncounter(world, key, x, y, z, power, count, danger)
+                : deploy(world, key, x, y, z, power, count, site, null, -1);
+        if (deployed) {
             state.nextPatrol = now + MilitaryConfig.encounterTicks * 2L;
             regions.markDirty();
         }
@@ -151,27 +162,36 @@ public final class RegionalForces {
         return site.occupiedSince == 0 || world.getTotalWorldTime() - site.occupiedSince >= 600;
     }
 
-    private static boolean deploy(World world, long key, int x, int y, int z, MilitaryRegions.Power power, int count, Occupation site) {
-        return deploy(world, key, x, y, z, power, count, site, null);
+    private static boolean deployEncounter(World world, long key, int x, int y, int z, MilitaryRegions.Power power, int count, int danger) {
+        return deploy(world, key, x, y, z, power, count, null, null, danger);
     }
 
     public static boolean supplyRaid(World world, int x, int y, int z, int count, int targetX, int targetY, int targetZ) {
         if (!MilitaryRelations.available(MilitaryRelations.CINDER)) return false;
         MilitaryRegions regions = MilitaryRegions.get(world);
         return deploy(world, regions.key(world, x, z), x, y, z, new MilitaryRegions.Power(MilitaryRelations.CINDER, null),
-                count, null, new ChunkCoordinates(targetX, targetY, targetZ));
+                count, null, new ChunkCoordinates(targetX, targetY, targetZ), -1);
     }
 
     private static boolean deploy(World world, long key, int x, int y, int z, MilitaryRegions.Power power, int count,
-                                  Occupation site, ChunkCoordinates target) {
+                                  Occupation site, ChunkCoordinates target, int danger) {
         List<UnitPresets.Preset> presets = UnitPresets.pool(power.faction, true);
         if (presets.isEmpty()) return false;
+        List<UnitPresets.Preset> light = danger < 0 ? presets : presets.stream().filter(preset -> preset.tier <= 2
+                && preset.rank == 0 && ("rifle".equals(preset.behavior) || "close".equals(preset.behavior)))
+                .collect(Collectors.toList());
+        if (light.isEmpty()) return false;
+        List<UnitPresets.Preset> support = danger == 2 && count >= 3 ? presets.stream()
+                .filter(preset -> preset.tier <= 3 && preset.rank == 0 && "support".equals(preset.behavior))
+                .collect(Collectors.toList()) : java.util.Collections.emptyList();
+        int lightWeight = light.stream().mapToInt(preset -> preset.reinforcementWeight).sum();
+        int supportWeight = support.stream().mapToInt(preset -> preset.reinforcementWeight).sum();
         int available = Math.min(room(world, key), count);
         if (!reserve(world, key, available)) return false;
         PlatoonOBJ squad = null;
         int spawned = 0;
         long until = world.getTotalWorldTime() + LEASE;
-        boolean assault = MilitaryRelations.permanentlyHostile(power.faction);
+        boolean assault = danger < 0 && MilitaryRelations.permanentlyHostile(power.faction);
         if (assault && target == null) {
             for (Occupation other : WorldSavedData_Flag.get(world).near(x, z, 96)) {
                 if (!other.occupied() || !MilitaryRelations.atWar(other.faction(), power.faction)) continue;
@@ -184,9 +204,13 @@ public final class RegionalForces {
             EntityMilitaryUnit unit = new EntityMilitaryUnit(world);
             ChunkCoordinates place = MilitaryOccupation.findSpace(world, x, y, z, 0, 8, false, unit);
             if (place == null || world.getClosestPlayer(place.posX + .5, place.posY, place.posZ + .5, 22) != null) continue;
-            UnitPresets.Preset preset = presets.get(world.rand.nextInt(presets.size()));
-            unit.configure(preset, null, site);
+            boolean specialist = i == available - 1 && available >= 3 && !support.isEmpty() && world.rand.nextInt(4) == 0;
+            UnitPresets.Preset preset = danger < 0 ? presets.get(world.rand.nextInt(presets.size()))
+                    : MilitaryOccupation.choosePreset(specialist ? support : light,
+                            world.rand.nextInt(specialist ? supportWeight : lightWeight));
+            unit.configure(preset, null, site, danger);
             unit.regional(key, until, power.owner);
+            if (danger >= 0) InfantryEncounter.start(unit, danger);
             unit.setLocationAndAngles(place.posX + .5, place.posY, place.posZ + .5, world.rand.nextFloat() * 360F, 0);
             if (!world.spawnEntityInWorld(unit)) continue;
             spawned++;
@@ -205,5 +229,13 @@ public final class RegionalForces {
         }
         MilitaryRegions.get(world).restoreManpower(key, available - spawned);
         return squad != null;
+    }
+
+    static boolean lightEncounterWeapon(ItemStack stack, boolean support) {
+        if (stack == null || !(stack.getItem() instanceof HMGItem_Unified_Guns)) return false;
+        HMGItem_Unified_Guns gun = (HMGItem_Unified_Guns)stack.getItem();
+        String kind = WeaponCatalog.classification(gun);
+        return "ASSAULT_RIFLE".equals(kind) || "SHOTGUN".equals(kind) || "SUBMACHINE_GUN".equals(kind)
+                || "HANDGUN".equals(kind) || support && "MACHINE_GUN".equals(kind);
     }
 }

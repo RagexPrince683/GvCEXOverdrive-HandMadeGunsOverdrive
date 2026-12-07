@@ -371,7 +371,9 @@ public class EntityGBases extends EntityMob implements IGVCmob, IFF ,IflagBattle
 			}
 		}
 		if(this.getHeldItem() != null){
+			if (!worldObj.isRemote && ridingEntity == null) hmggvcmob.ai.InfantryAim.apply(this);
 			this.getHeldItem().getItem().onUpdate(this.getHeldItem(),worldObj,this,0,true);
+			if (!worldObj.isRemote && ridingEntity == null) hmggvcmob.ai.InfantryAim.apply(this);
 			if(!worldObj.isRemote &&
 					cfg_guerrillacanusePlacedGun &&
 					canusePlacedGun &&

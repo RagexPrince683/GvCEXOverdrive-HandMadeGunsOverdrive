@@ -1,6 +1,7 @@
 package hmggvcmob.military;
 
 import handmadeguns.entity.PlacedGunEntity;
+import handmadeguns.entity.bullets.HMGEntityBulletBase;
 import handmadevehicle.entity.EntityVehicle;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
@@ -45,7 +46,7 @@ final class MilitaryReputation {
 
     static void hurt(EntityLivingBase victim, DamageSource damage) {
         if (!MilitaryRelations.isFaction(MilitaryRelations.faction(victim))) return;
-        Entity attacker = damage.getEntity();
+        Entity attacker = attackSource(damage);
         UUID player = responsible(damage);
         if (attacker == null && player == null) return;
         Combat combat = COMBAT.computeIfAbsent(victim, ignored -> new Combat());
@@ -82,46 +83,70 @@ final class MilitaryReputation {
         combat.credited = true;
         UUID killer = responsible(damage);
         long cutoff = victim.worldObj.getTotalWorldTime() - MilitaryConfig.assistTicks;
-        if (killer == null && MilitaryConfig.attributeIndirect && damage.getEntity() == null) {
+        if (killer == null && MilitaryConfig.attributeIndirect && attackSource(damage) == null) {
             for (Map.Entry<UUID, Long> participant : combat.participants.entrySet()) {
                 if (participant.getValue() >= cutoff) killer = participant.getKey();
             }
         }
         if (killer == null) return;
         if (!(victim instanceof EntityCivilian)) MilitaryQuests.combat(killer, victim, defeated);
-        apply(killer, victim, defeated, 1);
+        Entity attacker = attackSource(damage);
+        Map<String, Float> recognition = TerritorialRecognition.forKill(victim, attacker, defeated);
+        apply(killer, victim, defeated, 1, recognition);
         if (MilitaryConfig.shareReputation) {
             for (Map.Entry<UUID, Long> participant : combat.participants.entrySet()) {
                 if (!killer.equals(participant.getKey()) && participant.getValue() >= cutoff) {
-                    apply(participant.getKey(), victim, defeated, .5);
+                    apply(participant.getKey(), victim, defeated, .5, recognition);
                 }
             }
         }
     }
 
     static UUID responsible(DamageSource damage) {
-        Entity source = damage.getEntity();
-        if (source instanceof EntityVehicle) {
+        Entity source = attackSource(damage);
+        boolean nativeWeapon = MilitaryVehicles.isNativeProjectile(damage.getSourceOfDamage());
+        boolean mounted = nativeWeapon;
+        if (source != null && MilitaryVehicles.vehicleOf(source) == source) {
+            if (!MilitaryConfig.attributeVehicle) return null;
+            source = MilitaryVehicles.combatOperator(source);
+            mounted = true;
+        } else if (source instanceof EntityVehicle) {
             if (!MilitaryConfig.attributeVehicle) return null;
             Entity[] seats = ((EntityVehicle) source).getBaseLogic().getRiddenEntityList();
             source = seats.length == 0 ? null : seats[0];
+            mounted = true;
         } else if (source instanceof PlacedGunEntity) {
             if (!MilitaryConfig.attributeVehicle) return null;
             source = source.riddenByEntity;
+            mounted = true;
         }
         if (source instanceof EntityPlayer) {
-            boolean mounted = source.ridingEntity instanceof PlacedGunEntity || source.ridingEntity instanceof EntityVehicle
-                    || source.ridingEntity instanceof handmadevehicle.entity.EntityDummy_rider;
+            mounted |= (source == damage.getSourceOfDamage() || !damage.isProjectile()) && isMounted(source);
             return (mounted ? MilitaryConfig.attributeVehicle : MilitaryConfig.attributePlayer) ? source.getUniqueID() : null;
         }
         if (!(source instanceof EntityMilitaryUnit)) return null;
         EntityMilitaryUnit unit = (EntityMilitaryUnit) source;
-        if (unit.ridingEntity != null && !MilitaryConfig.attributeVehicle) return null;
+        if ((mounted || isMounted(unit)) && !MilitaryConfig.attributeVehicle) return null;
         boolean squad = unit.getPlatoon() != null && (unit.getPlatoon().managedOwner() != null || unit.getPlatoon().size() > 1);
         return (squad ? MilitaryConfig.attributeSquad : MilitaryConfig.attributeHired) ? unit.owner() : null;
     }
 
-    private static void apply(UUID player, EntityLivingBase victim, String faction, double participation) {
+    static Entity attackSource(DamageSource damage) {
+        Entity source = damage.getEntity();
+        if (source instanceof HMGEntityBulletBase) return ((HMGEntityBulletBase)source).getThrower();
+        Entity immediate = damage.getSourceOfDamage();
+        return source == null && immediate instanceof HMGEntityBulletBase
+                ? ((HMGEntityBulletBase)immediate).getThrower() : source;
+    }
+
+    private static boolean isMounted(Entity source) {
+        return source.ridingEntity instanceof PlacedGunEntity || source.ridingEntity instanceof EntityVehicle
+                || source.ridingEntity instanceof handmadevehicle.entity.EntityDummy_rider
+                || MilitaryVehicles.vehicleOf(source.ridingEntity) != null;
+    }
+
+    private static void apply(UUID player, EntityLivingBase victim, String faction, double participation,
+                              Map<String, Float> recognition) {
         MilitaryEconomy economy = MilitaryEconomy.get();
         MilitaryEconomy.Account account = economy.account(player);
         if (victim instanceof EntityCivilian) {
@@ -133,13 +158,15 @@ final class MilitaryReputation {
                 MilitaryRelations.Faction reaction = MilitaryRelations.definition(opponent);
                 if (reaction.civilianPolicy == MilitaryRelations.CivilianPolicy.DISALLOWED) {
                     adjust(account, opponent, -points(MilitaryConfig.reputationLoss * participation * reaction.lossMultiplier));
-                } else if (reaction.civilianPolicy == MilitaryRelations.CivilianPolicy.ENCOURAGED) {
+                } else if (reaction.civilianPolicy == MilitaryRelations.CivilianPolicy.ENCOURAGED
+                        && recognition.containsKey(opponent) && !faction.equals(account.allegiance)
+                        && MilitaryRelations.factionRelation(account.allegiance, faction) <= 0) {
                     if (!rewardChecked) {
                         rewardAvailable = reward(economy, account);
                         rewardChecked = true;
                     }
                     if (rewardAvailable) adjust(account, opponent,
-                            points(MilitaryConfig.reputationPerKill * participation * reaction.gainMultiplier));
+                            points(MilitaryConfig.reputationPerKill * participation * reaction.gainMultiplier * recognition.get(opponent)));
                 }
             }
             return;
@@ -151,15 +178,29 @@ final class MilitaryReputation {
         if (faction.equals(account.allegiance)) baseLoss += MilitaryConfig.ownFactionPenalty;
         adjust(account, faction, -points(baseLoss * importance * participation * MilitaryRelations.definition(faction).lossMultiplier));
         if (MilitaryConfig.reputationPerKill == 0 || MilitaryRelations.opponents(faction).isEmpty()
-                || !MilitaryConfig.rewardOwned && MilitaryRelations.owner(victim) != null
-                || !MilitaryConfig.rewardTraders && victim instanceof EntityMilitaryTrader
-                || !MilitaryConfig.rewardReinforcements && victim instanceof EntityMilitaryUnit
-                    && ((EntityMilitaryUnit) victim).isReinforcement()) return;
-        if (!reward(economy, account)) return;
-        for (String opponent : MilitaryRelations.opponents(faction)) {
-            if (opponent.equals(account.allegiance) && player.equals(MilitaryRelations.owner(victim))) continue;
-            adjust(account, opponent, points(MilitaryConfig.reputationPerKill * importance * participation
-                    * MilitaryRelations.definition(opponent).gainMultiplier));
+                || faction.equals(account.allegiance) || MilitaryRelations.factionRelation(account.allegiance, faction) > 0
+                || player.equals(MilitaryRelations.owner(victim))) return;
+        if (victim instanceof EntityMilitaryUnit) {
+            EntityMilitaryUnit unit = (EntityMilitaryUnit)victim;
+            if (!MilitaryConfig.rewardOwned && unit.wasPlayerControlled()
+                    || !MilitaryConfig.rewardReinforcements && unit.isReinforcement()
+                    || !unit.isDeployed() && !(MilitaryConfig.rewardOwned && unit.wasPlayerControlled())) return;
+        } else if (victim instanceof EntityMilitaryTrader ? !MilitaryConfig.rewardTraders
+                : !(victim instanceof net.minecraft.entity.EntityLiving)
+                    || hmggvcmob.ai.InfantryEncounter.danger((net.minecraft.entity.EntityLiving)victim) < 0) {
+            return;
+        }
+        boolean givesReward = false;
+        for (Map.Entry<String, Float> recognized : recognition.entrySet()) {
+            String opponent = recognized.getKey();
+            int gain = points(MilitaryConfig.reputationPerKill * importance * participation * recognized.getValue()
+                    * MilitaryRelations.definition(opponent).gainMultiplier);
+            if (gain == 0 || MilitaryRelations.reputation(player, opponent) == MilitaryRelations.MAX_REPUTATION) continue;
+            if (!givesReward) {
+                if (!reward(economy, account)) return;
+                givesReward = true;
+            }
+            adjust(account, opponent, gain);
         }
     }
 

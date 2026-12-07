@@ -8,6 +8,8 @@ import handmadeguns.items.guns.HMGItem_Unified_Guns;
 import hmggvcmob.entity.IGVCmob;
 import hmggvcmob.ai.AIPlatoonMovement;
 import hmggvcmob.ai.AIInfantryTarget;
+import hmggvcmob.ai.InfantryAim;
+import hmggvcmob.ai.InfantryEncounter;
 import hmggvcmob.entity.IPlatoonable;
 import hmggvcmob.entity.guerrilla.GVCEntityGuerrillaMG;
 import hmggvcmob.entity.guerrilla.GVCEntityGuerrillaSG;
@@ -21,6 +23,7 @@ import hmggvcmob.entity.util.PlatoonOBJ;
 import hmggvcmob.military.EntityMilitaryUnit;
 import hmggvcmob.military.MilitaryConfig;
 import hmggvcmob.military.UnitPresets;
+import hmggvcmob.military.TroopSkill;
 import hmggvcmob.military.WeaponCatalog;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
@@ -73,6 +76,7 @@ public class AIAttackEntityByGun extends AIAttackToEntity {
     private boolean visible;
     private int nextMovement;
     private int reaction;
+    private int readyAimTicks;
     private int nextAimSample;
     private int shotPause;
     private int burstRemaining;
@@ -86,7 +90,10 @@ public class AIAttackEntityByGun extends AIAttackToEntity {
     private int flankAttempts;
     private int nextFlank;
     private final Vector3d progressPosition = new Vector3d();
-    private double aimOffsetX, aimOffsetY, aimOffsetZ;
+    private double aimYaw, aimPitch, swayYaw, swayPitch, nextSwayYaw, nextSwayPitch, initialYaw, initialPitch;
+    private final Vector3d trackedPoint = new Vector3d();
+    private boolean tracking;
+    private TroopSkill skill;
     private final Vector3d lastSeenFeet = new Vector3d();
     private boolean hasLastSeen;
     private FireState fireState;
@@ -119,12 +126,13 @@ public class AIAttackEntityByGun extends AIAttackToEntity {
     @Override
     public boolean shouldExecute() {
         ItemStack held = getWeapon();
-        return held != null && held.getItem() instanceof HMGItem_Unified_Guns && super.shouldExecute();
+        return InfantryEncounter.ready(shooter) && held != null && held.getItem() instanceof HMGItem_Unified_Guns
+                && super.shouldExecute();
     }
 
     @Override
     public boolean continueExecuting() {
-        return target == shooter.getAttackTarget() && target != null && target.isEntityAlive()
+        return InfantryEncounter.ready(shooter) && target == shooter.getAttackTarget() && target != null && target.isEntityAlive()
                 && weapon == getWeapon() && !((IFF)shooter).is_this_entity_friend(target);
     }
 
@@ -137,10 +145,17 @@ public class AIAttackEntityByGun extends AIAttackToEntity {
         int baseRange = preset == null ? role.maximum : preset.range;
         engagementRange = role == Role.CLOSE ? Math.min(baseRange, 24)
                 : Math.max(1, Math.round(baseRange * MilitaryConfig.infantryEngagementScale));
+        engagementRange = (int)InfantryEncounter.range(shooter, engagementRange);
         movement.stop();
         shooter.getNavigator().clearPathEntity();
-        reaction = (preset == null ? cfg_infantryReactionTicks : preset.reactionTicks) + rnd.nextInt(8);
+        skill = TroopSkill.of(shooter);
+        reaction = skill.settlingTicks() + Math.max(0, (preset == null ? cfg_infantryReactionTicks : preset.reactionTicks) - 12)
+                + rnd.nextInt(5);
         if (military != null && military.hasSupplyPenalty()) reaction += 8;
+        readyAimTicks = 0;
+        tracking = false;
+        aimYaw = shooter.rotationYawHead;
+        aimPitch = shooter.rotationPitch;
         recoilError = 0;
         nextAimSample = 0;
         nextMovement = shooter.ticksExisted;
@@ -209,14 +224,18 @@ public class AIAttackEntityByGun extends AIAttackToEntity {
         }
         visible = !shooter.isPotionActive(Potion.blindness) && AIInfantryTarget.hasSight(shooter, (EntityLivingBase)target);
         if (visible) {
-            if (lostSightTicks >= 12) reaction = Math.max(reaction, 6);
+            if (lostSightTicks > 0) {
+                reaction = Math.max(1, skill.reacquisitionTicks());
+                readyAimTicks = 0;
+                tracking = false;
+            }
             lostSightTicks = 0;
             lastSeenFeet.set(target.posX, target.boundingBox.minY, target.posZ);
             hasLastSeen = true;
         } else {
             lostSightTicks++;
         }
-        if (reaction > 0) reaction--;
+        if (visible && shooter.getDistanceSqToEntity(target) <= engagementRange * engagementRange) readyAimTicks++;
         observeProgress();
         aimTarget();
         fireWeapon();
@@ -259,14 +278,15 @@ public class AIAttackEntityByGun extends AIAttackToEntity {
         Entity currentUser = getWeaponUser();
         long shot = currentUser.getEntityData().getLong("HMGGunshotTick");
         if (shotPause > 0) shotPause--;
-        recoilError *= .72;
+        recoilError *= skill.recoilRetention;
         if (currentUser != weaponUser) {
             weaponUser = currentUser;
             lastShot = shot;
         } else if (shot != lastShot) {
             lastShot = shot;
             shots++;
-            if (military != null) recoilError = Math.min(.9, recoilError + .16 * military.recoilMultiplier(weapon));
+            float recoil = military == null ? 1 : military.recoilMultiplier(weapon);
+            recoilError = Math.min(3.5, recoilError + .38 * skill.sway * recoil);
             lastAction = tick;
             flankAttempts = 0;
             if (gun.getburstCount(weapon.getTagCompound().getInteger("HMGMode")) != -1) {
@@ -282,41 +302,56 @@ public class AIAttackEntityByGun extends AIAttackToEntity {
     public void aimTarget() {
         IGVCmob infantry = (IGVCmob)shooter;
         if (!visible) {
-            infantry.setAimPos(null);
+            if (lostSightTicks > 12) infantry.setAimPos(null);
             shooter.setSneaking(false);
             return;
         }
         NBTTagCompound tag = weapon.getTagCompound();
         shooter.setSneaking(!isReloading(tag) && movementState == MovementState.HOLD
                 && shooter.getDistanceSqToEntity(target) <= engagementRange * engagementRange);
-        if (--nextAimSample <= 0) {
-            nextAimSample = 7 + rnd.nextInt(5);
-            double error = Math.min(0.8, Math.sqrt(shooter.getDistanceSqToEntity(target)) * 0.013)
-                    * cfg_infantryAimError * role.error;
-            if (military != null && military.preset() != null) error *= military.preset().accuracy;
-            if (military != null && military.hasSupplyPenalty()) error *= 1.5;
-            aimOffsetX = (rnd.nextDouble() - 0.5) * error;
-            aimOffsetY = (rnd.nextDouble() - 0.5) * error;
-            aimOffsetZ = (rnd.nextDouble() - 0.5) * error;
-        }
-        Vector3d aim = aiAttackManager.createAimingPoint();
-        aim.set(target.posX + aimOffsetX, target.boundingBox.minY + target.height * 0.72 + aimOffsetY + recoilError, target.posZ + aimOffsetZ);
-        infantry.setAimPos(aim);
         double eyeY = shooter.posY + shooter.getEyeHeight();
-        double horizontal = Math.hypot(aim.x - shooter.posX, aim.z - shooter.posZ);
-        targetPitch = (float)-Math.toDegrees(Math.atan2(aim.y - eyeY, horizontal));
-        float pitchStep = MathHelper.clamp_float(targetPitch - shooter.rotationPitch, -10F, 10F);
-        double lookPitch = Math.toRadians(MathHelper.clamp_float(shooter.rotationPitch + pitchStep, -89.9F, 89.9F));
-        double lookX = aim.x;
-        double lookZ = aim.z;
-        if (horizontal < 0.001) {
-            double yaw = Math.toRadians(shooter.rotationYawHead);
-            lookX = shooter.posX - Math.sin(yaw);
-            lookZ = shooter.posZ + Math.cos(yaw);
-            horizontal = 1;
+        double chest = target.boundingBox.minY + (target.boundingBox.maxY - target.boundingBox.minY) * .63;
+        double distance = Math.max(1, Math.sqrt(shooter.getDistanceSqToEntity(target)));
+        double ownSpeed = Math.hypot(shooter.posX - shooter.prevPosX, shooter.posZ - shooter.prevPosZ);
+        double error = skill.sway * cfg_infantryAimError * MilitaryConfig.skillAimScale * role.error
+                * (.72 + Math.min(1, distance / 70)) * (1 + Math.min(1, ownSpeed * 4) * skill.movementError);
+        if (military != null && military.preset() != null) error *= military.preset().accuracy;
+        if (military != null && military.hasSupplyPenalty()) error *= 1.5;
+        if (!tracking) {
+            trackedPoint.set(target.posX, chest, target.posZ);
+            initialYaw = (rnd.nextDouble() * 2 - 1) * error * 2;
+            initialPitch = (rnd.nextDouble() * 2 - 1) * error;
+            nextAimSample = 0;
+            tracking = true;
         }
-        // Vanilla resets pitch to zero on every look update, so send the already-limited angle.
-        shooter.getLookHelper().setLookPosition(lookX, eyeY - horizontal * Math.tan(lookPitch), lookZ, 12F, 90F);
+        trackedPoint.x += (target.posX - trackedPoint.x) * skill.tracking;
+        trackedPoint.y += (chest - trackedPoint.y) * skill.tracking;
+        trackedPoint.z += (target.posZ - trackedPoint.z) * skill.tracking;
+        if (--nextAimSample <= 0) {
+            nextAimSample = 7 + rnd.nextInt(9);
+            nextSwayYaw = rnd.nextDouble() * 2 - 1;
+            nextSwayPitch = rnd.nextDouble() * 1.5 - .75;
+        }
+        swayYaw += (nextSwayYaw - swayYaw) * .15;
+        swayPitch += (nextSwayPitch - swayPitch) * .15;
+        initialYaw *= 1 - skill.tracking * .55;
+        initialPitch *= 1 - skill.tracking * .55;
+        double x = trackedPoint.x - shooter.posX, z = trackedPoint.z - shooter.posZ;
+        double desiredYaw = Math.toDegrees(Math.atan2(-x, z)) + initialYaw + swayYaw * error;
+        targetPitch = (float)(-Math.toDegrees(Math.atan2(trackedPoint.y - eyeY, Math.hypot(x, z)))
+                + initialPitch + swayPitch * error - recoilError * MilitaryConfig.skillAimScale);
+        float yawDelta = MathHelper.wrapAngleTo180_float((float)(desiredYaw - aimYaw));
+        aimYaw += MathHelper.clamp_float(yawDelta, -skill.turnRate, skill.turnRate);
+        aimPitch += MathHelper.clamp_float((float)(targetPitch - aimPitch), -skill.turnRate, skill.turnRate);
+        aimPitch = Math.max(-89.9, Math.min(89.9, aimPitch));
+        double yaw = Math.toRadians(aimYaw), pitch = Math.toRadians(aimPitch);
+        double horizontal = distance * Math.cos(pitch);
+        Vector3d aim = aiAttackManager.createAimingPoint();
+        aim.set(shooter.posX - horizontal * Math.sin(yaw), eyeY - distance * Math.sin(pitch),
+                shooter.posZ + horizontal * Math.cos(yaw));
+        infantry.setAimPos(aim);
+        InfantryAim.apply(shooter);
+        if (Math.abs(yawDelta) > 14 || Math.abs(targetPitch - aimPitch) > 10) readyAimTicks = 0;
     }
 
     @Override
@@ -396,7 +431,7 @@ public class AIAttackEntityByGun extends AIAttackToEntity {
         else if (shooter.getDistanceSqToEntity(target) > engagementRange * engagementRange) fireState = FireState.OUT_OF_RANGE;
         else if (isReloading(tag)) fireState = FireState.RELOADING;
         else if (lastAmmo <= 0) fireState = FireState.EMPTY;
-        else if (reaction > 0) fireState = FireState.REACTION;
+        else if (readyAimTicks < reaction) fireState = FireState.REACTION;
         else fireState = FireState.AIMING;
         if (fireState != FireState.AIMING) {
             cancelTrigger(tag);
@@ -408,15 +443,8 @@ public class AIAttackEntityByGun extends AIAttackToEntity {
         }
         Vec3 origin = Vec3.createVectorHelper(shooter.posX, shooter.posY + shooter.getEyeHeight(), shooter.posZ);
         Vec3 toAim = Vec3.createVectorHelper(aim.x - origin.xCoord, aim.y - origin.yCoord, aim.z - origin.zCoord);
-        Vec3 direction = shooter.getLook(1);
-        if (!(shooter.ridingEntity instanceof PlacedGunEntity) && direction.dotProduct(toAim.normalize()) < 0.992) {
-            cancelTrigger(tag);
-            return;
-        }
         // Check the firing ray as well as the visual target, which can be seen through glass.
-        if (shooter.ridingEntity instanceof PlacedGunEntity) direction = toAim.normalize();
-        Vec3 end = origin.addVector(direction.xCoord * toAim.lengthVector(),
-                direction.yCoord * toAim.lengthVector(), direction.zCoord * toAim.lengthVector());
+        Vec3 end = origin.addVector(toAim.xCoord, toAim.yCoord, toAim.zCoord);
         if (!hmggvcmob.ai.InfantrySight.clearShot(shooter.worldObj, origin, end)) fireState = FireState.BLOCK;
         else if (friendlyInLane(origin, end) || unsafeExplosiveShot(gun)) fireState = FireState.FRIENDLY;
         if (fireState != FireState.AIMING) {

@@ -360,6 +360,8 @@ public final class MilitaryEconomy extends WorldSavedData {
             account.charterAccent = tag.hasKey("CharterAccent") ? tag.getInteger("CharterAccent") : 0xE6D09B;
             TerritoryAtlas.readDiscovery(account, tag);
             account.allegianceAfter = tag.getLong("AllegianceAfter");
+            account.travelAfter = tag.getLong("TravelAfter");
+            account.combatUntil = tag.getLong("CombatUntil");
             account.reputationWindow = tag.getLong("ReputationWindow");
             account.creditedKills = tag.getInteger("CreditedKills");
             MilitaryQuests.load(account, tag);
@@ -403,6 +405,8 @@ public final class MilitaryEconomy extends WorldSavedData {
             tag.setInteger("CharterAccent", account.charterAccent);
             TerritoryAtlas.writeDiscovery(account, tag);
             tag.setLong("AllegianceAfter", account.allegianceAfter);
+            tag.setLong("TravelAfter", account.travelAfter);
+            tag.setLong("CombatUntil", account.combatUntil);
             tag.setLong("ReputationWindow", account.reputationWindow);
             tag.setInteger("CreditedKills", account.creditedKills);
             MilitaryQuests.save(account, tag);
@@ -445,12 +449,15 @@ public final class MilitaryEconomy extends WorldSavedData {
         boolean autoClearCasualties;
         final List<ItemStack> cargoRecovery = new ArrayList<>();
         long currency, food, revision;
-        long allegianceAfter, reputationWindow, lastOrder = -1000, lastMenu = -1000;
+        long allegianceAfter, travelAfter, combatUntil, nextTravelAttempt, reputationWindow, lastOrder = -1000, lastMenu = -1000;
         int creditedKills;
         String allegiance = "";
         String charterName = "";
         int charterColor = MilitaryRelations.color(MilitaryRelations.INDEPENDENT), charterAccent = 0xE6D09B;
         final Map<Integer, java.util.Set<Long>> atlas = new HashMap<>();
+        Integer chartX, chartZ;
+        int chartDimension;
+        long nextJourneyMapRefresh;
         long nextAtlasRefresh;
         NBTTagCompound lastAtlas;
         final Map<String, Integer> notices = new LinkedHashMap<>();

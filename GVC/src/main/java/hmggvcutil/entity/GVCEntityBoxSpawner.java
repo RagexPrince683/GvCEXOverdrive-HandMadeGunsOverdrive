@@ -131,6 +131,7 @@ public class GVCEntityBoxSpawner extends EntityMob
         if (!worldObj.isRemote && this.rand.nextInt(8) == 0) {
             int var12 = MathHelper.floor_double((double) (this.rotationYaw * 4.0F / 360.0F) + 0.5D) & 3;
             GVCEntityGuerrilla entityskeleton = new GVCEntityGuerrilla(worldObj);
+            hmggvcmob.ai.InfantryEncounter.start(entityskeleton, 0);
             entityskeleton.setLocationAndAngles(this.posX, this.posY, this.posZ, var12, 0.0F);
             Random rnd = new Random();
             entityskeleton.setCurrentItemOrArmor(0, hmggvcmob.GVCMobPlus.chooseNpcGun(Guns_AR, rnd));

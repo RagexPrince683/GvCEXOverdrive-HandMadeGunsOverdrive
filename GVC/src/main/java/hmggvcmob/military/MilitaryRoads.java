@@ -52,6 +52,25 @@ public final class MilitaryRoads extends WorldSavedData {
         for (Occupation other : nearby) roads.offer(post, other);
     }
 
+    static NBTTagList chart(World world, List<Occupation> visible) {
+        NBTTagList roads = new NBTTagList();
+        if (!enabled(world)) return roads;
+        MilitaryRoads network = data(world);
+        Map<UUID, Occupation> posts = new HashMap<>();
+        for (Occupation post : visible) posts.put(post.id, post);
+        for (Occupation post : visible) for (Link link : network.bySite.getOrDefault(post.id, java.util.Collections.emptyList())) {
+            if (roads.tagCount() == 96) return roads;
+            Occupation other = posts.get(link.b);
+            if (link.state != BUILT || !link.a.equals(post.id) || other == null) continue;
+            int[] a = entrance(post, (link.gates & 1) != 0), b = entrance(other, (link.gates & 2) != 0);
+            if (a.length != 3 || b.length != 3) continue;
+            NBTTagCompound row = new NBTTagCompound();
+            row.setIntArray("Ends", new int[]{a[0], a[2], b[0], b[2]});
+            roads.appendTag(row);
+        }
+        return roads;
+    }
+
     private void offer(Occupation a, Occupation b) {
         int gates = gates(a, b);
         int[] first = entrance(a, (gates & 1) != 0), second = entrance(b, (gates & 2) != 0);

@@ -228,3 +228,11 @@ Stock buildings and accessible floors with supply barrels, safes, and compatible
 2026-12-04 14:47 — Expand faction rosters and imperial settlements
 
 Use weighted vehicle tiers in patrols, parking, commerce, crew recruitment, and salvage. Add British equipment to Maritime, expand Orkhon and Boreal, stock civilian machinery in suitable settlements, and retain legacy roster files. Show the available categories in the Field Atlas.
+
+2026-12-06 23:03 — Balance infantry encounters and restore wartime reputation
+
+Give random infantry time before they engage, use lighter regional encounter groups, and retain heavier weapons and veteran troops in organized forces. Add five persistent troop skill tiers, continuous infantry aim, and skill-based ground crew acquisition and aim error. Award unpledged players standing for eligible enemy patrol kills, with extra recognition at contested frontiers and attribution for HMG, MCHeli, and hired soldiers.
+
+2026-12-06 23:25 — Add territorial recognition and settlement navigation
+
+Use current territorial influence and witnesses for positive combat reputation. Open the regional map without an atlas, display explored terrain and political overlays, and allow settlement travel based on current standing. Add optional JourneyMap 6 overlays and faction radar icons. Expand personnel rosters and trader catalogs for larger displays and add direct trade page navigation.

@@ -48,6 +48,12 @@ public final class MilitaryConfig {
     public static int crewVehicleAwarenessLimit;
     public static int crewSightInterval, crewSightChecks, contactMemory, infantryAwareness, squadSightRange, crewRelayRange;
     public static float infantryEngagementScale;
+    public static float skillReactionScale, skillAimScale, skillDispersionScale, frontierReputation;
+    public static int encounterGrace, encounterRange, dangerousEncounterRange;
+    static int recognitionInfluence, recognitionWitnessRange;
+    static float recognitionTerritory, recognitionNearby, recognitionWitness;
+    static int fastTravelCooldown, fastTravelCombat;
+    static boolean fastTravelDiscovery;
     public static int borderPercent, roadLength, roadsPerHub;
     public static int weaponLoot, ammunitionLoot, supplyLoot, reinforcementLootCooldown;
     static int civilianLootRolls, militaryLootRolls, strongholdLootRolls, lootCoins, lootSupplies, lootEquipment,
@@ -94,6 +100,18 @@ public final class MilitaryConfig {
         reputationPerKill = config.getInt("reputationPerHostileKill", RECRUITMENT, 1, 0, 20,
                 "Base reputation earned with factions that oppose the defeated unit's faction.");
         String reputation = "Military.Reputation";
+        frontierReputation = config.getFloat("territorialKillMultiplier", reputation, 2F, 1F, 5F,
+                "Multiply kill gains for war opponents involved in the local territorial conflict.");
+        recognitionInfluence = config.getInt("territorialInfluenceDistance", reputation, 48, 0, 512,
+                "Distance beyond a controlled settlement or regional border that can recognize enemy kills.");
+        recognitionWitnessRange = config.getInt("witnessRange", reputation, 24, 0, 96,
+                "Maximum distance for military witnesses. Zero disables witnesses.");
+        recognitionTerritory = config.getFloat("controlledTerritoryMultiplier", reputation, 1.25F, .1F, 5F,
+                "Kill reward multiplier in territory controlled by the benefiting faction.");
+        recognitionNearby = config.getFloat("nearbyInfluenceMultiplier", reputation, 1F, .1F, 5F,
+                "Kill reward multiplier near the benefiting faction's territory.");
+        recognitionWitness = config.getFloat("witnessMultiplier", reputation, 1F, .1F, 5F,
+                "Kill reward multiplier when soldiers see the action.");
         reputationLoss = config.getInt("lossPerKill", reputation, 4, 0, 100, "Base reputation lost with the victim's faction.");
         ownFactionPenalty = config.getInt("allegianceFriendlyFirePenalty", reputation, 6, 0, 100, "Additional reputation lost for killing a member of your pledged faction.");
         attributePlayer = config.getBoolean("attributePlayerKills", reputation, true, "Attribute direct player damage and projectiles.");
@@ -143,6 +161,13 @@ public final class MilitaryConfig {
         crewRelayRange = config.getInt("crewRelayRange", "Military.Perception", 30, 0, 128, "Maximum distance for reports from nearby friendly infantry outside the crew squad. Zero disables these relays.");
         infantryAwareness = config.getInt("infantryAwareness", "Military.Perception", 72, 16, 128, "Minimum optical awareness in blocks for GVCO infantry. Larger configured acquisition ranges still apply.");
         infantryEngagementScale = config.getFloat("infantryEngagementScale", "Military.Perception", 1.5F, .5F, 3F, "Multiplier for infantry gun engagement ranges. Short-range weapon roles retain their close-range limit.");
+        String skill = "Military.TroopSkill";
+        skillReactionScale = config.getFloat("reactionMultiplier", skill, 1F, .25F, 3F, "Scale skill-based acquisition, aim settling and reacquisition times.");
+        skillAimScale = config.getFloat("aimErrorMultiplier", skill, 1F, 0F, 3F, "Scale skill-based infantry and ground crew aim error.");
+        skillDispersionScale = config.getFloat("dispersionMultiplier", skill, 1F, 0F, 3F, "Scale the extra infantry dispersion from skill before HMG applies weapon and ammunition spread.");
+        encounterGrace = config.getInt("randomEncounterGraceTicks", regions, 64, 20, 240, "Minimum time before newly spawned encounter infantry acquire targets.");
+        encounterRange = config.getInt("randomEncounterRange", regions, 28, 12, 64, "Maximum targeting and firing distance for ordinary random infantry.");
+        dangerousEncounterRange = config.getInt("dangerousEncounterRange", regions, 38, 16, 80, "Maximum targeting and firing distance for random infantry in dangerous regions.");
         crewRouteInterval = config.getInt("routeInterval", "Military.GroundVehicles", 28, 10, 200, "Minimum ticks between route searches per vehicle.");
         crewRouteNodes = config.getInt("routeNodes", "Military.GroundVehicles", 192, 16, 768, "Maximum chassis poses expanded per route search.");
         crewRoutesPerTick = config.getInt("routesPerTick", "Military.GroundVehicles", 2, 1, 8, "Maximum route search updates per dimension per tick.");
@@ -176,6 +201,11 @@ public final class MilitaryConfig {
         vehiclePatrolChance = config.getInt("vehiclePatrolPercent", regions, 4, 0, 100, "Chance per regional encounter attempt to dispatch a ground vehicle. Requires MCHeli Overdrive.");
         cinderVehiclePatrolChance = config.getInt("cinderVehiclePatrolPercent", regions, 16, 0, 100, "Vehicle patrol chance in Cinder territory.");
         atlasDiscovery = config.getBoolean("atlasDiscoveryRequired", regions, true, "Require visiting a chart sector before it is visible on the atlas.");
+        String travel = "Military.Travel";
+        fastTravelCooldown = config.getInt("cooldownTicks", travel, 1200, 0, 72000, "Delay between settlement trips.");
+        fastTravelCombat = config.getInt("combatLockTicks", travel, 240, 0, 7200,
+                "Time after dealing or taking combat damage before travel. Zero allows travel in combat.");
+        fastTravelDiscovery = config.getBoolean("requireDiscovery", travel, false, "Require the settlement to have been visited before travelling there.");
         borderBiome = config.getBoolean("noMansLand", regions, true, "Generate the physical No Man's Land biome on eligible Overworld frontiers.");
         borderBiomeId = config.get(regions, "noMansLandBiomeId", DEFAULT_BORDER_BIOME_ID,
                 "Biome slot checked against the active registry. Occupied or unavailable slots disable physical No Man's Land.")

@@ -21,6 +21,7 @@ public final class CombatContacts {
 
     public Contact see(Entity observer, Entity target, Entity body, long now) {
         Contact contact = entry(target);
+        if (!contact.local) contact.visibleSince = now;
         contact.local = true;
         contact.lastSeen = now;
         contact.update(body.posX, body.boundingBox.minY, body.posZ,
@@ -95,7 +96,7 @@ public final class CombatContacts {
         public final Vector3d position = new Vector3d();
         public int source;
         public double aimY;
-        public long observedAt = Long.MIN_VALUE / 2, lastSeen = Long.MIN_VALUE / 2;
+        public long observedAt = Long.MIN_VALUE / 2, lastSeen = Long.MIN_VALUE / 2, visibleSince;
         public boolean local, reported;
 
         private Contact(Entity entity) {

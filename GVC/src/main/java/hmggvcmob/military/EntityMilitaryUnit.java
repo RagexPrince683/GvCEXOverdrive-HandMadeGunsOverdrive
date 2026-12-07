@@ -38,6 +38,9 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     private int tenure;
     private String presetId = "";
     private UnitPresets.Preset preset;
+    private TroopSkill troopSkill;
+    private boolean everOwned;
+    int stationAimError;
     private ItemStack stowedWeapon;
     private boolean holdingSecondary, shortSupply, checkRegistration = true;
     private EntityPlayer talkingWith;
@@ -86,8 +89,14 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     }
 
     public void configure(UnitPresets.Preset definition, UUID owner, Occupation post) {
+        configure(definition, owner, post, -1);
+    }
+
+    void configure(UnitPresets.Preset definition, UUID owner, Occupation post, int encounterDanger) {
         this.preset = definition;
         this.presetId = definition.id;
+        troopSkill = TroopSkill.assign(definition, encounterDanger, getRNG());
+        everOwned = owner != null || post != null && post.owner != null;
         this.owner = owner;
         dataWatcher.updateObject(COMMAND_OWNER, owner == null ? "" : owner.toString());
         this.post = post == null ? null : post.id;
@@ -103,6 +112,14 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         definition.equipArmor(this);
         ItemStack primary = definition.primary(getRNG());
         stowedWeapon = definition.secondary(getRNG());
+        if (encounterDanger >= 0) {
+            stowedWeapon = null;
+            boolean support = encounterDanger == 2 && "support".equals(definition.behavior);
+            if (!RegionalForces.lightEncounterWeapon(primary, support)) {
+                primary = WeaponCatalog.choose("", new String[]{"ASSAULT_RIFLE", "SHOTGUN", "SUBMACHINE_GUN"}, getRNG());
+                if (!RegionalForces.lightEncounterWeapon(primary, false)) primary = null;
+            }
+        }
         ItemStack ammunition = UnitPresets.Preset.item(definition.ammunition);
         readyWeapon(primary, ammunition);
         readyWeapon(stowedWeapon, ammunition);
@@ -145,6 +162,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         regionalKey = key;
         regionalExpiry = expiry;
         territorialOwner = patron;
+        everOwned |= patron != null;
         updateUniform();
     }
 
@@ -158,6 +176,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     }
 
     void mobilize(EntityPlayer player) {
+        everOwned = true;
         RegionalForces.untrack(this);
         regionalExpiry = 0;
         territorialOwner = null;
@@ -187,7 +206,18 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         return preset;
     }
 
-    boolean isReinforcement() { return post != null || regionalExpiry > 0 && !MilitaryRelations.permanentlyHostile(faction()); }
+    TroopSkill troopSkill() {
+        if (troopSkill == null) {
+            troopSkill = preset == null ? TroopSkill.REGULAR
+                    : TroopSkill.assign(preset, hmggvcmob.ai.InfantryEncounter.danger(this), new java.util.Random(
+                            getUniqueID().getMostSignificantBits() ^ getUniqueID().getLeastSignificantBits()));
+        }
+        return troopSkill;
+    }
+
+    boolean wasPlayerControlled() { return everOwned || owner != null || territorialOwner != null; }
+    boolean isReinforcement() { return reinforcing; }
+    boolean isDeployed() { return preset != null && (regionalExpiry > 0 || post != null); }
     UUID homeSite() { return post; }
     UUID groundVehicle() { return groundVehicle; }
     int groundSeat() { return groundSeat; }
@@ -308,7 +338,8 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
 
     @Override
     public float dispersionMultiplier(ItemStack weapon) {
-        return (preset == null ? 1 : preset.dispersion) * (shortSupply ? 1.35F : 1);
+        return (preset == null ? 1 : preset.dispersion) * (shortSupply ? 1.35F : 1)
+                * (1 + (troopSkill().dispersion - 1) * MilitaryConfig.skillDispersionScale);
     }
 
     @Override
@@ -428,6 +459,8 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         dataWatcher.updateObject(COMMAND_OWNER, owner == null ? "" : owner.toString());
         post = MilitaryEconomy.parseUuid(tag.getString("MilitaryPost"));
         reinforcing = tag.getBoolean("MilitaryReinforcement");
+        troopSkill = tag.hasKey("TroopSkill") ? TroopSkill.tier(tag.getInteger("TroopSkill")) : null;
+        everOwned = tag.getBoolean("MilitaryEverOwned") || owner != null || territorialOwner != null;
         int[] guard = tag.getIntArray("DefensivePost");
         defensivePost = guard.length == 3 ? new javax.vecmath.Vector3d(guard[0] + .5, guard[1], guard[2] + .5) : null;
         groundVehicle = MilitaryEconomy.parseUuid(tag.getString("GroundVehicle"));
@@ -466,6 +499,8 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         tag.setInteger("Uniform", dataWatcher.getWatchableObjectInt(UNIFORM));
         if (post != null) tag.setString("MilitaryPost", post.toString());
         if (reinforcing) tag.setBoolean("MilitaryReinforcement", true);
+        if (everOwned) tag.setBoolean("MilitaryEverOwned", true);
+        tag.setInteger("TroopSkill", troopSkill().ordinal() + 1);
         if (defensivePost != null) tag.setIntArray("DefensivePost", new int[]{
                 net.minecraft.util.MathHelper.floor_double(defensivePost.x), (int)defensivePost.y,
                 net.minecraft.util.MathHelper.floor_double(defensivePost.z)});

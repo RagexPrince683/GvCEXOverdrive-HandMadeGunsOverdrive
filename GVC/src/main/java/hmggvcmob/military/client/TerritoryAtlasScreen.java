@@ -6,6 +6,7 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.InputEvent;
 import hmggvcmob.military.MilitaryNetwork;
 import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.util.MathHelper;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 import java.util.Locale;
@@ -27,17 +28,22 @@ public final class TerritoryAtlasScreen extends GuiScreen {
     private static final int REGIONS = TerritoryAtlas.REGIONS_PAGE, SETTLEMENTS = TerritoryAtlas.SETTLEMENTS_PAGE;
     private static final int[] PAGES = {ALIGNMENT, DIRECTORY, REGIONS, SETTLEMENTS, SITES, ATLAS};
     private static final String[] TABS = {"alignment", "factions", "regions", "settlements", "sites", "map"};
-    private static final int CHART = 0xFFCEC3A4, UNCHARTED = 0xFFAEA487, GRAPHITE = 0xFF37372D;
+    private static final int CHART = 0xFF262E32, UNCHARTED = 0xFF22292D, GRAPHITE = 0xFF161C1F;
     private static final int LOWER = 0xFFC77D58, RAISE = 0xFF95AE79;
     private static final int START = 10, CANCEL = 11, ZOOM_IN = 12, ZOOM_OUT = 13, RENOUNCE = 14;
+    private static final int CENTER = 15, TRAVEL = 16, FILTER = 17;
     private NBTTagCompound data, outpost;
-    private int[] tiles, flags;
+    private int[] tiles, flags, terrain;
     private NBTTagList regions, landmarks, factions;
     private final List<NBTTagCompound> locations = new ArrayList<>();
     private int locationOffset, locationSelection;
     private boolean confirmRenounce;
-    private int tick, page, selection, legendOffset, detailOffset, zoom, selectionX = -1, selectionZ = -1;
-    private int left, top, frameWidth, frameHeight, bodyX, bodyY, bodyW, bodyH, mapSize, mapX, mapY;
+    private int tick, page, selection, legendOffset, detailOffset, zoom = 2, snapshotTick;
+    private int left, top, frameWidth, frameHeight, bodyX, bodyY, bodyW, bodyH, mapSize, mapHeight, mapX, mapY;
+    private int dragStartX, dragStartY, dragX, dragY;
+    private int mapLegendOffset;
+    private boolean draggingMap, eligibleOnly;
+    private String destination = "";
     private int feedbackUntil;
     private String feedback = "";
 
@@ -47,6 +53,7 @@ public final class TerritoryAtlasScreen extends GuiScreen {
     }
 
     public static void register() {
+        JourneyMapIntegration.register();
         OpenKey key = new OpenKey();
         ClientRegistry.registerKeyBinding(key.binding);
         FMLCommonHandler.instance().bus().register(key);
@@ -57,24 +64,28 @@ public final class TerritoryAtlasScreen extends GuiScreen {
 
         @SubscribeEvent public void open(InputEvent.KeyInputEvent event) {
             if (binding.isPressed() && Minecraft.getMinecraft().currentScreen == null) {
-                MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_OPEN, ALIGNMENT);
+                MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_OPEN, ATLAS);
             }
         }
     }
 
     public static void receive(Minecraft client, NBTTagCompound update) {
         if (update == null) return;
+        JourneyMapIntegration.accept(update);
         int page = update.getInteger("OpenPage");
+        if (page == -2) return;
         if (page >= 0 && page <= SETTLEMENTS) client.displayGuiScreen(new TerritoryAtlasScreen(update, page));
         else if (client.currentScreen instanceof TerritoryAtlasScreen) ((TerritoryAtlasScreen)client.currentScreen).accept(update);
     }
 
     private void accept(NBTTagCompound update) {
         if (data != null && (data.getInteger("OriginX") != update.getInteger("OriginX")
-                || data.getInteger("OriginZ") != update.getInteger("OriginZ"))) selectionX = selectionZ = -1;
+                || data.getInteger("OriginZ") != update.getInteger("OriginZ"))) dragX = dragY = 0;
         data = update;
+        snapshotTick = tick;
         tiles = update.getIntArray("Tiles");
         flags = update.getIntArray("Flags");
+        terrain = update.getIntArray("Terrain");
         regions = update.getTagList("Regions", 10);
         landmarks = update.getTagList("Landmarks", 10);
         factions = update.getTagList("Factions", 10);
@@ -88,15 +99,16 @@ public final class TerritoryAtlasScreen extends GuiScreen {
     }
 
     @Override public void initGui() {
-        frameWidth = Math.min(width - 12, 412);
-        frameHeight = Math.min(height - 12, 251);
+        frameWidth = width - Math.max(10, width / 35);
+        frameHeight = height - Math.max(10, height / 30);
         left = (width - frameWidth) / 2;
         top = (height - frameHeight) / 2;
         bodyX = left + 10;
         bodyY = top + 52;
         bodyW = frameWidth - 20;
         bodyH = frameHeight - 66;
-        mapSize = Math.max(56, Math.min(bodyH - 11, bodyW - Math.min(142, Math.max(90, bodyW / 3)) - 13));
+        int sidebar = Math.min(198, Math.max(103, bodyW / 4));
+        mapSize = Math.max(56, bodyW - sidebar - 15);
         mapX = bodyX + 6;
         mapY = bodyY + 5;
         buttonList.clear();
@@ -107,7 +119,6 @@ public final class TerritoryAtlasScreen extends GuiScreen {
             bodyY += 18;
             bodyH -= 18;
             mapY += 18;
-            mapSize = Math.min(mapSize, bodyH - 11);
         }
         int tabWidth = (bodyW - (tabsPerRow - 1) * 3) / tabsPerRow;
         int nextX = bodyX;
@@ -122,8 +133,13 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         int actionX = bodyX + rosterWidth() + 8, actionW = (bodyX + bodyW - 8 - actionX - 3) / 2;
         buttonList.add(new FieldMenuStyle.Button(START, actionX, bodyY + bodyH - 23, actionW, 17, text("start")));
         buttonList.add(new FieldMenuStyle.Button(CANCEL, actionX + actionW + 3, bodyY + bodyH - 23, actionW, 17, text("cancel")));
-        buttonList.add(new FieldMenuStyle.Button(ZOOM_OUT, mapX + mapSize - 38, mapY + mapSize - 16, 17, 14, "-"));
-        buttonList.add(new FieldMenuStyle.Button(ZOOM_IN, mapX + mapSize - 19, mapY + mapSize - 16, 17, 14, "+"));
+        mapHeight = Math.max(40, bodyH - 31);
+        int bar = mapY + mapHeight + 4;
+        buttonList.add(new FieldMenuStyle.Button(ZOOM_OUT, mapX, bar, 17, 15, "-"));
+        buttonList.add(new FieldMenuStyle.Button(ZOOM_IN, mapX + 19, bar, 17, 15, "+"));
+        buttonList.add(new FieldMenuStyle.Button(CENTER, mapX + 38, bar, 47, 15, text("center")));
+        buttonList.add(new FieldMenuStyle.Button(FILTER, mapX + 87, bar, 76, 15, text(eligibleOnly ? "eligible_sites" : "all_sites")));
+        buttonList.add(new FieldMenuStyle.Button(TRAVEL, mapX + mapSize + 9, bodyY + bodyH - 20, sidebar - 7, 15, text("travel_action")));
         updateButtons();
     }
 
@@ -141,8 +157,14 @@ public final class TerritoryAtlasScreen extends GuiScreen {
                 button.visible = localSelected();
                 button.enabled = outpost.getBoolean(button.id == START ? "Claim" : "Neutralize");
             } else if (button.id == ZOOM_IN || button.id == ZOOM_OUT) {
-                button.visible = page == ATLAS && data.getBoolean("HasAtlas") && tiles.length > 0;
-                button.enabled = button.id == ZOOM_IN ? zoom < 2 : zoom > 0;
+                button.visible = page == ATLAS && tiles.length > 0;
+                button.enabled = button.id == ZOOM_IN ? zoom < 3 : zoom > 0;
+            } else if (button.id == CENTER || button.id == FILTER) {
+                button.visible = page == ATLAS && tiles.length > 0;
+            } else if (button.id == TRAVEL) {
+                NBTTagCompound selected = selectedDestination();
+                button.visible = page == ATLAS && selected != null;
+                button.enabled = selected != null && "travel_ready".equals(selected.getString("Travel"));
             } else if (button.id == RENOUNCE) {
                 button.visible = page == ALIGNMENT && !data.getString("Allegiance").isEmpty();
                 button.enabled = data.getLong("AllegianceWait") == 0;
@@ -165,18 +187,27 @@ public final class TerritoryAtlasScreen extends GuiScreen {
             MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_SITE, button.id == START ? 1 : 0,
                     0, outpost.getString("Id"));
             button.enabled = false;
+        } else if (button.id == CENTER) {
+            dragX = dragY = 0;
+            MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_PAN, 0, 0, "center");
+        } else if (button.id == FILTER) {
+            eligibleOnly = !eligibleOnly;
+            initGui();
+        } else if (button.id == TRAVEL) {
+            MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_TRAVEL, 0, 0, destination);
+            button.enabled = false;
         } else zoom(button.id == ZOOM_IN ? 1 : -1);
     }
 
     private void zoom(int direction) {
-        zoom = Math.max(0, Math.min(2, zoom + direction));
-        selectionX = selectionZ = -1;
+        zoom = Math.max(0, Math.min(3, zoom + direction));
+        dragX = dragY = 0;
         updateButtons();
     }
 
     @Override public void updateScreen() {
         tick++;
-        if (tick % (page == SITES || page == SETTLEMENTS || page == ALIGNMENT ? 20 : 100) == 0) {
+        if (tick % (page == DIRECTORY || page == REGIONS ? 60 : 20) == 0) {
             MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_REFRESH, 0);
         }
     }
@@ -195,120 +226,243 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
 
-    private int side() { return TerritoryAtlas.SIDE - zoom * 4; }
-    private int edge() { return zoom * 2; }
-    private int cell(int axis) { return axis * mapSize / side(); }
 
-    private void drawChart(int mouseX, int mouseY) {
-        if (!data.getBoolean("HasAtlas") || tiles.length == 0 || data.getInteger("Scale") <= 0) {
-            lines(text(data.getBoolean("HasAtlas") ? "unavailable" : "needs_atlas"),
-                    bodyX + 10, bodyY + 13, bodyW - 20, bodyY + bodyH - 4, FieldMenuStyle.INK);
-            return;
-        }
-        int scale = data.getInteger("Scale"), grid = TerritoryAtlas.SIDE;
-        int step = side(), clip = edge();
-        drawRect(mapX - 1, mapY - 1, mapX + mapSize + 1, mapY + mapSize + 1, 0xFF0D0E0C);
-        drawRect(mapX, mapY, mapX + mapSize, mapY + mapSize, CHART);
-        for (int row = 0; row < step; row++) for (int col = 0; col < step; col++) {
-            int index = (row + clip) * grid + col + clip;
-            int x = mapX + cell(col), y = mapY + cell(row), r = mapX + cell(col + 1), b = mapY + cell(row + 1);
-            int region = tiles[index];
-            NBTTagCompound label = regions.getCompoundTagAt(region - 1);
-            int content = region == 0 ? UNCHARTED : pigment(label.getInteger("Color"));
-            drawRect(x, y, r, b, content);
-            if (region == 0) {
-                if (b - y > 4 && r - x > 4) drawRect(x + 2, y + 2, x + 3, y + 3, 0xFF95896D);
-                continue;
-            }
-            if (col > 0 && tiles[index - 1] != region) drawRect(x, y, x + 1, b, GRAPHITE);
-            if (row > 0 && tiles[index - grid] != region) drawRect(x, y, r, y + 1, GRAPHITE);
-            if (flags[index] != 0) for (int d = 1; d < Math.min(r - x, b - y); d += 3) {
-                drawRect(x + d, y + d, x + d + 1, y + d + 1, GRAPHITE);
-            }
-            if (label.getBoolean("Contested")) drawRect(x + 2, y + 2, x + 4, y + 4, 0xFFFFCB70);
-        }
-        int mx = selectionX < 0 ? mouseX : mapX + cell(selectionX - clip) + (cell(1) / 2);
-        int mz = selectionZ < 0 ? mouseY : mapY + cell(selectionZ - clip) + (cell(1) / 2);
-        int highlight = indexAt(mx, mz);
-        NBTTagCompound marker = null;
-        for (int i = 0; i < landmarks.tagCount(); i++) {
-            NBTTagCompound site = landmarks.getCompoundTagAt(i);
-            int x = mapX + (site.getInteger("X") - clip * scale) * mapSize / (step * scale);
-            int y = mapY + (site.getInteger("Z") - clip * scale) * mapSize / (step * scale);
-            if (x < mapX + 3 || y < mapY + 3 || x > mapX + mapSize - 4 || y > mapY + mapSize - 4) continue;
-            icon(x, y, site.getBoolean("Civilian"), site.getBoolean("Contested") ? LOWER : 0xFFF9E8B5);
-            if (Math.abs(mx - x) <= 4 && Math.abs(mz - y) <= 4) marker = site;
-        }
-        int x = mapX + (data.getInteger("PlayerX") - clip * scale) * mapSize / (step * scale);
-        int y = mapY + (data.getInteger("PlayerZ") - clip * scale) * mapSize / (step * scale);
-        drawRect(x - 3, y - 2, x + 4, y + 3, GRAPHITE);
-        drawRect(x - 2, y - 1, x + 3, y + 2, 0xFFFFFFFF);
-        drawRect(x, y - 4, x + 1, y + 4, 0xFFFFFFFF);
-        drawRect(mapX + 2, mapY + 2, mapX + 13, mapY + 13, CHART);
-        fontRendererObj.drawString(text("north"), mapX + 5, mapY + 4, GRAPHITE);
-        int defaultTile = grid / 2 * grid + grid / 2;
-        chartDetails(marker, tiles[highlight >= 0 && tiles[highlight] != 0 ? highlight : defaultTile]);
+    private int columns() { return TerritoryAtlas.SIDE - zoom * 4; }
+    private int rows() { return Math.max(3, Math.min(columns(), Math.round((float)columns() * mapHeight / mapSize))); }
+    private int edgeX() { return (TerritoryAtlas.SIDE - columns()) / 2; }
+    private int edgeZ() { return (TerritoryAtlas.SIDE - rows()) / 2; }
+    private int chartX(double blocks) {
+        return mapX + dragX + (int)Math.round((blocks - edgeX()) * mapSize / columns());
+    }
+    private int chartY(double blocks) {
+        return mapY + dragY + (int)Math.round((blocks - edgeZ()) * mapHeight / rows());
     }
 
-    private int indexAt(int x, int y) {
-        if (x < mapX || x >= mapX + mapSize || y < mapY || y >= mapY + mapSize) return -1;
-        int row = edge() + (y - mapY) * side() / mapSize;
-        int col = edge() + (x - mapX) * side() / mapSize;
-        return row * TerritoryAtlas.SIDE + col;
+    private boolean insideChart(int x, int y) {
+        return x >= mapX && x < mapX + mapSize && y >= mapY && y < mapY + mapHeight;
+    }
+
+    private void drawChart(int mouseX, int mouseY) {
+        int scale = data.getInteger("Scale");
+        if (tiles.length == 0 || scale <= 0) {
+            lines(text("unavailable"), bodyX + 10, bodyY + 13, bodyW - 20, bodyY + bodyH - 4, FieldMenuStyle.INK);
+            return;
+        }
+        drawRect(mapX - 1, mapY - 1, mapX + mapSize + 1, mapY + mapHeight + 1, GRAPHITE);
+        drawRect(mapX, mapY, mapX + mapSize, mapY + mapHeight, CHART);
+        net.minecraft.client.gui.ScaledResolution resolution = new net.minecraft.client.gui.ScaledResolution(mc, mc.displayWidth, mc.displayHeight);
+        int guiScale = resolution.getScaleFactor();
+        org.lwjgl.opengl.GL11.glEnable(org.lwjgl.opengl.GL11.GL_SCISSOR_TEST);
+        org.lwjgl.opengl.GL11.glScissor(mapX * guiScale, mc.displayHeight - (mapY + mapHeight) * guiScale,
+                mapSize * guiScale, mapHeight * guiScale);
+        try {
+            drawTerrain();
+            drawPolitics();
+            drawRoads();
+            for (int i = 0; i < landmarks.tagCount(); i++) {
+                NBTTagCompound site = landmarks.getCompoundTagAt(i);
+                if (eligibleOnly && !"travel_ready".equals(site.getString("Travel"))) continue;
+                int x = chartX(site.getInteger("X") / (double)scale);
+                int y = chartY(site.getInteger("Z") / (double)scale);
+                if (!insideChart(x, y)) continue;
+                AtlasSymbol.of(site).draw(x, y, 0xFF000000 | site.getInteger("Color"));
+                if ("travel_ready".equals(site.getString("Travel"))) drawRect(x + 3, y + 3, x + 6, y + 6, RAISE);
+                if (destination.equals(site.getString("Id"))) {
+                    drawHorizontalLine(x - 6, x + 6, y - 6, FieldMenuStyle.GOLD);
+                    drawHorizontalLine(x - 6, x + 6, y + 6, FieldMenuStyle.GOLD);
+                    drawVerticalLine(x - 6, y - 6, y + 6, FieldMenuStyle.GOLD);
+                    drawVerticalLine(x + 6, y - 6, y + 6, FieldMenuStyle.GOLD);
+                }
+            }
+            drawPlayer();
+        } finally {
+            org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_SCISSOR_TEST);
+        }
+        fontRendererObj.drawStringWithShadow(text("north"), mapX + 6, mapY + 5, FieldMenuStyle.INK);
+        int cursorX = MathHelper.floor_double(edgeX() * scale + (mouseX - mapX - dragX) * columns() * (double)scale / mapSize);
+        int cursorZ = MathHelper.floor_double(edgeZ() * scale + (mouseY - mapY - dragY) * rows() * (double)scale / mapHeight);
+        if (!insideChart(mouseX, mouseY)) {
+            cursorX = data.getInteger("PlayerX");
+            cursorZ = data.getInteger("PlayerZ");
+        }
+        String position = text("coordinates", cursorX + data.getInteger("OriginX"), cursorZ + data.getInteger("OriginZ"));
+        fontRendererObj.drawStringWithShadow(position, Math.max(mapX + 18, mapX + mapSize - fontRendererObj.getStringWidth(position) - 5),
+                mapY + mapHeight - 12, FieldMenuStyle.INK);
+        NBTTagCompound marker = selectedDestination();
+        if (marker == null) marker = markerAt(mouseX, mouseY);
+        int col = Math.floorDiv(cursorX, scale), row = Math.floorDiv(cursorZ, scale);
+        int hoveredRegion = col >= 0 && row >= 0 && col < TerritoryAtlas.SIDE && row < TerritoryAtlas.SIDE
+                ? tiles[row * TerritoryAtlas.SIDE + col] : 0;
+        chartDetails(marker, hoveredRegion);
+    }
+
+    private void drawTerrain() {
+        int sub = hmggvcmob.military.AtlasTerrain.SUBDIVISIONS;
+        int side = TerritoryAtlas.SIDE * sub;
+        if (terrain.length != side * side) return;
+        net.minecraft.client.renderer.Tessellator mesh = net.minecraft.client.renderer.Tessellator.instance;
+        org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_TEXTURE_2D);
+        mesh.startDrawingQuads();
+        for (int z = 0; z < side; z++) {
+            int top = chartY(z / (double)sub), bottom = chartY((z + 1) / (double)sub);
+            if (bottom < mapY || top >= mapY + mapHeight || bottom <= top) continue;
+            for (int x = 0; x < side; x++) {
+                int left = chartX(x / (double)sub), right = chartX((x + 1) / (double)sub);
+                if (right < mapX || left >= mapX + mapSize || right <= left) continue;
+                int sample = terrain[z * side + x];
+                if (sample == 0) continue;
+                int north = z > 0 ? terrain[(z - 1) * side + x] : sample;
+                int slope = north == 0 ? 0 : (sample >>> 24) - (north >>> 24);
+                int shade = MathHelper.clamp_int(slope * 3, -33, 33);
+                int r = MathHelper.clamp_int((sample >> 16 & 255) + shade, 0, 255);
+                int g = MathHelper.clamp_int((sample >> 8 & 255) + shade, 0, 255);
+                int b = MathHelper.clamp_int((sample & 255) + shade, 0, 255);
+                mesh.setColorOpaque(r, g, b);
+                mesh.addVertex(left, bottom, 0);
+                mesh.addVertex(right, bottom, 0);
+                mesh.addVertex(right, top, 0);
+                mesh.addVertex(left, top, 0);
+            }
+        }
+        mesh.draw();
+        org.lwjgl.opengl.GL11.glEnable(org.lwjgl.opengl.GL11.GL_TEXTURE_2D);
+        org.lwjgl.opengl.GL11.glColor4f(1, 1, 1, 1);
+    }
+
+    private void drawPolitics() {
+        int grid = TerritoryAtlas.SIDE;
+        int[] sumX = new int[regions.tagCount() + 1], sumY = new int[sumX.length], count = new int[sumX.length];
+        for (int z = 0; z < grid; z++) for (int x = 0; x < grid; x++) {
+            int index = z * grid + x, region = tiles[index];
+            int left = chartX(x), top = chartY(z), right = chartX(x + 1), bottom = chartY(z + 1);
+            if (right < mapX || left >= mapX + mapSize || bottom < mapY || top >= mapY + mapHeight) continue;
+            if (region == 0) {
+                drawRect(left + 1, top + 1, left + 2, top + 2, 0xFF69737B);
+                continue;
+            }
+            NBTTagCompound label = regions.getCompoundTagAt(region - 1);
+            int color = label.getInteger("Color");
+            drawRect(left, top, right, bottom, 0x57000000 | color);
+            if (x == 0 || tiles[index - 1] != region) drawRect(left, top, left + 1, bottom, 0xD9000000 | color);
+            if (z == 0 || tiles[index - grid] != region) drawRect(left, top, right, top + 1, 0xD9000000 | color);
+            if (flags[index] != 0 || label.getBoolean("Contested")) {
+                for (int dy = 0; dy < bottom - top; dy += 3) {
+                    for (int dx = (dy + x + z) % 5; dx < right - left; dx += 5) {
+                        drawRect(left + dx, top + dy, left + dx + 1, top + dy + 1, 0xBDEBC787);
+                    }
+                }
+            }
+            sumX[region] += (left + right) / 2;
+            sumY[region] += (top + bottom) / 2;
+            count[region]++;
+        }
+        for (int i = 1; i < count.length; i++) {
+            if (count[i] < (zoom == 0 ? 10 : 5)) continue;
+            String name = regions.getCompoundTagAt(i - 1).getString("Controller");
+            int x = sumX[i] / count[i], y = sumY[i] / count[i] - 10;
+            if (insideChart(x, y)) drawCenteredString(fontRendererObj, fontRendererObj.trimStringToWidth(name, mapSize / 3),
+                    x, y, 0xFFF0EAD8);
+        }
+    }
+
+    private void drawPlayer() {
+        if (mc.thePlayer == null) return;
+        int scale = data.getInteger("Scale");
+        int x = chartX((mc.thePlayer.posX - data.getInteger("OriginX")) / scale);
+        int y = chartY((mc.thePlayer.posZ - data.getInteger("OriginZ")) / scale);
+        if (!insideChart(x, y)) return;
+        org.lwjgl.opengl.GL11.glPushMatrix();
+        try {
+            org.lwjgl.opengl.GL11.glTranslatef(x, y, 0);
+            org.lwjgl.opengl.GL11.glRotatef(mc.thePlayer.rotationYaw + 180, 0, 0, 1);
+            drawRect(-3, -1, 4, 4, GRAPHITE);
+            drawRect(-2, -2, 3, 2, 0xFFFFFFFF);
+            drawRect(-1, -4, 2, 3, 0xFFFFFFFF);
+        } finally {
+            org.lwjgl.opengl.GL11.glPopMatrix();
+        }
+    }
+
+    private void drawRoads() {
+        NBTTagList roads = data.getTagList("Roads", 10);
+        int ox = data.getInteger("OriginX"), oz = data.getInteger("OriginZ"), scale = data.getInteger("Scale");
+        for (int i = 0; i < roads.tagCount(); i++) {
+            int[] ends = roads.getCompoundTagAt(i).getIntArray("Ends");
+            if (ends.length != 4) continue;
+            int x = chartX((ends[0] - ox) / (double)scale), y = chartY((ends[1] - oz) / (double)scale);
+            int dx = chartX((ends[2] - ox) / (double)scale) - x, dy = chartY((ends[3] - oz) / (double)scale) - y;
+            int steps = Math.max(1, (int)Math.hypot(dx, dy));
+            for (int k = 0; k <= steps; k += 4) {
+                int px = x + k * dx / steps, py = y + k * dy / steps;
+                drawRect(px, py, px + 2, py + 1, 0xFFE1C890);
+            }
+        }
+    }
+
+    private NBTTagCompound selectedDestination() {
+        if (destination.isEmpty()) return null;
+        for (int i = 0; i < landmarks.tagCount(); i++) {
+            NBTTagCompound site = landmarks.getCompoundTagAt(i);
+            if (destination.equals(site.getString("Id"))) return site;
+        }
+        return null;
+    }
+
+    private NBTTagCompound markerAt(int x, int y) {
+        if (!insideChart(x, y)) return null;
+        int scale = data.getInteger("Scale");
+        NBTTagCompound nearest = null;
+        int distance = 56;
+        for (int i = 0; i < landmarks.tagCount(); i++) {
+            NBTTagCompound site = landmarks.getCompoundTagAt(i);
+            if (eligibleOnly && !"travel_ready".equals(site.getString("Travel"))) continue;
+            int dx = chartX(site.getInteger("X") / (double)scale) - x;
+            int dy = chartY(site.getInteger("Z") / (double)scale) - y;
+            if (dx * dx + dy * dy < distance) {
+                distance = dx * dx + dy * dy;
+                nearest = site;
+            }
+        }
+        return nearest;
     }
 
     private void chartDetails(NBTTagCompound marker, int region) {
-        int x = mapX + mapSize + 9, y = bodyY + 6;
-        int width = bodyX + bodyW - 7 - x, key = bodyY + bodyH - 49;
+        int x = mapX + mapSize + 9, y = bodyY + 7, w = bodyX + bodyW - x - 4;
+        int end = bodyY + bodyH - 23;
         if (marker != null) {
-            y = lines(site(marker.getString("Type")), x, y, width, key, FieldMenuStyle.GOLD);
-            y = lines(text("controller", marker.getString("Controller")), x, y + 2, width, key, FieldMenuStyle.INK);
-            if (marker.getBoolean("Contested")) lines(text("contested"), x, y, width, key, FieldMenuStyle.RED);
-        } else if (region == 0) lines(text("unknown"), x, y, width, key, FieldMenuStyle.MUTED);
-        else {
+            y = lines(site(marker.getString("Type")), x, y, w, end, FieldMenuStyle.GOLD);
+            y = lines(marker.getString("Controller"), x, y + 2, w, end, FieldMenuStyle.INK);
+            y = lines(text("symbol." + AtlasSymbol.of(marker).name().toLowerCase(java.util.Locale.ROOT)), x, y, w, end, FieldMenuStyle.MUTED);
+            int bx = marker.getInteger("X") + data.getInteger("OriginX"), bz = marker.getInteger("Z") + data.getInteger("OriginZ");
+            y = lines(text("coordinates", bx, bz), x, y + 1, w, end, FieldMenuStyle.MUTED);
+            y = lines(text("distance", (int)Math.hypot(marker.getInteger("X") - data.getInteger("PlayerX"),
+                    marker.getInteger("Z") - data.getInteger("PlayerZ"))), x, y, w, end, FieldMenuStyle.MUTED);
+            if (marker.getBoolean("Contested")) y = lines(text("contested"), x, y, w, end, LOWER);
+            y = lines(text(marker.getString("Travel")), x, y + 4, w, end,
+                    "travel_ready".equals(marker.getString("Travel")) ? RAISE : LOWER);
+        } else if (region > 0) {
             NBTTagCompound label = regions.getCompoundTagAt(region - 1);
-            int[] p = label.getIntArray("Coordinates");
-            String climate = text("climate." + label.getString("Climate"));
-            y = lines(text("region", climate, p[0], p[1]), x, y, width, key, FieldMenuStyle.GOLD);
-            y = lines(text("controller", label.getString("Controller")), x, y + 2, width, key, FieldMenuStyle.INK);
-            String origin = factionName(label.getString("Civilization"));
-            if (!origin.isEmpty()) y = lines(text("origin", origin), x, y, width, key, FieldMenuStyle.MUTED);
-            if (label.getBoolean("Contested")) y = lines(text("contested"), x, y, width, key, FieldMenuStyle.RED);
-            NBTTagList influence = label.getTagList("Influence", 10);
-            for (int i = 0; i < Math.min(3, influence.tagCount()) && y + 10 < key; i++) {
-                NBTTagCompound power = influence.getCompoundTagAt(i);
-                y = lines(text("influence", power.getString("Name"), power.getInteger("Score")), x, y, width, key, FieldMenuStyle.MUTED);
+            drawRect(x, y, x + 4, y + 10, 0xFF000000 | label.getInteger("Color"));
+            y = lines(label.getString("Controller"), x + 8, y, w - 8, end, FieldMenuStyle.INK);
+            y = lines(text("climate." + label.getString("Climate")), x, y + 2, w, end, FieldMenuStyle.MUTED);
+            if (label.getBoolean("Contested")) y = lines(text("contested"), x, y, w, end, LOWER);
+        }
+        int seconds = (Math.max(0, data.getInteger("TravelCooldown") - (tick - snapshotTick)) + 19) / 20;
+        if (seconds > 0) y = lines(text("cooldown_seconds", seconds), x, y, w, end, LOWER);
+        if (feedbackUntil > tick && feedback.startsWith("travel_")) y = lines(text(feedback), x, y + 3, w, end, FieldMenuStyle.GOLD);
+        if (marker == null || end - y > 75) {
+            y = lines(text("map_legend"), x, y + 5, w, end, FieldMenuStyle.GOLD);
+            AtlasSymbol[] symbols = AtlasSymbol.values();
+            for (int i = mapLegendOffset; i < symbols.length; i++) {
+                AtlasSymbol symbol = symbols[i];
+                if (y + 11 > end) break;
+                symbol.draw(x + 5, y + 5, FieldMenuStyle.INK);
+                fontRendererObj.drawString(fontRendererObj.trimStringToWidth(text("symbol." + symbol.name().toLowerCase(java.util.Locale.ROOT)), w - 15),
+                        x + 14, y + 1, FieldMenuStyle.MUTED);
+                y += 12;
             }
-        }
-        drawRect(x, key - 4, x + width, key - 3, FieldMenuStyle.LINE);
-        icon(x + 3, key + 3, true, 0xFFE6D5A2);
-        legend("settlement", x, key);
-        icon(x + 3, key + 14, false, 0xFFE6D5A2);
-        legend("installation", x, key + 11);
-        drawRect(x + 1, key + 24, x + 5, key + 28, UNCHARTED);
-        legend("frontier", x, key + 22);
-        drawRect(x + 1, key + 35, x + 5, key + 39, 0xFFFFCB70);
-        legend("contested", x, key + 33);
-    }
-
-    private void legend(String key, int x, int y) {
-        fontRendererObj.drawString(text(key), x + 11, y, FieldMenuStyle.MUTED);
-    }
-
-    private static int pigment(int color) {
-        int rgb = 0;
-        for (int shift = 0; shift < 24; shift += 8) {
-            rgb |= (((color >> shift & 255) * 3 + (CHART >> shift & 255)) / 4) << shift;
-        }
-        return rgb | 0xFF000000;
-    }
-
-    private void icon(int x, int y, boolean settlement, int color) {
-        drawRect(x - 3, y - 3, x + 4, y + 4, GRAPHITE);
-        if (settlement) drawRect(x - 2, y - 2, x + 3, y + 3, color);
-        else {
-            drawRect(x - 2, y, x + 3, y + 1, color);
-            drawRect(x, y - 2, x + 1, y + 3, color);
+            y = lines(text("legend_influence"), x, y + 2, w, end, FieldMenuStyle.MUTED);
+            lines(text("legend_frontier"), x, y, w, end, FieldMenuStyle.MUTED);
         }
     }
 
@@ -584,13 +738,37 @@ public final class TerritoryAtlasScreen extends GuiScreen {
                 locationSelection = clicked;
                 updateButtons();
             }
-        } else if (page == ATLAS && data.getBoolean("HasAtlas") && !(x >= mapX + mapSize - 38 && y >= mapY + mapSize - 16)) {
-            int index = indexAt(x, y);
-            if (index >= 0) {
-                selectionX = index % TerritoryAtlas.SIDE;
-                selectionZ = index / TerritoryAtlas.SIDE;
+        } else if (page == ATLAS && insideChart(x, y)) {
+            NBTTagCompound marker = markerAt(x, y);
+            if (marker != null) {
+                destination = marker.getString("Id");
+                updateButtons();
+            } else {
+                dragStartX = x - dragX;
+                dragStartY = y - dragY;
+                draggingMap = true;
             }
         }
+    }
+
+    @Override protected void mouseClickMove(int x, int y, int button, long duration) {
+        if (draggingMap && button == 0) {
+            dragX = MathHelper.clamp_int(x - dragStartX, -mapSize, mapSize);
+            dragY = MathHelper.clamp_int(y - dragStartY, -mapHeight, mapHeight);
+        }
+    }
+
+    @Override protected void mouseMovedOrUp(int x, int y, int button) {
+        super.mouseMovedOrUp(x, y, button);
+        if (!draggingMap || button != 0) return;
+        draggingMap = false;
+        int scale = data.getInteger("Scale");
+        int dx = Math.round(dragX * columns() / (float)mapSize);
+        int dz = Math.round(dragY * rows() / (float)mapHeight);
+        if (dx == 0 && dz == 0) { dragX = dragY = 0; return; }
+        int bx = data.getInteger("OriginX") + (TerritoryAtlas.SIDE / 2 - dx) * scale;
+        int bz = data.getInteger("OriginZ") + (TerritoryAtlas.SIDE / 2 - dz) * scale;
+        MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_PAN, bx, bz, "");
     }
 
     @Override public void handleMouseInput() {
@@ -598,8 +776,12 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         int wheel = Mouse.getEventDWheel();
         if (wheel == 0) return;
         int x = Mouse.getEventX() * width / mc.displayWidth;
+        int y = height - Mouse.getEventY() * height / mc.displayHeight - 1;
         int delta = wheel > 0 ? -1 : 1;
-        if (page == ATLAS && data.getBoolean("HasAtlas")) zoom(-delta);
+        if (page == ATLAS && insideChart(x, y)) zoom(-delta);
+        else if (page == ATLAS && x > mapX + mapSize) {
+            mapLegendOffset = MathHelper.clamp_int(mapLegendOffset + delta, 0, AtlasSymbol.values().length - 1);
+        }
         else if (page != ATLAS && x < bodyX + rosterWidth()) {
             if (page == DIRECTORY || page == ALIGNMENT) {
                 legendOffset = Math.max(0, Math.min(factions.tagCount() - rosterRows(), legendOffset + delta));

@@ -108,6 +108,21 @@ final class NoMansLand {
         return "";
     }
 
+    static void addFrontierOpponents(World world, MilitaryRegions regions, int x, int z,
+                                     String first, String defeated, java.util.Set<String> opponents) {
+        int width = Math.min(regions.width() / 6, MilitaryConfig.borderBiomeWidth);
+        for (int offset : new int[]{width, -width}) {
+            addFrontierOpponent(first, defeated, regions.original(world, regions.key(world, x + offset, z)).civilization, opponents);
+            addFrontierOpponent(first, defeated, regions.original(world, regions.key(world, x, z + offset)).civilization, opponents);
+        }
+    }
+
+    private static void addFrontierOpponent(String first, String defeated, String other, java.util.Set<String> opponents) {
+        if (!MilitaryRelations.atWar(first, other)) return;
+        if (defeated.equals(first)) opponents.add(other);
+        if (defeated.equals(other)) opponents.add(first);
+    }
+
     static boolean frontierAt(World world, int x, int z) {
         if ((biome == null && cinder == null) || MilitarySites.loadedChunk(world, x >> 4, z >> 4) == null) return false;
         BiomeGenBase actual = world.getBiomeGenForCoords(x, z);

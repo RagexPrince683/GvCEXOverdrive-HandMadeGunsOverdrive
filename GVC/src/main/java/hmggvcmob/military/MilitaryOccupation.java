@@ -138,7 +138,7 @@ public final class MilitaryOccupation {
                 && !world.isAnyLiquid(entity.boundingBox) ? new ChunkCoordinates(spot[0], spot[1], spot[2]) : null;
     }
 
-    private static UnitPresets.Preset choosePreset(List<UnitPresets.Preset> presets, int draw) {
+    static UnitPresets.Preset choosePreset(List<UnitPresets.Preset> presets, int draw) {
         for (UnitPresets.Preset preset : presets) {
             draw -= preset.reinforcementWeight;
             if (draw < 0) return preset;

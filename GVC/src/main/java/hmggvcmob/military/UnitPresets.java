@@ -35,6 +35,7 @@ public final class UnitPresets {
         load(directory, "regional-unit-presets.json");
         load(directory, "field-unit-presets.json");
         load(directory, "civilization-units.json");
+        load(directory, "cinder-organized-units.json");
         FMLLog.info("[GVC military] Loaded %d military presets", PRESETS.size());
     }
 
@@ -108,7 +109,7 @@ public final class UnitPresets {
         public String ammunition = "";
         public int tier = 1, armor = 0, reactionTicks = 14, range = 34, rank = 0, capacity = 0;
         public int recruitmentCost = 20, currencyUpkeep = 1, foodConsumption = 3, requiredRelation = 0;
-        public int reinforcementWeight = 0;
+        public int reinforcementWeight = 0, skillTier = 0;
         public Integer minimumReputation;
         public float health = 20, resistance = 0, speed = .31F, accuracy = 1, dispersion = 1, recoil = 1, reload = 1;
         public boolean recruitable = true;
@@ -125,7 +126,7 @@ public final class UnitPresets {
                     && range >= 6 && range <= 128 && recruitmentCost >= 0 && currencyUpkeep >= 0
                     && foodConsumption >= 0 && requiredRelation == MilitaryRelations.clamp(requiredRelation)
                     && (minimumReputation == null || minimumReputation == MilitaryRelations.clamp(minimumReputation))
-                    && reinforcementWeight >= 0 && reinforcementWeight <= 1000
+                    && reinforcementWeight >= 0 && reinforcementWeight <= 1000 && skillTier >= 0 && skillTier <= 5
                     && health >= 1 && health <= 512 && resistance >= 0 && resistance <= .9F
                     && speed >= .05F && speed <= .6F && accuracy >= 0 && accuracy <= 5
                     && dispersion >= 0 && dispersion <= 5 && recoil >= 0 && recoil <= 5 && reload >= .1F && reload <= 5;

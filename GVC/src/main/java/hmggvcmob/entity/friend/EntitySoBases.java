@@ -329,10 +329,13 @@ public abstract class EntitySoBases extends EntityCreature implements INpc ,  IF
 			if(this.getHeldItem().hasTagCompound()){
 				if(this.getHeldItem().getItem() instanceof HMGItem_Unified_Guns)((HMGItem_Unified_Guns)this.getHeldItem().getItem()).checkTags(this.getHeldItem());
 			}
+			if (!worldObj.isRemote && ridingEntity == null) hmggvcmob.ai.InfantryAim.apply(this);
 			float backRP = rotationPitch;
+			float backHead = rotationYawHead;
 			float backRY = rotationYaw;
 			this.getHeldItem().getItem().onUpdate(this.getHeldItem(), worldObj, this, 0, true);
 			rotationPitch = backRP;
+			rotationYawHead = backHead;
 			rotationYaw = backRY;
 			if (this.getEntityData().getBoolean("HMGisUsingItem")) {
 				this.getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(movespeed / 4);

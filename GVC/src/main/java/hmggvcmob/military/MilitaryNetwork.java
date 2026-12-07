@@ -24,7 +24,8 @@ public final class MilitaryNetwork {
     public static final int OPEN = 0, ROSTER = 1, WITHDRAW = 2, DEPOSIT_COINS = 3, DEPOSIT_FOOD = 4,
             TAB = 5, ALL_COINS = 6, HIRE = 7, GROUP_EDIT = 8, GROUP_FILTER = 9,
             COMMAND_MENU = 10, COMMAND_ORDER = 11, PLEDGE = 12, CAPTURE = 13, TRADE_QUERY = 14, TRADE = 15,
-            QUEST = 16, COMMAND_SUPPORT_MENU = 17, ATLAS_REFRESH = 18, ATLAS_SITE = 19, ATLAS_OPEN = 20, ATLAS_RENOUNCE = 21, CASUALTIES = 22;
+            QUEST = 16, COMMAND_SUPPORT_MENU = 17, ATLAS_REFRESH = 18, ATLAS_SITE = 19, ATLAS_OPEN = 20, ATLAS_RENOUNCE = 21,
+            CASUALTIES = 22, ATLAS_TRAVEL = 23, ATLAS_PAN = 24, ATLAS_SYNC = 25;
     public static final int COMMAND_MENU_WINDOW = -1, COMMAND_MARKER_WINDOW = -2, MANUAL_WINDOW = -3;
     public static final int ALLEGIANCE_WINDOW = -4, COMMAND_SUPPORT_WINDOW = -5;
     public static final int ATLAS_WINDOW = -6, QUEST_MARKERS_WINDOW = -7;
@@ -109,15 +110,25 @@ public final class MilitaryNetwork {
             EntityPlayerMP player = (EntityPlayerMP) playerEntry;
             Pending batch = PENDING.remove(player.getUniqueID());
             if (batch == null || batch.sender != player || !player.isEntityAlive()) continue;
-            if (batch.atlasSite != null) {
+            if (batch.travel != null && player.openContainer == player.inventoryContainer) {
+                String result = SettlementTravel.travel(player, batch.travel.preset);
+                if ("travel_arrived".equals(result)) TerritoryAtlas.center(player, null, null);
+                TerritoryAtlas.send(player, -1, result);
+            } else if (batch.atlasSite != null) {
                 String result = TerritoryCapture.resolve(player, batch.atlasSite.preset, batch.atlasSite.value == 1);
                 TerritoryAtlas.send(player, -1, result);
             } else if (batch.atlasRenounce != null && player.openContainer == player.inventoryContainer) {
                 TerritoryAtlas.send(player, -1, MilitaryRelations.pledge(player, ""));
+            } else if (batch.atlas != null && batch.atlas.action == ATLAS_SYNC) {
+                boolean viewport = "viewport".equals(batch.atlas.preset);
+                TerritoryAtlas.sendJourneyMap(player, viewport ? batch.atlas.value : null, viewport ? batch.atlas.transaction : null);
             } else if (batch.atlas != null) {
                 int page = batch.atlas.action == ATLAS_OPEN ? batch.atlas.value : -1;
-                if (page >= 0 && player.openContainer instanceof MilitaryContainer
-                        && !((MilitaryContainer)player.openContainer).isRecruitment()) player.closeScreen();
+                if (batch.atlas.action == ATLAS_PAN) {
+                    TerritoryAtlas.center(player, batch.atlas.preset.isEmpty() ? batch.atlas.value : null,
+                            batch.atlas.preset.isEmpty() ? batch.atlas.transaction : null);
+                }
+                if (page >= 0 && player.openContainer instanceof MilitaryContainer) player.closeScreen();
                 if (page < 0 || player.openContainer == player.inventoryContainer) TerritoryAtlas.send(player, page, "");
             }
             if (player.openContainer == player.inventoryContainer) {
@@ -166,7 +177,7 @@ public final class MilitaryNetwork {
 
     private static final class Pending {
         final EntityPlayerMP sender;
-        Request open, tab, roster, group, trade, transaction, menu, order, support, atlas, atlasSite, atlasRenounce;
+        Request open, tab, roster, group, trade, transaction, menu, order, support, atlas, atlasSite, atlasRenounce, travel;
 
         Pending(EntityPlayerMP sender) { this.sender = sender; }
 
@@ -178,9 +189,11 @@ public final class MilitaryNetwork {
             else if (request.action == TRADE_QUERY) trade = request;
             else if (request.action == COMMAND_MENU) menu = request;
             else if (request.action == COMMAND_SUPPORT_MENU) support = request;
-            else if (request.action == ATLAS_OPEN || request.action == ATLAS_REFRESH && atlas == null) atlas = request;
+            else if (request.action == ATLAS_OPEN || request.action == ATLAS_PAN
+                    || (request.action == ATLAS_REFRESH || request.action == ATLAS_SYNC) && atlas == null) atlas = request;
             else if (request.action == ATLAS_RENOUNCE) atlasRenounce = request;
             else if (request.action == ATLAS_SITE) atlasSite = request;
+            else if (request.action == ATLAS_TRAVEL) travel = request;
             else if (request.action == COMMAND_ORDER) {
                 if (order == null) order = request;
             }
@@ -192,7 +205,8 @@ public final class MilitaryNetwork {
     private static boolean hasText(int action) {
         return action == HIRE || action == GROUP_EDIT || action == GROUP_FILTER || action == COMMAND_ORDER
                 || action == PLEDGE || action == CAPTURE || action == TRADE_QUERY || action == TRADE || action == QUEST
-                || action == COMMAND_SUPPORT_MENU || action == ATLAS_SITE || action == CASUALTIES;
+                || action == COMMAND_SUPPORT_MENU || action == ATLAS_SITE || action == CASUALTIES
+                || action == ATLAS_TRAVEL || action == ATLAS_PAN || action == ATLAS_SYNC;
     }
 
     static void open(EntityPlayerMP player) {
@@ -233,9 +247,15 @@ public final class MilitaryNetwork {
 
     public static final class RequestHandler implements IMessageHandler<Request, IMessage> {
         @Override public IMessage onMessage(Request request, MessageContext context) {
-            if (request.action < OPEN || request.action > CASUALTIES || request.preset.length() > 20000
+            if (request.action < OPEN || request.action > ATLAS_SYNC || request.preset.length() > 20000
                     || request.action == ATLAS_OPEN && (request.value < 0 || request.value > TerritoryAtlas.SETTLEMENTS_PAGE)
                     || request.action >= ATLAS_REFRESH && request.action <= ATLAS_RENOUNCE && request.window != ATLAS_WINDOW
+                    || request.action >= ATLAS_TRAVEL && request.window != ATLAS_WINDOW
+                    || request.action == ATLAS_TRAVEL && request.preset.length() != 36
+                    || request.action == ATLAS_PAN && (Math.abs((long)request.value) > 29998000
+                        || Math.abs((long)request.transaction) > 29998000 || !request.preset.isEmpty() && !"center".equals(request.preset))
+                    || request.action == ATLAS_SYNC && (Math.abs((long)request.value) > 29998000
+                        || Math.abs((long)request.transaction) > 29998000 || !request.preset.isEmpty() && !"viewport".equals(request.preset))
                     || request.action == CASUALTIES && (request.value < 0 || request.value > 2
                         || request.preset.length() != (request.value == 0 ? 36 : 0))
                     || request.action == ATLAS_SITE && (request.preset.length() != 36 || request.value < 0 || request.value > 1)

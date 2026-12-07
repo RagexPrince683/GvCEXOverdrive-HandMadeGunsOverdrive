@@ -1,0 +1,5 @@
+[
+  {"id": "cinder_ash_gunner","name": "Cinder Ash Gunner","faction": "cinder_raiders","classification": "support","behavior": "support","primaryPools": ["MACHINE_GUN"],"recruitable": false,"tier": 3,"health": 22,"range": 40,"reinforcementWeight": 4,"armor": 3},
+  {"id": "cinder_furnace_guard","name": "Cinder Furnace Guard","faction": "cinder_raiders","classification": "heavy","behavior": "support","primaryPools": ["MACHINE_GUN"],"recruitable": false,"tier": 4,"health": 25,"range": 48,"reinforcementWeight": 3,"armor": 6},
+  {"id": "cinder_ash_captain","name": "Cinder Ash Captain","faction": "cinder_raiders","classification": "commander","primaryPools": ["ASSAULT_RIFLE"],"recruitable": false,"tier": 5,"skillTier": 5,"health": 26,"range": 46,"reinforcementWeight": 1,"armor": 7,"rank": 2,"capacity": 8}
+]

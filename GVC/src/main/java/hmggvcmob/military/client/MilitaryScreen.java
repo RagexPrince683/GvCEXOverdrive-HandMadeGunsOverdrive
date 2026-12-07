@@ -21,6 +21,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.ResourceLocation;
 import org.lwjgl.input.Mouse;
+import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
 import java.text.NumberFormat;
@@ -112,20 +113,30 @@ public final class MilitaryScreen extends GuiContainer {
     @Override public void initGui() {
         String input = amount == null ? "" : amount.getText();
         String groupInput = groupName == null ? "" : groupName.getText();
+        boolean stores = !recruiting && (tab == TREASURY || tab == SUPPLIES);
+        boolean overview = !recruiting && tab == OVERVIEW;
+        boolean room = trading() || hasList() || stores || overview;
+        xSize = room ? Math.max(WIDTH, Math.min(trading() ? 970 : stores ? 440 : 656, width - 18)) : WIDTH;
+        ySize = room ? Math.max(HEIGHT, Math.min(trading() ? 650 : overview ? 278 : stores ? 251 : 560, height - 18)) : HEIGHT;
         super.initGui();
         Locale locale = Locale.forLanguageTag(mc.getLanguageManager().getCurrentLanguage().getLanguageCode().replace('_', '-'));
         numbers = NumberFormat.getNumberInstance(locale);
         numbers.setMaximumFractionDigits(2);
-        amount = new GuiTextField(fontRendererObj, guiLeft + 157, guiTop + 69, 113, 15);
+        amount = new GuiTextField(fontRendererObj, guiLeft + 157 + rightShift(), guiTop + 69, 113, 15);
         amount.setMaxStringLength(7);
         amount.setText(input);
-        groupName = new GuiTextField(fontRendererObj, guiLeft + 156, guiTop + 127, 115, 16);
+        groupName = new GuiTextField(fontRendererObj, guiLeft + 156 + rightShift(), guiTop + 127, 115, 16);
         groupName.setMaxStringLength(32);
         groupName.setText(groupInput);
         commerce.init();
-        container.positionInventory(tab);
+        container.positionInventory(tab, (xSize - WIDTH) / 2, ySize - HEIGHT);
+        if (hasList()) scrollTo(offset);
+        if (trading()) commerce.query(snapshot.getInteger("TradeOffset"));
         refreshControls();
     }
+
+    private int rightShift() { return (xSize - WIDTH) * 2 / 3; }
+    private int rosterCapacity() { return Math.min(MilitaryContainer.MAX_ROSTER_ROWS, Math.max(1, (ySize - LIST_Y - 27) / ROW_H)); }
 
     private void refreshControls() {
         buttonList.clear();
@@ -184,7 +195,7 @@ public final class MilitaryScreen extends GuiContainer {
             control(15, 17, 108, 56, 16, label("deposit_one"));
             control(16, 77, 108, 56, 16, label("full_stack"));
         } else if (tab == JOURNAL) journal.controls();
-        if (tab == OVERVIEW) control(66, 219, 7, 58, 15, label("field_manual"));
+        if (tab == OVERVIEW) control(66, xSize - 69, 7, 58, 15, label("field_manual"));
     }
 
     private void groupControls() {
@@ -212,7 +223,9 @@ public final class MilitaryScreen extends GuiContainer {
     }
 
     private void styled(int id, int x, int y, int width, int height, String title, int icon, boolean active) {
-        buttonList.add(new DeskButton(id, guiLeft + x, guiTop + y, width, height, title, icon, active));
+        buttonList.add(new DeskButton(id, guiLeft + x + (id >= 10 && id < 80 && id != 66
+                && (id < 70 || id > 74) && x >= 148 && !questView() ? rightShift() : 0),
+                guiTop + y + (id == 76 || id == 77 ? ySize - HEIGHT : 0), width, height, title, icon, active));
     }
 
     private void switchTab(int selected) {
@@ -227,9 +240,8 @@ public final class MilitaryScreen extends GuiContainer {
         confirmation = -1;
         nameAction = -1;
         amount.setFocused(false);
-        container.positionInventory(tab);
         request(MilitaryNetwork.TAB, tab);
-        refreshControls();
+        initGui();
     }
 
     @Override protected void actionPerformed(GuiButton button) {
@@ -238,7 +250,7 @@ public final class MilitaryScreen extends GuiContainer {
             selectService(MilitaryContainer.RECRUIT + id - 70);
             return;
         }
-        if (trading() && id >= 80 && id <= 86) {
+        if (trading() && id >= 80 && id <= 87) {
             commerce.action(id);
             return;
         }
@@ -379,11 +391,11 @@ public final class MilitaryScreen extends GuiContainer {
 
     private void scrollTo(int requested) {
         offset = Math.max(0, Math.min(maxScroll(), requested));
-        request(MilitaryNetwork.ROSTER, offset | filter << 10 | (grouping ? 4096 : 0));
+        request(MilitaryNetwork.ROSTER, offset | filter << 10 | (grouping ? 4096 : 0) | rosterCapacity() << 13);
     }
 
     private int maxScroll() {
-        return Math.max(0, snapshot.getInteger("Total") - MilitaryContainer.VISIBLE_ROWS);
+        return Math.max(0, snapshot.getInteger("Total") - rosterCapacity());
     }
 
     private boolean hasList() { return recruiting ? serviceTab == MilitaryContainer.RECRUIT : tab == PERSONNEL; }
@@ -404,9 +416,9 @@ public final class MilitaryScreen extends GuiContainer {
         confirmation = -1;
         feedback = "";
         request(MilitaryNetwork.TAB, service);
-        if (trading()) commerce.query(0);
         if (questView()) journal.reconcile();
-        refreshControls();
+        initGui();
+        if (trading()) commerce.query(0);
     }
 
     private NBTTagList rows() { return snapshot.getTagList("Rows", 10); }
@@ -447,11 +459,11 @@ public final class MilitaryScreen extends GuiContainer {
         int x = Mouse.getEventX() * width / mc.displayWidth - guiLeft;
         int y = height - Mouse.getEventY() * height / mc.displayHeight - 1 - guiTop;
         int wheel = Mouse.getEventDWheel();
-        if (wheel != 0 && trading() && inside(x, y, 10, 83, 135, 117)) {
-            commerce.query(snapshot.getInteger("TradeOffset") + (wheel < 0 ? 6 : -6));
-        } else if (wheel != 0 && hasList() && x >= LIST_X && x < 146 && y >= LIST_Y && y < LIST_Y + ROW_H * MilitaryContainer.VISIBLE_ROWS) {
+        if (wheel != 0 && trading() && inside(x, y, 10, 73, commerce.gridWidth(), commerce.rowsPerPage() * TradePanel.ROW)) {
+            commerce.query(snapshot.getInteger("TradeOffset") + (wheel < 0 ? commerce.pageSize() : -commerce.pageSize()));
+        } else if (wheel != 0 && hasList() && x >= LIST_X && x < SCROLL_X + rightShift() + 8 && y >= LIST_Y && y < LIST_Y + ROW_H * rosterCapacity()) {
             scrollTo(offset + (wheel < 0 ? 1 : -1));
-        } else if (wheel != 0 && !recruiting && tab == PERSONNEL && organization && x >= 150 && y >= 64 && y < 106) {
+        } else if (wheel != 0 && !recruiting && tab == PERSONNEL && organization && x >= 150 + rightShift() && y >= 64 && y < 106) {
             groupOffset = Math.max(0, Math.min(Math.max(0, groups().tagCount() - 3), groupOffset + (wheel < 0 ? 1 : -1)));
         }
     }
@@ -547,7 +559,7 @@ public final class MilitaryScreen extends GuiContainer {
         if (questView() && button == 0 && journal.click(relativeX, relativeY)) return;
         if (!recruiting && tab == PERSONNEL && organization && button == 0) {
             if (nameAction >= 0) groupName.mouseClicked(x, y, button);
-            if (inside(relativeX, relativeY, 153, 65, 122, 39)) {
+            if (inside(relativeX - rightShift(), relativeY, 153, 65, 122, 39)) {
                 int index = groupOffset + (relativeY - 65) / 13;
                 if (index < groups().tagCount()) {
                     selectedGroup = groups().getCompoundTagAt(index).getString("Id");
@@ -559,13 +571,13 @@ public final class MilitaryScreen extends GuiContainer {
                 return;
             }
         }
-        if (hasList() && button == 0 && relativeY >= LIST_Y && relativeY < LIST_Y + ROW_H * MilitaryContainer.VISIBLE_ROWS) {
-            if (relativeX >= SCROLL_X && relativeX < 147 && maxScroll() > 0) {
+        if (hasList() && button == 0 && relativeY >= LIST_Y && relativeY < LIST_Y + ROW_H * rosterCapacity()) {
+            if (relativeX >= SCROLL_X + rightShift() && relativeX < 147 + rightShift() && maxScroll() > 0) {
                 dragging = true;
                 drag(relativeY);
                 return;
             }
-            if (relativeX >= LIST_X && relativeX < LIST_X + LIST_W) {
+            if (relativeX >= LIST_X && relativeX < LIST_X + LIST_W + rightShift()) {
                 int index = (relativeY - LIST_Y) / ROW_H;
                 if (index < rows().tagCount()) {
                     NBTTagCompound row = rows().getCompoundTagAt(index);
@@ -598,7 +610,7 @@ public final class MilitaryScreen extends GuiContainer {
     }
 
     private void drag(int y) {
-        int next = (int)Math.round((y - LIST_Y - 7) * (double)maxScroll() / (ROW_H * MilitaryContainer.VISIBLE_ROWS - 15));
+        int next = (int)Math.round((y - LIST_Y - 7) * (double)maxScroll() / (ROW_H * rosterCapacity() - 15));
         if (next != offset) scrollTo(next);
     }
 
@@ -609,19 +621,19 @@ public final class MilitaryScreen extends GuiContainer {
     }
 
     @Override protected void drawGuiContainerBackgroundLayer(float partialTicks, int mouseX, int mouseY) {
-        FieldMenuStyle.frame(mc, guiLeft, guiTop, WIDTH, HEIGHT, 27);
-        if (hasList() || allegianceView) background(149, LIST_Y, 278, 224, PANEL);
+        FieldMenuStyle.frame(mc, guiLeft, guiTop, xSize, ySize, 27);
+        if (hasList() || allegianceView) background(149 + rightShift(), LIST_Y, xSize - 10, ySize - 10, PANEL);
         if (trading()) commerce.background();
         if (questView()) {
             background(9, 66, 145, 223, PANEL);
             background(149, 66, 278, 223, PANEL);
         }
         if (!recruiting && (tab == TREASURY || tab == SUPPLIES)) {
-            background(9, 51, 140, 131, PANEL);
-            background(149, 51, 279, 131, PANEL);
+            background(9, 51, 140 + rightShift(), 131, PANEL);
+            background(149 + rightShift(), 51, xSize - 9, 131, PANEL);
             slot(17, 84);
-            for (int row = 0; row < 3; row++) for (int column = 0; column < 9; column++) slot(61 + column * 18, 145 + row * 18);
-            for (int column = 0; column < 9; column++) slot(61 + column * 18, 203);
+            for (int row = 0; row < 3; row++) for (int column = 0; column < 9; column++) slot(61 + (xSize - WIDTH) / 2 + column * 18, 145 + ySize - HEIGHT + row * 18);
+            for (int column = 0; column < 9; column++) slot(61 + (xSize - WIDTH) / 2 + column * 18, 203 + ySize - HEIGHT);
             if (tab == TREASURY) amount.drawTextBox();
         }
     }
@@ -639,17 +651,19 @@ public final class MilitaryScreen extends GuiContainer {
         int x = mouseX - guiLeft, y = mouseY - guiTop;
         emblem(recruiting ? PERSONNEL : OVERVIEW, 10, 7);
         title(recruiting ? label("role." + (priorRole.isEmpty() ? "quartermaster" : priorRole)) : label("title"), 31, 11, 151);
-        if (recruiting) {
+        if (recruiting && !trading()) {
             String coins = label("trade_balance", number(snapshot.getLong("Currency")));
-            title(coins, Math.max(174, 279 - fontRendererObj.getStringWidth(coins)), 11, 105, GOLD);
+            title(coins, Math.max(174, xSize - 11 - fontRendererObj.getStringWidth(coins)), 11, 135, GOLD);
         }
         if (trading()) commerce.draw(x, y);
         else if (questView()) journal.draw(x, y);
         else if (recruiting) roster(x, y);
         else if (tab == OVERVIEW) overview(x, y);
         else if (tab == PERSONNEL) roster(x, y);
-        else if (tab == TREASURY) treasury(x, y);
-        else if (tab == SUPPLIES) supplies(x, y);
+        else if (tab == TREASURY || tab == SUPPLIES) {
+            if (tab == TREASURY) treasury(x, y);
+            else supplies(x, y);
+        }
         if (!recruiting && y >= 28 && y < 47) {
             for (int i = 0; i < TABS.length; i++) {
                 if (x >= TAB_LEFT[i] && x < TAB_LEFT[i] + TAB_WIDTH[i]) {
@@ -664,12 +678,14 @@ public final class MilitaryScreen extends GuiContainer {
         long balance = snapshot.getLong("Currency"), wage = snapshot.getLong("Wage");
         long food = snapshot.getLong("Food"), ration = snapshot.getLong("Ration");
         int active = snapshot.getInteger("Active"), deployed = snapshot.getInteger("Deployed"), warnings = snapshot.getInteger("Warnings");
-        card(12, 56, TREASURY, label("account_balance"), number(balance), label("coins"));
-        card(148, 56, PERSONNEL, label("army_size"), number(active), label("number_deployed", number(deployed)));
-        card(12, 111, OVERVIEW, label("daily_wages"), number(daily(wage)), label("coins_day"));
-        card(148, 111, SUPPLIES, label("food_reserve"), number(food), label("food_day", number(daily(ration))));
+        int cardWidth = (xSize - 32) / 2, right = 20 + cardWidth, reportsY = ySize - 66;
+        int cardHeight = Math.max(49, (reportsY - 70) / 2);
+        card(12, 56, cardWidth, cardHeight, TREASURY, label("account_balance"), number(balance), label("coins"));
+        card(right, 56, cardWidth, cardHeight, PERSONNEL, label("army_size"), number(active), label("number_deployed", number(deployed)));
+        card(12, 63 + cardHeight, cardWidth, cardHeight, OVERVIEW, label("daily_wages"), number(daily(wage)), label("coins_day"));
+        card(right, 63 + cardHeight, cardWidth, cardHeight, SUPPLIES, label("food_reserve"), number(food), label("food_day", number(daily(ration))));
 
-        drawRect(12, 168, 276, 223, INSET);
+        drawRect(12, reportsY, xSize - 12, ySize - 11, INSET);
         boolean critical = active > 0 && (wage > balance || ration > food);
         double foodDays = days(food, ration);
         double wageDays = days(balance, wage);
@@ -677,30 +693,30 @@ public final class MilitaryScreen extends GuiContainer {
         int color = critical ? RED : warnings > 0 || active > 0 && runway < 2 ? YELLOW : GREEN;
         String readiness = active == 0 ? label("no_personnel")
                 : critical ? label("critical") : warnings > 0 || runway < 2 ? label("low_reserves") : label("ready");
-        emblem(active == 0 ? PERSONNEL : color == GREEN ? 5 : 4, 20, 174);
-        title(readiness, 40, 178, 220, active == 0 ? MUTED : color);
+        emblem(active == 0 ? PERSONNEL : color == GREEN ? 5 : 4, 20, reportsY + 6);
+        title(readiness, 40, reportsY + 10, xSize - 68, active == 0 ? MUTED : color);
         if (active == 0) {
-            wrapped(label("visit_trader"), 22, 199, 244, 2, MUTED);
+            wrapped(label("visit_trader"), 22, reportsY + 31, xSize - 44, 2, MUTED);
         } else {
-            title(label("food_runway", time(foodDays)), 22, 196, 120);
-            title(label("wage_runway", time(wageDays)), 146, 196, 122);
-            drawRect(22, 211, 264, 216, 0xFF414940);
-            int progress = (int)(Math.min(7, runway) / 7 * 242);
-            drawRect(22, 211, 22 + progress, 216, 0xFF000000 | color);
+            title(label("food_runway", time(foodDays)), 22, reportsY + 28, cardWidth);
+            title(label("wage_runway", time(wageDays)), right, reportsY + 28, cardWidth);
+            drawRect(22, ySize - 23, xSize - 24, ySize - 18, 0xFF414940);
+            int progress = (int)(Math.min(7, runway) / 7 * (xSize - 46));
+            drawRect(22, ySize - 23, 22 + progress, ySize - 18, 0xFF000000 | color);
         }
-        if (inside(x, y, 12, 168, 264, 55) && active > 0) {
+        if (inside(x, y, 12, reportsY, xSize - 24, 55) && active > 0) {
             hint(label("warn_count", number(warnings)), label("food_runway", realTime(foodDays)),
                     label("wage_runway", realTime(wageDays)), label("day_tip"));
         }
     }
 
-    private void card(int x, int y, int icon, String heading, String value, String unit) {
-        drawRect(x, y, x + 128, y + 48, PANEL);
-        drawRect(x, y, x + 128, y + 1, LINE);
+    private void card(int x, int y, int w, int h, int icon, String heading, String value, String unit) {
+        drawRect(x, y, x + w, y + h, PANEL);
+        drawRect(x, y, x + w, y + 1, LINE);
         emblem(icon, x + 6, y + 5);
-        title(heading, x + 26, y + 9, 96);
-        title(value, x + 9, y + 25, 111, GOLD);
-        title(unit, x + 9, y + 37, 110, MUTED);
+        title(heading, x + 26, y + 9, w - 32);
+        title(value, x + 9, y + h - 23, w - 17, GOLD);
+        title(unit, x + 9, y + h - 11, w - 18, MUTED);
     }
 
     private void roster(int x, int y) {
@@ -715,54 +731,75 @@ public final class MilitaryScreen extends GuiContainer {
             }
         }
         if (rows.tagCount() == 0) {
-            drawRect(LIST_X, LIST_Y, LIST_X + LIST_W, LIST_Y + 49, INSET);
-            wrapped(label(recruiting ? "no_offers" : "empty_roster"), LIST_X + 8, LIST_Y + 8, LIST_W - 16, 3, MUTED);
+            drawRect(LIST_X, LIST_Y, LIST_X + (LIST_W + rightShift()), LIST_Y + 49, INSET);
+            wrapped(label(recruiting ? "no_offers" : "empty_roster"), LIST_X + 8, LIST_Y + 8, (LIST_W + rightShift()) - 16, 3, MUTED);
         }
-        for (int i = 0; i < rows.tagCount(); i++) {
+        for (int i = 0; i < Math.min(rows.tagCount(), rosterCapacity()); i++) {
             NBTTagCompound row = rows.getCompoundTagAt(i);
             int rowY = LIST_Y + i * ROW_H;
             String identifier = row.getString("Id");
             boolean active = !recruiting && organization ? selectedUnits.contains(identifier) : identifier.equals(selectedId);
-            boolean pointed = inside(x, y, LIST_X, rowY, LIST_W, ROW_H);
-            drawRect(LIST_X, rowY, LIST_X + LIST_W, rowY + ROW_H - 1, active || pointed ? PICKED : INSET);
+            boolean pointed = inside(x, y, LIST_X, rowY, (LIST_W + rightShift()), ROW_H);
+            drawRect(LIST_X, rowY, LIST_X + (LIST_W + rightShift()), rowY + ROW_H - 1, active || pointed ? PICKED : INSET);
             if (active) drawRect(LIST_X, rowY, LIST_X + 2, rowY + ROW_H - 1, 0xFFE7CE87);
             emblem(row.getInteger("Capacity") > 0 ? 6 : PERSONNEL, LIST_X + 5, rowY + 3);
             String name = row.hasKey("Crew") ? commerce.itemName(row) : row.getString("Name");
             int count = row.getInteger("Count");
             if (count > 1) name = label("unit_count", name, number(count));
-            title(name, LIST_X + 24, rowY + 3, 97, INK);
+            title(name, LIST_X + 24, rowY + 3, 97 + rightShift(), INK);
             String sub = recruiting
                     ? row.hasKey("Crew") ? label("crew_offer_row", number(row.getLong("Price")))
                         : label("offer_row", number(row.getInteger("Tier")), number(row.getLong("Price")))
                     : label("status_row", number(row.getInteger("Tier")), status(row));
             int tint = recruiting ? offerColor(row) : statusColor(row);
-            title(sub, LIST_X + 24, rowY + 13, 97, tint);
+            title(sub, LIST_X + 24, rowY + 13, 97 + rightShift(), tint);
             if (pointed) hint(name, sub, recruiting ? offerHint(row) : assignment(row));
         }
-        int track = ROW_H * MilitaryContainer.VISIBLE_ROWS;
-        drawRect(SCROLL_X, LIST_Y, SCROLL_X + 6, LIST_Y + track, INSET);
+        int track = ROW_H * rosterCapacity();
+        drawRect((SCROLL_X + rightShift()), LIST_Y, (SCROLL_X + rightShift()) + 6, LIST_Y + track, INSET);
         int total = snapshot.getInteger("Total");
-        int thumb = Math.min(track, Math.max(15, track * MilitaryContainer.VISIBLE_ROWS / Math.max(1, total)));
+        int thumb = Math.min(track, Math.max(15, track * rosterCapacity() / Math.max(1, total)));
         int top = LIST_Y + (maxScroll() == 0 ? 0 : offset * (track - thumb) / maxScroll());
-        drawRect(SCROLL_X + 1, top, SCROLL_X + 5, top + thumb, LINE);
-        if (recruiting && allegianceView) allegiancePanel();
-        else if (!recruiting && organization) organizationPanel(x, y);
-        else if (selected != null) details(selected, x, y);
-        else wrapped(label(recruiting ? "pick_offer" : "pick_unit"), 157, LIST_Y + 9, 111, 3, MUTED);
+        drawRect((SCROLL_X + rightShift()) + 1, top, (SCROLL_X + rightShift()) + 5, top + thumb, LINE);
+        GL11.glPushMatrix();
+        try {
+            GL11.glTranslatef(rightShift(), 0, 0);
+            if (recruiting && allegianceView) allegiancePanel();
+            else if (!recruiting && organization) organizationPanel(x - rightShift(), y);
+            else if (selected != null) details(selected, x - rightShift(), y);
+            else wrapped(label(recruiting ? "pick_offer" : "pick_unit"), 157, LIST_Y + 9, 111, 3, MUTED);
+        } finally {
+            GL11.glPopMatrix();
+        }
     }
 
     private final class TradePanel {
-        private final String[] categories = {"all", "firearms", "ammunition", "attachments", "equipment", "supplies", "resources"};
-        private GuiTextField search;
+
+        private static final int ROW = 30;
+        private final String[] categories = {"all", "firearms", "ammunition", "attachments", "armor", "supplies", "vehicles", "misc"};
+        private GuiTextField search, pageNumber;
         private NBTTagCompound item;
         private int category, quantity = 1, viewedSlot = -1;
         private String confirmed = "";
 
+        int detailX() { return xSize - 133; }
+        int gridWidth() { return detailX() - 16; }
+        int columns() { return Math.max(2, Math.min(12, gridWidth() / 52)); }
+        int columnWidth() { return gridWidth() / columns(); }
+        int rowsPerPage() { return Math.max(3, Math.min(72 / columns(), (ySize - 107) / ROW)); }
+        int pageSize() { return rowsPerPage() * columns(); }
+        private int bottom() { return ySize - 25; }
+        private int currentPage() { return snapshot.getInteger("TradeOffset") / pageSize() + 1; }
+        private int pageCount() { return Math.max(1, (snapshot.getInteger("TradeTotal") + pageSize() - 1) / pageSize()); }
+
         void init() {
             String text = search == null ? "" : search.getText();
-            search = new GuiTextField(fontRendererObj, guiLeft + 11, guiTop + 50, 130, 15);
+            search = new GuiTextField(fontRendererObj, guiLeft + 11, guiTop + 50, gridWidth() - 10, 15);
             search.setMaxStringLength(64);
             search.setText(text);
+            pageNumber = new GuiTextField(fontRendererObj, guiLeft + Math.max(58, gridWidth() - 34), guiTop + bottom(), 26, 15);
+            pageNumber.setMaxStringLength(4);
+            pageNumber.setText(Integer.toString(currentPage()));
         }
 
         NBTTagList offers() { return snapshot.getTagList("TradeRows", 10); }
@@ -772,6 +809,7 @@ public final class MilitaryScreen extends GuiContainer {
             item = null;
             boolean current = snapshot.getInteger("View") == serviceTab;
             if (!current) return;
+            if (pageNumber != null && !pageNumber.isFocused()) pageNumber.setText(Integer.toString(currentPage()));
             NBTTagList rows = offers();
             for (int i = 0; i < rows.tagCount(); i++) {
                 NBTTagCompound row = rows.getCompoundTagAt(i);
@@ -793,17 +831,20 @@ public final class MilitaryScreen extends GuiContainer {
         void query(int offset) {
             confirmed = "";
             if (search != null && inventorySlots.windowId != 0) MilitaryNetwork.request(inventorySlots.windowId,
-                    MilitaryNetwork.TRADE_QUERY, Math.max(0, Math.min(65535, offset)) | category << 16, 0, search.getText());
+                    MilitaryNetwork.TRADE_QUERY, Math.max(0, Math.min(65535, offset)) | category << 16 | pageSize() << 20,
+                    0, search.getText());
         }
 
         void controls() {
-            control(80, 150, 49, 127, 17, label("trade_category." + categories[category]));
-            control(81, 11, 204, 24, 16, "<");
-            control(82, 117, 204, 24, 16, ">");
-            control(83, 152, 184, 21, 15, "−");
-            control(84, 214, 184, 21, 15, "+");
-            control(85, 238, 184, 36, 15, label("trade_max"));
-            control(86, 152, 204, 122, 16, label("trade_preview"));
+            int x = detailX(), y = ySize - 49;
+            control(80, x, 49, 122, 17, label("trade_category." + categories[category]));
+            control(81, 11, bottom(), 22, 16, "<");
+            control(82, 35, bottom(), 22, 16, ">");
+            control(87, gridWidth() - 6, bottom(), 22, 16, label("trade_go"));
+            control(83, x, y, 21, 15, "-");
+            control(84, x + 61, y, 21, 15, "+");
+            control(85, x + 86, y, 36, 15, label("trade_max"));
+            control(86, x, bottom(), 122, 16, label("trade_preview"));
         }
 
         void action(int id) {
@@ -824,9 +865,22 @@ public final class MilitaryScreen extends GuiContainer {
                 query(0);
                 refreshControls();
             } else if (id == 81 || id == 82) {
-                query(snapshot.getInteger("TradeOffset") + (id == 82 ? 6 : -6));
+                query(snapshot.getInteger("TradeOffset") + (id == 82 ? pageSize() : -pageSize()));
+            } else if (id == 87) {
+                goToPage();
             } else {
                 quantity = Math.max(1, Math.min(maximum(), id == 85 ? maximum() : quantity + (id == 84 ? 1 : -1)));
+            }
+        }
+
+        private void goToPage() {
+            try {
+                int requested = Math.max(1, Math.min(pageCount(), Integer.parseInt(pageNumber.getText())));
+                pageNumber.setText(Integer.toString(requested));
+                pageNumber.setFocused(false);
+                query((requested - 1) * pageSize());
+            } catch (NumberFormatException invalid) {
+                pageNumber.setText(Integer.toString(currentPage()));
             }
         }
 
@@ -840,12 +894,12 @@ public final class MilitaryScreen extends GuiContainer {
 
         void update() {
             if (search != null) search.updateCursorCounter();
+            if (pageNumber != null) pageNumber.updateCursorCounter();
             for (Object entry : buttonList) {
                 GuiButton button = (GuiButton)entry;
-                int offset = snapshot.getInteger("TradeOffset");
                 switch (button.id) {
-                    case 81: button.enabled = offset > 0; break;
-                    case 82: button.enabled = offset + 6 < snapshot.getInteger("TradeTotal"); break;
+                    case 81: button.enabled = currentPage() > 1; break;
+                    case 82: button.enabled = currentPage() < pageCount(); break;
                     case 83: button.enabled = quantity > 1; break;
                     case 84: case 85: button.enabled = maximum() > quantity; break;
                     case 86:
@@ -859,9 +913,18 @@ public final class MilitaryScreen extends GuiContainer {
         }
 
         boolean keyTyped(char character, int key) {
+            if (pageNumber != null && pageNumber.isFocused() && key != 1) {
+                if (key == Keyboard.KEY_RETURN || key == Keyboard.KEY_NUMPADENTER) goToPage();
+                else if (!Character.isLetter(character)) pageNumber.textboxKeyTyped(character, key);
+                return true;
+            }
             if (search != null && search.isFocused() && key != 1 && search.textboxKeyTyped(character, key)) {
                 viewedSlot = -1;
                 query(0);
+                return true;
+            }
+            if (key == Keyboard.KEY_PRIOR || key == Keyboard.KEY_NEXT) {
+                query(snapshot.getInteger("TradeOffset") + (key == Keyboard.KEY_NEXT ? pageSize() : -pageSize()));
                 return true;
             }
             return false;
@@ -869,22 +932,16 @@ public final class MilitaryScreen extends GuiContainer {
 
         boolean click(int x, int y, int rx, int ry, int button) {
             if (search != null) search.mouseClicked(x, y, button);
+            if (pageNumber != null) pageNumber.mouseClicked(x, y, button);
             if (button != 0) return false;
-            if (inside(rx, ry, 11, 85, 130, 114)) {
-                int row = (ry - 85) / 19;
-                if (row < offers().tagCount()) select(offers().getCompoundTagAt(row));
+            if (inside(rx, ry, 11, 84, columns() * columnWidth(), rowsPerPage() * ROW)) {
+                int index = (ry - 84) / ROW * columns() + (rx - 11) / columnWidth();
+                if (index < offers().tagCount()) select(offers().getCompoundTagAt(index));
                 return true;
             }
-            if (inside(rx, ry, 154, 85, 120, 60)) {
-                viewedSlot = ((ry - 85) / 15) * 9 + (rx - 154) / 13;
-                if (viewedSlot < 0 || viewedSlot >= 36) return true;
-                for (int i = 0; i < offers().tagCount(); i++) {
-                    NBTTagCompound row = offers().getCompoundTagAt(i);
-                    if (row.getInteger("Slot") == viewedSlot) {
-                        select(row);
-                        return true;
-                    }
-                }
+            int pack = detailX() + 2;
+            if (inside(rx, ry, pack, 96, 117, 60)) {
+                viewedSlot = ((ry - 96) / 15) * 9 + (rx - pack) / 13;
                 if (serviceTab == MilitaryContainer.SELL) {
                     NBTTagCompound stack = carried(viewedSlot);
                     if (stack != null && stack.hasKey("Key")) select(stack);
@@ -913,73 +970,63 @@ public final class MilitaryScreen extends GuiContainer {
         }
 
         void background() {
-            MilitaryScreen.this.background(9, 68, 144, 223, PANEL);
-            MilitaryScreen.this.background(149, 68, 278, 223, PANEL);
+            MilitaryScreen.this.background(9, 68, detailX() - 4, ySize - 30, PANEL);
+            MilitaryScreen.this.background(detailX() - 2, 68, xSize - 9, ySize - 31, PANEL);
             if (search != null) search.drawTextBox();
+            if (pageNumber != null) pageNumber.drawTextBox();
         }
 
         void draw(int x, int y) {
             boolean selling = serviceTab == MilitaryContainer.SELL;
-            title(label(selling ? "trade_accepted" : "trade_inventory"), 12, 73, 126, MUTED);
-            title(label("trade_pack"), 153, 73, 118, MUTED);
-            if (search != null && search.getText().isEmpty() && !search.isFocused()) title(label("trade_search"), 15, 54, 120, MUTED);
-            NBTTagList rows = offers();
-            if (rows.tagCount() == 0) wrapped(label("trade_no_results"), 15, 92, 120, 3, MUTED);
-            for (int i = 0; i < rows.tagCount(); i++) {
-                NBTTagCompound row = rows.getCompoundTagAt(i);
-                int ry = 85 + i * 19;
-                drawRect(11, ry, 142, ry + 18, item != null && row.getString("Id").equals(item.getString("Id"))
-                        && row.getInteger("Slot") == item.getInteger("Slot") ? PICKED : INSET);
-                icon(row, 13, ry + 1, 1);
-                title(itemName(row), 33, ry + 2, 106, INK);
-                title(label("trade_unit_value", number(row.getInteger("Price"))), 33, ry + 10, 108,
-                        row.getInteger("Max") > 0 ? GOLD : MUTED);
-                if (inside(x, y, 11, ry, 130, 18)) itemTooltip(row);
+            int detail = detailX(), width = columnWidth(), rowLimit = Math.min(pageSize(), offers().tagCount());
+            title(label(selling ? "trade_accepted" : "trade_inventory"), 12, 73, gridWidth() - 4, MUTED);
+            title(label("trade_balance", number(snapshot.getLong("Currency"))), detail + 2, 73, 118, GOLD);
+            title(label("trade_pack"), detail + 2, 84, 118, MUTED);
+            if (search != null && search.getText().isEmpty() && !search.isFocused()) title(label("trade_search"), 15, 54, gridWidth() - 15, MUTED);
+            if (rowLimit == 0) wrapped(label("trade_no_results"), 15, 92, gridWidth() - 12, 3, MUTED);
+            for (int i = 0; i < rowLimit; i++) {
+                NBTTagCompound row = offers().getCompoundTagAt(i);
+                int rx = 11 + (i % columns()) * width, ry = 84 + (i / columns()) * ROW;
+                boolean selectable = row.getInteger("Max") > 0
+                        && (selling || row.getInteger("Price") <= snapshot.getLong("Currency"));
+                boolean selected = item != null && row.getString("Id").equals(item.getString("Id"))
+                        && row.getInteger("Slot") == item.getInteger("Slot");
+                boolean hovered = inside(x, y, rx, ry, width - 2, ROW - 2);
+                drawRect(rx, ry, rx + width - 2, ry + ROW - 2, selected || hovered ? PICKED : INSET);
+                icon(row, rx + 2, ry + 1, .88F);
+                title(number(row.getInteger("Price")), rx + 20, ry + 4, width - 23, selectable ? GOLD : RED);
+                title(itemName(row), rx + 3, ry + 18, width - 7, selectable ? INK : MUTED);
+                if (hovered) itemTooltip(row);
             }
-            title(label("trade_page", snapshot.getInteger("TradeOffset") / 6 + 1,
-                    Math.max(1, (snapshot.getInteger("TradeTotal") + 5) / 6)), 43, 209, 69, MUTED);
+            title(label("trade_page", currentPage(), pageCount()), 59, bottom() + 4, gridWidth() - 96, MUTED);
             for (int slot = 0; slot < 36; slot++) {
-                int sx = 154 + slot % 9 * 13, sy = 85 + slot / 9 * 15;
+                int sx = detail + 2 + slot % 9 * 13, sy = 96 + slot / 9 * 15;
                 boolean selected = item != null && item.getInteger("Slot") == slot || slot == viewedSlot;
                 drawRect(sx, sy, sx + 12, sy + 14, selected ? PICKED : INSET);
             }
             NBTTagList carried = snapshot.getTagList("Carried", 10);
             for (int index = 0; index < carried.tagCount(); index++) {
                 NBTTagCompound row = carried.getCompoundTagAt(index);
-                int slot = row.getInteger("Slot"), sx = 154 + slot % 9 * 13, sy = 85 + slot / 9 * 15;
+                int slot = row.getInteger("Slot"), sx = detail + 2 + slot % 9 * 13, sy = 96 + slot / 9 * 15;
                 icon(row, sx, sy + 1, .75F);
-                if (row.getInteger("Count") > 1) {
-                    String count = Integer.toString(row.getInteger("Count"));
-                    GL11.glPushMatrix();
-                    try {
-                        GL11.glTranslatef(sx + 13 - fontRendererObj.getStringWidth(count) * .6F, sy + 9, 250);
-                        GL11.glScalef(.6F, .6F, 1);
-                        fontRendererObj.drawStringWithShadow(count, 0, 0, INK);
-                    } finally {
-                        GL11.glPopMatrix();
-                    }
-                }
                 if (inside(x, y, sx, sy, 12, 14)) itemTooltip(row);
             }
             if (item == null) {
-                title(label(selling && viewedSlot >= 0 ? "trade_not_listed" : "trade_pick_item"), 153, 153, 120, MUTED);
+                title(label(selling && viewedSlot >= 0 ? "trade_not_listed" : "trade_pick_item"), detail + 2, 161, 120, MUTED);
             } else {
-                title(itemName(item), 153, 150, 120, INK);
-                String detail = item.getString("Classification");
+                title(itemName(item), detail + 2, 157, 120, INK);
+                String information = item.getString("Classification");
                 ItemStack ammo = ItemStack.loadItemStackFromNBT(item.getCompoundTag("Magazine"));
-                if (ammo != null) detail = label("trade_ammo", ammo.getDisplayName());
-                title(detail, 153, 160, 120, MUTED);
+                if (ammo != null) information = label("trade_ammo", ammo.getDisplayName());
+                title(information, detail + 2, 167, 120, MUTED);
                 long total = (long)quantity * item.getInteger("Price");
                 String status = item.getInteger("Max") <= 0
                         ? label(snapshot.getInteger("Reputation") < item.getInteger("Reputation") ? "trade_locked" : "trade_unavailable")
                         : label("trade_total", number(total));
-                title(status, 153, 171, 120, maximum() >= quantity ? GOLD : RED);
-                title(number(quantity), 180, 188, 32, INK);
+                title(status, detail + 2, 177, 120, maximum() >= quantity ? GOLD : RED);
+                title(number(quantity), detail + 25, ySize - 45, 34, INK);
             }
-            String footer = feedback.isEmpty() && !selling && snapshot.getInteger("TradeDiscount") > 0
-                    ? label("recruit_discount", snapshot.getInteger("TradeDiscount"))
-                    : feedback.isEmpty() ? "" : result(feedback);
-            title(footer, 13, 223, 260, feedback.isEmpty() ? GOLD : feedbackColor());
+            if (!feedback.isEmpty()) title(result(feedback), 12, ySize - 10, xSize - 25, feedbackColor());
         }
 
         void icon(NBTTagCompound row, int x, int y, float scale) {
@@ -1186,7 +1233,7 @@ public final class MilitaryScreen extends GuiContainer {
         if (nameAction >= 0) {
             title(label(nameAction == 0 ? "new_group" : "rename"), 156, 113, 117, GOLD);
             GL11.glPushMatrix();
-            GL11.glTranslatef(-guiLeft, -guiTop, 0);
+            GL11.glTranslatef(-guiLeft - rightShift(), -guiTop, 0);
             groupName.drawTextBox();
             GL11.glPopMatrix();
             return;
@@ -1222,8 +1269,8 @@ public final class MilitaryScreen extends GuiContainer {
                 hover = lines;
             }
         }
-        if (!feedback.isEmpty()) title(result(feedback), 11, 218, 134, feedbackColor());
-        else title(label("multiselect_short"), 11, 218, 134, MUTED);
+        if (!feedback.isEmpty()) title(result(feedback), 11, ySize - 16, 134, feedbackColor());
+        else title(label("multiselect_short"), 11, ySize - 16, 134, MUTED);
     }
 
     private static String groupTitle(NBTTagCompound row) {
@@ -1330,7 +1377,7 @@ public final class MilitaryScreen extends GuiContainer {
         try {
             int scale = new ScaledResolution(mc, mc.displayWidth, mc.displayHeight).getScaleFactor();
             GL11.glEnable(GL11.GL_SCISSOR_TEST);
-            GL11.glScissor((guiLeft + 156) * scale, mc.displayHeight - (guiTop + 155) * scale, 41 * scale, 49 * scale);
+            GL11.glScissor((guiLeft + 156 + rightShift()) * scale, mc.displayHeight - (guiTop + 155) * scale, 41 * scale, 49 * scale);
             // GuiContainer can reach its foreground with depth testing disabled when there are no inventory slots.
             GL11.glEnable(GL11.GL_DEPTH_TEST);
             GL11.glDepthMask(true);
@@ -1352,10 +1399,10 @@ public final class MilitaryScreen extends GuiContainer {
         title(label("account_balance"), 17, 58, 116, MUTED);
         title(number(snapshot.getLong("Currency")), 17, 71, 116, GOLD);
         title(label("deposit_value", number(deposit)), 42, 101, 96, MUTED);
-        title(label("withdraw_coins"), 157, 56, 114);
+        title(label("withdraw_coins"), 157 + rightShift(), 56, 114);
         updatePreview();
-        title(preview.isEmpty() ? label("denomination_hint") : preview, 157, 102, 115, MUTED);
-        if (inside(x, y, 157, 101, 115, 11) && !preview.isEmpty()) hint(label("denominations"), preview);
+        title(preview.isEmpty() ? label("denomination_hint") : preview, 157 + rightShift(), 102, 115, MUTED);
+        if (inside(x, y, 157 + rightShift(), 101, 115, 11) && !preview.isEmpty()) hint(label("denominations"), preview);
         if (inside(x, y, 17, 57, 116, 22)) hint(label("account_coins", number(snapshot.getLong("Currency"))));
         if (inside(x, y, 17, 108, 116, 16)) hint(label("all_coins_tip", number(snapshot.getLong("CarriedCoins") + deposit)));
         inventoryCaption();
@@ -1363,29 +1410,30 @@ public final class MilitaryScreen extends GuiContainer {
     }
 
     private void supplies(int x, int y) {
+        int details = 157 + rightShift();
         title(label("supply_count", number(snapshot.getLong("Food"))), 17, 58, 117, GOLD);
         title(label("ration_day", number(daily(snapshot.getLong("Ration")))), 17, 71, 117, MUTED);
         long value = depositCount(1) * (long)snapshot.getInteger("FoodDeposit");
         title(label("deposit_value", number(value)), 42, 89, 91, INK);
-        title(label("remaining_food"), 157, 58, 115);
-        title(time(days(snapshot.getLong("Food"), snapshot.getLong("Ration"))), 157, 73, 115, GOLD);
+        title(label("remaining_food"), details, 58, 115);
+        title(time(days(snapshot.getLong("Food"), snapshot.getLong("Ration"))), details, 73, 115, GOLD);
         if (value > 0 && snapshot.getLong("Ration") > 0) {
-            title(label("adds_time", time(days(value, snapshot.getLong("Ration")))), 157, 91, 115, GREEN);
+            title(label("adds_time", time(days(value, snapshot.getLong("Ration")))), details, 91, 115, GREEN);
         }
-        if (snapshot.getInteger("Warnings") > 0) title(label("supply_warning"), 157, 111, 115, YELLOW);
+        if (snapshot.getInteger("Warnings") > 0) title(label("supply_warning"), details, 111, 115, YELLOW);
         if (inside(x, y, 17, 84, 116, 17)) hint(label("nutrients"), label("nutrient_tip"));
-        if (inside(x, y, 157, 58, 115, 42)) hint(label("day_tip"),
+        if (inside(x, y, details, 58, 115, 42)) hint(label("day_tip"),
                 label("food_runway", realTime(days(snapshot.getLong("Food"), snapshot.getLong("Ration")))));
         inventoryCaption();
         footer(feedback.isEmpty() ? label("shift_food") : result(feedback), feedback.isEmpty() ? MUTED : feedbackColor());
     }
 
     private void inventoryCaption() {
-        title(I18n.format("container.inventory"), 61, 135, 162, MUTED);
+        title(I18n.format("container.inventory"), 61 + (xSize - WIDTH) / 2, 135 + ySize - HEIGHT, 162, MUTED);
     }
 
     private void footer(String message, int color) {
-        title(message, 35, 223, 241, color);
+        title(message, 35 + (xSize - WIDTH) / 2, 223 + ySize - HEIGHT, 241, color);
     }
 
     private int feedbackColor() {

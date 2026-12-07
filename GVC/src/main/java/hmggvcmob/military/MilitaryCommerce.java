@@ -27,7 +27,9 @@ import java.util.Map;
 
 final class MilitaryCommerce {
     static final int PAGE = 6;
+    static final int MAX_PAGE = 72;
     private static final String[] CATEGORIES = {"all", "firearms", "ammunition", "attachments", "equipment", "supplies", "resources"};
+    private static final String[] FILTERS = {"all", "firearms", "ammunition", "attachments", "armor", "supplies", "vehicles", "misc"};
     private static final Map<String, Listing> BUY = new LinkedHashMap<>();
     private static final Map<String, Listing> CONFIGURED = new HashMap<>();
     private static final Map<String, Rule> ORES = new HashMap<>();
@@ -290,14 +292,14 @@ final class MilitaryCommerce {
     }
 
     static void snapshot(NBTTagCompound snapshot, EntityPlayer player, EntityMilitaryTrader trader, boolean sell,
-                         int category, int offset, String query, int quote, Map<String, Bid> bids) {
+                         int category, int offset, int page, String query, int quote, Map<String, Bid> bids) {
         Occupation.TraderLocation location = trader.location();
         if (location == null || !enabled(location.role, sell)) return;
         Role role = settings.roles.get(location.role);
         String faction = trader.faction();
         Occupation post = trader.post();
         if (!MilitaryRelations.available(faction)) return;
-        String filter = category >= 0 && category < CATEGORIES.length ? CATEGORIES[category] : "all";
+        String filter = category >= 0 && category < FILTERS.length ? FILTERS[category] : "all";
         String needle = query.trim().toLowerCase(Locale.ROOT);
         List<Bid> offers = new ArrayList<>();
         long epoch = epoch(player);
@@ -340,8 +342,8 @@ final class MilitaryCommerce {
             }
             offers.sort(Comparator.comparing((Bid bid) -> bid.category).thenComparing(bid -> bid.id, String.CASE_INSENSITIVE_ORDER));
         }
-        int start = Math.max(0, Math.min(offset / PAGE * PAGE, (offers.size() - 1) / PAGE * PAGE));
-        for (int i = start; i < Math.min(offers.size(), start + PAGE); i++) {
+        int start = Math.max(0, Math.min(offset / page * page, (offers.size() - 1) / page * page));
+        for (int i = start; i < Math.min(offers.size(), start + page); i++) {
             Bid bid = offers.get(i);
             String key = quote + "." + (i - start);
             bids.put(key, bid);
@@ -353,6 +355,7 @@ final class MilitaryCommerce {
         snapshot.setTag("Carried", carried);
         snapshot.setInteger("TradeTotal", offers.size());
         snapshot.setInteger("TradeOffset", start);
+        snapshot.setInteger("TradePageSize", page);
         snapshot.setInteger("TradeDiscount", Math.min(settings.discountCap, MilitaryRelations.discount(player.getUniqueID(), faction)));
         snapshot.setInteger("TradeCategory", category);
         snapshot.setString("TradeQuery", query);
@@ -375,9 +378,17 @@ final class MilitaryCommerce {
     }
 
     private static boolean matches(Listing listing, String category, String needle) {
-        return ("all".equals(category) || category.equals(listing.rule.category))
+        return ("all".equals(category) || category.equals(displayCategory(listing)))
                 && (needle.isEmpty() || listing.id.toLowerCase(Locale.ROOT).contains(needle)
                 || listing.stack.getDisplayName().toLowerCase(Locale.ROOT).contains(needle));
+    }
+
+    private static String displayCategory(Listing listing) {
+        Item item = listing.stack.getItem();
+        if (MilitaryVehicles.isVehicleItem(item)) return "vehicles";
+        if (item instanceof ItemArmor) return "armor";
+        String category = listing.rule.category;
+        return "equipment".equals(category) || "resources".equals(category) ? "misc" : category;
     }
 
     private static NBTTagCompound item(ItemStack stack) {
