@@ -14,6 +14,7 @@ import hmggvcmob.military.TerritoryAtlas;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -32,16 +33,23 @@ public final class TerritoryAtlasScreen extends GuiScreen {
     private static final int LOWER = 0xFFC77D58, RAISE = 0xFF95AE79;
     private static final int START = 10, CANCEL = 11, ZOOM_IN = 12, ZOOM_OUT = 13, RENOUNCE = 14;
     private static final int CENTER = 15, TRAVEL = 16, FILTER = 17;
+    private static final int INFLUENCE = 18, MAP_LEGEND = 19, LOCATE = 20, FACTION_FILTER = 21, KIND_FILTER = 22,
+            TRAVEL_FILTER = 23, CAPTURE_FILTER = 24, SORT = 25;
     private NBTTagCompound data, outpost;
-    private int[] tiles, flags, terrain;
-    private NBTTagList regions, landmarks, factions;
+    private GuiTextField search;
+    private String query = "", confirmCapture = "";
+    private int factionFilter, kindFilter, travelFilter, captureFilter, sort, chartOffset;
+    private final List<String> ownerFilters = new ArrayList<>(), kindFilters = new ArrayList<>();
+    private boolean showLegend;
+    private static boolean showInfluence;
+    private int[] tiles, flags, terrain, influence;
+    private NBTTagList regions, landmarks, factions, influenceFactions;
     private final List<NBTTagCompound> locations = new ArrayList<>();
     private int locationOffset, locationSelection;
     private boolean confirmRenounce;
     private int tick, page, selection, legendOffset, detailOffset, zoom = 2, snapshotTick;
     private int left, top, frameWidth, frameHeight, bodyX, bodyY, bodyW, bodyH, mapSize, mapHeight, mapX, mapY;
     private int dragStartX, dragStartY, dragX, dragY;
-    private int mapLegendOffset;
     private boolean draggingMap, eligibleOnly;
     private String destination = "";
     private int feedbackUntil;
@@ -85,6 +93,8 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         snapshotTick = tick;
         tiles = update.getIntArray("Tiles");
         flags = update.getIntArray("Flags");
+        influence = update.getIntArray("MilitaryInfluence");
+        influenceFactions = update.getTagList("InfluenceFactions", 10);
         terrain = update.getIntArray("Terrain");
         regions = update.getTagList("Regions", 10);
         landmarks = update.getTagList("Landmarks", 10);
@@ -130,7 +140,20 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         }
         buttonList.add(new FieldMenuStyle.Button(RENOUNCE, bodyX + bodyW - 92, bodyY + bodyH - 20, 86, 15,
                 text(confirmRenounce ? "confirm_renounce" : "renounce")));
-        int actionX = bodyX + rosterWidth() + 8, actionW = (bodyX + bodyW - 8 - actionX - 3) / 2;
+        int actionX = bodyX + catalogWidth() + 8, actionW = (bodyX + bodyW - 8 - actionX - 3) / 2;
+        search = new GuiTextField(fontRendererObj, bodyX + 8, bodyY + 6, bodyW - 16, 15);
+        search.setMaxStringLength(64);
+        search.setText(query);
+        int filters = (bodyW - 12) / 5;
+        for (int i = 0; i < 5; i++) buttonList.add(new FieldMenuStyle.Button(FACTION_FILTER + i, bodyX + 6 + i * filters,
+                bodyY + 25, filters - 2, 15, ""));
+        buttonList.add(new FieldMenuStyle.Button(LOCATE, bodyX + 7, bodyY + bodyH - 23, catalogWidth() - 10, 17, text("locate")));
+        int mapTools = mapX + mapSize + 9, toolsWidth = sidebar - 7;
+        int legendWidth = Math.min(53, toolsWidth / 2 - 4);
+        buttonList.add(new FieldMenuStyle.Button(INFLUENCE, mapTools, bodyY + 6, toolsWidth - legendWidth - 3, 15,
+                text("influence_toggle")));
+        buttonList.add(new FieldMenuStyle.Button(MAP_LEGEND, mapTools + toolsWidth - legendWidth, bodyY + 6,
+                legendWidth, 15, text("legend_short")));
         buttonList.add(new FieldMenuStyle.Button(START, actionX, bodyY + bodyH - 23, actionW, 17, text("start")));
         buttonList.add(new FieldMenuStyle.Button(CANCEL, actionX + actionW + 3, bodyY + bodyH - 23, actionW, 17, text("cancel")));
         mapHeight = Math.max(40, bodyH - 31);
@@ -138,7 +161,7 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         buttonList.add(new FieldMenuStyle.Button(ZOOM_OUT, mapX, bar, 17, 15, "-"));
         buttonList.add(new FieldMenuStyle.Button(ZOOM_IN, mapX + 19, bar, 17, 15, "+"));
         buttonList.add(new FieldMenuStyle.Button(CENTER, mapX + 38, bar, 47, 15, text("center")));
-        buttonList.add(new FieldMenuStyle.Button(FILTER, mapX + 87, bar, 76, 15, text(eligibleOnly ? "eligible_sites" : "all_sites")));
+        buttonList.add(new FieldMenuStyle.Button(FILTER, mapX + 87, bar, 76, 15, text(eligibleOnly ? "major_sites" : "all_sites")));
         buttonList.add(new FieldMenuStyle.Button(TRAVEL, mapX + mapSize + 9, bodyY + bodyH - 20, sidebar - 7, 15, text("travel_action")));
         updateButtons();
     }
@@ -154,8 +177,19 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         for (Object entry : buttonList) {
             GuiButton button = (GuiButton)entry;
             if (button.id == START || button.id == CANCEL) {
-                button.visible = localSelected();
-                button.enabled = outpost.getBoolean(button.id == START ? "Claim" : "Neutralize");
+                NBTTagCompound site = selectedLocation();
+                button.visible = site != null;
+                button.enabled = site != null && site.getBoolean(button.id == START ? "Claim" : "Neutralize");
+                if (button.id == START) button.displayString = text(site != null && site.getString("Id").equals(confirmCapture)
+                        ? "confirm_attack" : "start");
+            } else if (button.id == LOCATE) {
+                button.visible = catalog() && selectedLocation() != null && tiles.length > 0;
+            } else if (button.id == INFLUENCE || button.id == MAP_LEGEND) {
+                button.visible = page == ATLAS && tiles.length > 0;
+                ((FieldMenuStyle.Button)button).selected = button.id == INFLUENCE ? showInfluence : showLegend;
+            } else if (button.id >= FACTION_FILTER && button.id <= SORT) {
+                button.visible = catalog();
+                if (fontRendererObj != null) button.displayString = trim(filterLabel(button.id), button.width - 7);
             } else if (button.id == ZOOM_IN || button.id == ZOOM_OUT) {
                 button.visible = page == ATLAS && tiles.length > 0;
                 button.enabled = button.id == ZOOM_IN ? zoom < 3 : zoom > 0;
@@ -164,7 +198,9 @@ public final class TerritoryAtlasScreen extends GuiScreen {
             } else if (button.id == TRAVEL) {
                 NBTTagCompound selected = selectedDestination();
                 button.visible = page == ATLAS && selected != null;
-                button.enabled = selected != null && "travel_ready".equals(selected.getString("Travel"));
+                String reason = selected == null ? "" : selected.getString("Travel");
+                button.enabled = "travel_ready".equals(reason) || "travel_check".equals(reason);
+                button.displayString = text("travel_check".equals(reason) ? "check_arrival" : "travel_action");
             } else if (button.id == RENOUNCE) {
                 button.visible = page == ALIGNMENT && !data.getString("Allegiance").isEmpty();
                 button.enabled = data.getLong("AllegianceWait") == 0;
@@ -177,6 +213,7 @@ public final class TerritoryAtlasScreen extends GuiScreen {
             page = button.id;
             detailOffset = locationOffset = locationSelection = 0;
             confirmRenounce = false;
+            confirmCapture = "";
             updateLocations();
             initGui();
         } else if (button.id == RENOUNCE) {
@@ -184,9 +221,34 @@ public final class TerritoryAtlasScreen extends GuiScreen {
             confirmRenounce = !confirmRenounce;
             initGui();
         } else if (button.id == START || button.id == CANCEL) {
+            NBTTagCompound site = selectedLocation();
+            if (site == null) return;
+            if (button.id == START && !site.getString("Id").equals(confirmCapture)) {
+                confirmCapture = site.getString("Id");
+                updateButtons();
+                return;
+            }
+            confirmCapture = "";
             MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_SITE, button.id == START ? 1 : 0,
-                    0, outpost.getString("Id"));
+                    0, site.getString("Id"));
             button.enabled = false;
+        } else if (button.id == LOCATE) {
+            NBTTagCompound site = selectedLocation();
+            if (site == null) return;
+            destination = site.getString("Id");
+            page = ATLAS;
+            chartOffset = 0;
+            MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_PAN, blockX(site), blockZ(site), "");
+            initGui();
+        } else if (button.id == INFLUENCE) {
+            showInfluence = !showInfluence;
+            updateButtons();
+        } else if (button.id == MAP_LEGEND) {
+            showLegend = !showLegend;
+            chartOffset = 0;
+            updateButtons();
+        } else if (button.id >= FACTION_FILTER && button.id <= SORT) {
+            changeFilter(button.id);
         } else if (button.id == CENTER) {
             dragX = dragY = 0;
             MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_PAN, 0, 0, "center");
@@ -194,7 +256,9 @@ public final class TerritoryAtlasScreen extends GuiScreen {
             eligibleOnly = !eligibleOnly;
             initGui();
         } else if (button.id == TRAVEL) {
-            MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_TRAVEL, 0, 0, destination);
+            NBTTagCompound site = selectedDestination();
+            if (site != null && "travel_check".equals(site.getString("Travel"))) checkArrival();
+            else MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_TRAVEL, 0, 0, destination);
             button.enabled = false;
         } else zoom(button.id == ZOOM_IN ? 1 : -1);
     }
@@ -207,6 +271,7 @@ public final class TerritoryAtlasScreen extends GuiScreen {
 
     @Override public void updateScreen() {
         tick++;
+        if (search != null && catalog()) search.updateCursorCounter();
         if (tick % (page == DIRECTORY || page == REGIONS ? 60 : 20) == 0) {
             MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_REFRESH, 0);
         }
@@ -222,8 +287,10 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         FieldMenuStyle.recess(bodyX, bodyY, bodyW, bodyH);
         if (page == ATLAS) drawChart(mouseX, mouseY);
         else if (page == DIRECTORY || page == ALIGNMENT) drawDirectory();
-        else drawLocations();
+        else if (catalog()) drawCatalog();
+        else drawRegions();
         super.drawScreen(mouseX, mouseY, partialTicks);
+        if (catalog()) catalogTooltip(mouseX, mouseY);
     }
 
 
@@ -258,15 +325,16 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         try {
             drawTerrain();
             drawPolitics();
+            if (showInfluence) drawInfluence();
             drawRoads();
             for (int i = 0; i < landmarks.tagCount(); i++) {
                 NBTTagCompound site = landmarks.getCompoundTagAt(i);
-                if (eligibleOnly && !"travel_ready".equals(site.getString("Travel"))) continue;
+                if (eligibleOnly && !site.getBoolean("TravelSite")) continue;
                 int x = chartX(site.getInteger("X") / (double)scale);
                 int y = chartY(site.getInteger("Z") / (double)scale);
                 if (!insideChart(x, y)) continue;
                 AtlasSymbol.of(site).draw(x, y, 0xFF000000 | site.getInteger("Color"));
-                if ("travel_ready".equals(site.getString("Travel"))) drawRect(x + 3, y + 3, x + 6, y + 6, RAISE);
+                TravelMark.forReason(site.getString("Travel")).draw(x + 6, y + 5);
                 if (destination.equals(site.getString("Id"))) {
                     drawHorizontalLine(x - 6, x + 6, y - 6, FieldMenuStyle.GOLD);
                     drawHorizontalLine(x - 6, x + 6, y + 6, FieldMenuStyle.GOLD);
@@ -288,12 +356,50 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         String position = text("coordinates", cursorX + data.getInteger("OriginX"), cursorZ + data.getInteger("OriginZ"));
         fontRendererObj.drawStringWithShadow(position, Math.max(mapX + 18, mapX + mapSize - fontRendererObj.getStringWidth(position) - 5),
                 mapY + mapHeight - 12, FieldMenuStyle.INK);
-        NBTTagCompound marker = selectedDestination();
-        if (marker == null) marker = markerAt(mouseX, mouseY);
+        NBTTagCompound marker = markerAt(mouseX, mouseY);
+        if (marker == null) marker = selectedDestination();
+        if (marker != null) {
+            cursorX = marker.getInteger("X");
+            cursorZ = marker.getInteger("Z");
+        }
         int col = Math.floorDiv(cursorX, scale), row = Math.floorDiv(cursorZ, scale);
         int hoveredRegion = col >= 0 && row >= 0 && col < TerritoryAtlas.SIDE && row < TerritoryAtlas.SIDE
                 ? tiles[row * TerritoryAtlas.SIDE + col] : 0;
-        chartDetails(marker, hoveredRegion);
+        int mask = marker != null ? marker.getInteger("Recognition") : !insideChart(mouseX, mouseY)
+                ? data.getInteger("PlayerInfluence")
+                : hoveredRegion > 0 && influence.length == tiles.length ? influence[row * TerritoryAtlas.SIDE + col] : 0;
+        chartDetails(marker, hoveredRegion, mask);
+    }
+
+    private void drawInfluence() {
+        if (influence.length != tiles.length) return;
+        int side = TerritoryAtlas.SIDE;
+        for (int z = 0; z < side; z++) for (int x = 0; x < side; x++) {
+            int index = x + z * side;
+            int mask = influence[index];
+            if (mask == 0) continue;
+            int left = chartX(x), right = chartX(x + 1), top = chartY(z), bottom = chartY(z + 1);
+            if (right <= mapX || left >= mapX + mapSize || bottom <= mapY || top >= mapY + mapHeight) continue;
+            for (int i = 0; i < influenceFactions.tagCount(); i++) {
+                int bit = 1 << i;
+                if ((mask & bit) == 0) continue;
+                int color = influenceFactions.getCompoundTagAt(i).getInteger("Color");
+                int dash = 0xBF000000 | color;
+                boolean west = x == 0 || (influence[index - 1] & bit) == 0;
+                boolean east = x == side - 1 || (influence[index + 1] & bit) == 0;
+                boolean north = z == 0 || (influence[index - side] & bit) == 0;
+                boolean south = z == side - 1 || (influence[index + side] & bit) == 0;
+                drawRect(left, top, right, bottom, 0x0B000000 | color);
+                for (int d = i % 5; (west || east) && top + d < bottom; d += 5) {
+                    if (west) drawRect(left + 2, top + d, left + 3, top + d + 1, dash);
+                    if (east) drawRect(right - 3, top + d, right - 2, top + d + 1, dash);
+                }
+                for (int d = i % 5; (north || south) && left + d < right; d += 5) {
+                    if (north) drawRect(left + d, top + 2, left + d + 1, top + 3, dash);
+                    if (south) drawRect(left + d, bottom - 3, left + d + 1, bottom - 2, dash);
+                }
+            }
+        }
     }
 
     private void drawTerrain() {
@@ -415,55 +521,80 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         int distance = 56;
         for (int i = 0; i < landmarks.tagCount(); i++) {
             NBTTagCompound site = landmarks.getCompoundTagAt(i);
-            if (eligibleOnly && !"travel_ready".equals(site.getString("Travel"))) continue;
+            if (eligibleOnly && !site.getBoolean("TravelSite")) continue;
             int dx = chartX(site.getInteger("X") / (double)scale) - x;
             int dy = chartY(site.getInteger("Z") / (double)scale) - y;
-            if (dx * dx + dy * dy < distance) {
-                distance = dx * dx + dy * dy;
+            int squared = Math.min(dx * dx + dy * dy, (dx + 6) * (dx + 6) + (dy + 5) * (dy + 5));
+            if (squared < distance) {
+                distance = squared;
                 nearest = site;
             }
         }
         return nearest;
     }
 
-    private void chartDetails(NBTTagCompound marker, int region) {
-        int x = mapX + mapSize + 9, y = bodyY + 7, w = bodyX + bodyW - x - 4;
+    private void chartDetails(NBTTagCompound marker, int region, int mask) {
+        int x = mapX + mapSize + 9, y = bodyY + 27, w = bodyX + bodyW - x - 4;
         int end = bodyY + bodyH - 23;
+        if (showLegend) {
+            int row = 0;
+            for (TravelMark mark : TravelMark.values()) {
+                if (row++ < chartOffset || y + 11 > end) continue;
+                mark.draw(x + 5, y + 4);
+                y = lines(text(mark.label), x + 13, y, w - 13, end, FieldMenuStyle.INK) + 2;
+            }
+            for (AtlasSymbol symbol : AtlasSymbol.values()) {
+                if (row++ < chartOffset || y + 11 > end) continue;
+                symbol.draw(x + 5, y + 4, FieldMenuStyle.INK);
+                y = lines(text("symbol." + symbol.name().toLowerCase(Locale.ROOT)), x + 13, y, w - 13, end, FieldMenuStyle.INK) + 2;
+            }
+            y = lines(text("political_boundary"), x, y, w, end, FieldMenuStyle.MUTED);
+            y = lines(text("military_boundary"), x, y, w, end, FieldMenuStyle.MUTED);
+            lines(text("legend_frontier"), x, y, w, end, FieldMenuStyle.MUTED);
+            return;
+        }
+        List<String> detail = new ArrayList<>();
         if (marker != null) {
-            y = lines(site(marker.getString("Type")), x, y, w, end, FieldMenuStyle.GOLD);
-            y = lines(marker.getString("Controller"), x, y + 2, w, end, FieldMenuStyle.INK);
-            y = lines(text("symbol." + AtlasSymbol.of(marker).name().toLowerCase(java.util.Locale.ROOT)), x, y, w, end, FieldMenuStyle.MUTED);
-            int bx = marker.getInteger("X") + data.getInteger("OriginX"), bz = marker.getInteger("Z") + data.getInteger("OriginZ");
-            y = lines(text("coordinates", bx, bz), x, y + 1, w, end, FieldMenuStyle.MUTED);
-            y = lines(text("distance", (int)Math.hypot(marker.getInteger("X") - data.getInteger("PlayerX"),
-                    marker.getInteger("Z") - data.getInteger("PlayerZ"))), x, y, w, end, FieldMenuStyle.MUTED);
-            if (marker.getBoolean("Contested")) y = lines(text("contested"), x, y, w, end, LOWER);
-            y = lines(text(marker.getString("Travel")), x, y + 4, w, end,
-                    "travel_ready".equals(marker.getString("Travel")) ? RAISE : LOWER);
+            detail.add("\u00a76" + SettlementNames.name(marker));
+            detail.add(kind(marker) + "  |  " + marker.getString("Controller"));
+            detail.add(text("coordinates", blockX(marker), blockZ(marker)));
+            detail.addAll(travelDetails(marker));
         } else if (region > 0) {
             NBTTagCompound label = regions.getCompoundTagAt(region - 1);
-            drawRect(x, y, x + 4, y + 10, 0xFF000000 | label.getInteger("Color"));
-            y = lines(label.getString("Controller"), x + 8, y, w - 8, end, FieldMenuStyle.INK);
-            y = lines(text("climate." + label.getString("Climate")), x, y + 2, w, end, FieldMenuStyle.MUTED);
-            if (label.getBoolean("Contested")) y = lines(text("contested"), x, y, w, end, LOWER);
+            detail.add("\u00a76" + label.getString("Controller"));
+            detail.add(text("climate." + label.getString("Climate")));
+            if (label.getBoolean("Contested")) detail.add(text("contested"));
         }
-        int seconds = (Math.max(0, data.getInteger("TravelCooldown") - (tick - snapshotTick)) + 19) / 20;
-        if (seconds > 0) y = lines(text("cooldown_seconds", seconds), x, y, w, end, LOWER);
-        if (feedbackUntil > tick && feedback.startsWith("travel_")) y = lines(text(feedback), x, y + 3, w, end, FieldMenuStyle.GOLD);
-        if (marker == null || end - y > 75) {
-            y = lines(text("map_legend"), x, y + 5, w, end, FieldMenuStyle.GOLD);
-            AtlasSymbol[] symbols = AtlasSymbol.values();
-            for (int i = mapLegendOffset; i < symbols.length; i++) {
-                AtlasSymbol symbol = symbols[i];
-                if (y + 11 > end) break;
-                symbol.draw(x + 5, y + 5, FieldMenuStyle.INK);
-                fontRendererObj.drawString(fontRendererObj.trimStringToWidth(text("symbol." + symbol.name().toLowerCase(java.util.Locale.ROOT)), w - 15),
-                        x + 14, y + 1, FieldMenuStyle.MUTED);
-                y += 12;
-            }
-            y = lines(text("legend_influence"), x, y + 2, w, end, FieldMenuStyle.MUTED);
-            lines(text("legend_frontier"), x, y, w, end, FieldMenuStyle.MUTED);
+        if (feedbackUntil > tick && feedback.startsWith("travel_")) detail.add("\u00a76" + text(feedback));
+        detail.add("");
+        detail.add("\u00a76" + text("recognition"));
+        for (int i = 0; i < influenceFactions.tagCount(); i++) {
+            if ((mask & (1 << i)) != 0) detail.add(influenceFactions.getCompoundTagAt(i).getString("Name"));
         }
+        if (mask == 0) detail.add(text("recognition_none"));
+        chartOffset = drawDetail(detail, x, y, w, end, chartOffset);
+    }
+
+    private List<String> travelDetails(NBTTagCompound row) {
+        List<String> detail = new ArrayList<>();
+        String reason = row.getString("Travel");
+        detail.add(text("travel_reputation", signed(row.getInteger("Reputation"))));
+        detail.add((TravelMark.forReason(reason) == TravelMark.READY ? "\u00a7a" : "\u00a7e") + text(reason));
+        if (row.getBoolean("TravelSite")) {
+            detail.add(text("travel_remaining", duration(Math.max(0, row.getInteger("TravelRemaining") - (tick - snapshotTick)))));
+            detail.add(text("travel_duration", duration(row.getInteger("TravelDuration"))));
+            detail.add(text("travel_familiarity", row.getInteger("TravelVisits"), row.getInteger("TravelDiscount")));
+        }
+        return detail;
+    }
+
+    private static String duration(int ticks) {
+        int seconds = (int)((ticks + 19L) / 20);
+        return String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
+    }
+
+    private void checkArrival() {
+        MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_REFRESH, 0, 0, destination);
     }
 
     private int rosterWidth() { return Math.min(150, bodyW * 2 / 5); }
@@ -490,7 +621,7 @@ public final class TerritoryAtlasScreen extends GuiScreen {
             return;
         }
         int at = lines(faction.getString("Name"), detailX, y + 2, detailW, bodyY + bodyH, FieldMenuStyle.GOLD);
-        at = lines(text("standing", faction.getString("Standing"), faction.getInteger("Score")),
+        at = lines(text("standing", I18n.format(faction.getString("AlignmentTitle")), faction.getInteger("Score")),
                 detailX, at, detailW, bodyY + bodyH, FieldMenuStyle.INK);
         List<String> details = dossier(faction, detailW);
         int visible = Math.max(1, (bodyY + bodyH - at - 8) / 10);
@@ -529,42 +660,6 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         return details;
     }
 
-    private void drawOutpost(int x, int y, int w, int bottom) {
-        if (outpost.getString("Id").isEmpty()) {
-            lines(text("no_outpost"), x, y, w, bottom, FieldMenuStyle.INK);
-            return;
-        }
-        boolean contested = outpost.getString("State").equals("CONTESTED");
-        y = lines(site(outpost.getString("Type")), x, y, w, bottom, FieldMenuStyle.GOLD);
-        drawRect(x, y + 2, x + 6, y + 8, outpost.getInteger("Color") | 0xFF000000);
-        y = lines(text("controller", outpost.getString("Faction")), x + 11, y + 1, w - 11, bottom, FieldMenuStyle.INK);
-        String original = outpost.getString("Civilization");
-        if (!original.isEmpty()) y = lines(text("origin", original), x, y, w, bottom, FieldMenuStyle.MUTED);
-        y = lines(text("stations", outpost.getInteger("TraderStations")), x, y, w, bottom, FieldMenuStyle.MUTED) + 6;
-        if (contested) {
-            int step = Math.max(1, outpost.getInteger("PhaseTicks"));
-            int progress = outpost.getInteger("CaptureTicks");
-            boolean raising = progress >= step;
-            int stageProgress = Math.min(100, (raising ? progress - step : progress) * 100 / step);
-            y = lines(text(raising ? "raising" : "lowering", stageProgress), x, y, w, bottom, FieldMenuStyle.GOLD);
-            int mid = x + w / 2;
-            drawRect(x, y + 1, x + w, y + 8, 0xFF121411);
-            int lowered = Math.min(step, progress) * (w / 2 - 1) / step;
-            int raised = Math.max(0, progress - step) * (w / 2 - 1) / step;
-            drawRect(x, y + 2, x + lowered, y + 7, LOWER);
-            drawRect(mid + 1, y + 2, mid + 1 + raised, y + 7, RAISE);
-            drawRect(mid, y + 1, mid + 1, y + 8, FieldMenuStyle.GOLD);
-            int speed = outpost.getInteger("CapturePressure");
-            y = lines(speed <= 0 ? text("blocked") : text("pressure", speed), x, y + 11, w, bottom,
-                    speed <= 0 ? FieldMenuStyle.RED : RAISE);
-        } else {
-            y = lines(text(outpost.getBoolean("Claim") ? "capture_ready" : "station_secured"), x, y, w, bottom, FieldMenuStyle.INK);
-        }
-        if (!feedback.isEmpty() && tick < feedbackUntil && y < bottom) {
-            lines(I18n.format("gvc.military.result." + feedback), x, y + 3, w, bottom, FieldMenuStyle.GOLD);
-        }
-    }
-
     private void drawAlignment(NBTTagCompound faction, int x, int y, int w) {
         int score = faction.getInteger("Score");
         int primary = faction.getInteger("Color") | 0xFF000000;
@@ -582,7 +677,7 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         GL11.glPopMatrix();
         fontRendererObj.drawStringWithShadow(fontRendererObj.trimStringToWidth(faction.getString("Name"), w - 38),
                 nameX, y + 6, FieldMenuStyle.INK);
-        fontRendererObj.drawString(fontRendererObj.trimStringToWidth(faction.getString("Standing"), w - 39),
+        fontRendererObj.drawString(fontRendererObj.trimStringToWidth(I18n.format(faction.getString("AlignmentTitle")), w - 39),
                 nameX, y + 20, trim);
         String state = text(score < 0 ? "negative" : score > 0 ? "positive" : "neutral");
         fontRendererObj.drawStringWithShadow(fontRendererObj.trimStringToWidth(state + "  " + signed(score), w - 14),
@@ -625,75 +720,244 @@ public final class TerritoryAtlasScreen extends GuiScreen {
 
     private static String signed(int score) { return score > 0 ? "+" + score : Integer.toString(score); }
 
+    private boolean catalog() { return page == SETTLEMENTS || page == SITES; }
+    private int catalogWidth() { return Math.min(300, bodyW * 46 / 100); }
+    private int catalogRows() { return Math.max(1, (bodyH - 70) / 24); }
+    private int blockX(NBTTagCompound row) { return data.getInteger("OriginX") + row.getInteger("X"); }
+    private int blockZ(NBTTagCompound row) { return data.getInteger("OriginZ") + row.getInteger("Z"); }
+    private String kind(NBTTagCompound row) { return text("kind." + row.getString("Kind")); }
+
     private void updateLocations() {
         String selected = locationSelection < locations.size() ? locations.get(locationSelection).getString("Id") : "";
         locations.clear();
-        if (page != SITES && page != SETTLEMENTS) return;
-        boolean settlement = page == SETTLEMENTS;
-        if (!outpost.getString("Id").isEmpty() && settlement == "SETTLEMENT".equals(outpost.getString("Classification"))) {
-            locations.add(outpost);
-        }
+        if (!catalog()) return;
+        boolean civilian = page == SETTLEMENTS;
+        List<NBTTagCompound> matching = new ArrayList<>();
+        if (!outpost.getString("Id").isEmpty() && outpost.getBoolean("Civilian") == civilian) matching.add(outpost);
         for (int i = 0; i < landmarks.tagCount(); i++) {
             NBTTagCompound row = landmarks.getCompoundTagAt(i);
-            if (row.getBoolean("Civilian") == settlement && !outpost.getString("Id").equals(row.getString("Id"))) locations.add(row);
+            if (row.getBoolean("Civilian") == civilian && !outpost.getString("Id").equals(row.getString("Id"))) matching.add(row);
         }
-        locationSelection = Math.max(0, Math.min(locationSelection, locations.size() - 1));
-        if (!selected.isEmpty()) for (int i = 0; i < locations.size(); i++) {
-            if (selected.equals(locations.get(i).getString("Id"))) {
-                locationSelection = i;
-                break;
-            }
+        String owner = filterValue(ownerFilters, factionFilter), type = filterValue(kindFilters, kindFilter);
+        ownerFilters.clear();
+        kindFilters.clear();
+        for (NBTTagCompound site : matching) {
+            String controller = site.getString("Controller"), kind = kind(site);
+            if (!ownerFilters.contains(controller)) ownerFilters.add(controller);
+            if (!kindFilters.contains(kind)) kindFilters.add(kind);
+        }
+        ownerFilters.sort(String.CASE_INSENSITIVE_ORDER);
+        kindFilters.sort(String.CASE_INSENSITIVE_ORDER);
+        factionFilter = ownerFilters.indexOf(owner) + 1;
+        kindFilter = kindFilters.indexOf(type) + 1;
+        String searchTerm = query.toLowerCase(Locale.ROOT).trim();
+        for (NBTTagCompound site : matching) {
+            if (factionFilter > 0 && !owner.equals(site.getString("Controller"))
+                    || kindFilter > 0 && !type.equals(kind(site))
+                    || !SettlementNames.name(site).toLowerCase(Locale.ROOT).contains(searchTerm)
+                    || travelFilter == 1 && !site.getBoolean("TravelSite")
+                    || travelFilter == 2 && !"travel_ready".equals(site.getString("Travel"))
+                    || captureFilter == 1 && !site.getBoolean("Contested")
+                    || captureFilter == 2 && !site.getBoolean("Claim")) continue;
+            locations.add(site);
+        }
+        java.util.Comparator<NBTTagCompound> distance = java.util.Comparator.comparingInt(site -> site.getInteger("Distance"));
+        java.util.Comparator<NBTTagCompound> order;
+        switch (sort) {
+            case 1: order = java.util.Comparator.comparingInt(site -> -site.getInteger("Size")); break;
+            case 2: order = java.util.Comparator.comparing(site -> site.getString("Controller"), String.CASE_INSENSITIVE_ORDER); break;
+            case 3: order = java.util.Comparator.comparingInt(site -> -site.getInteger("Strategic")); break;
+            default: order = distance;
+        }
+        locations.sort(order.thenComparing(distance).thenComparing(site -> site.getString("Id")));
+        locationSelection = 0;
+        for (int i = 0; i < locations.size(); i++) if (selected.equals(locations.get(i).getString("Id"))) locationSelection = i;
+        locationOffset = Math.max(0, Math.min(locationOffset, locations.size() - catalogRows()));
+    }
+
+    private NBTTagCompound selectedLocation() {
+        return catalog() && locationSelection < locations.size() ? locations.get(locationSelection) : null;
+    }
+
+    private static String filterValue(List<String> source, int index) {
+        return index > 0 && index <= source.size() ? source.get(index - 1) : "";
+    }
+
+    private String filterLabel(int button) {
+        switch (button) {
+            case FACTION_FILTER: return factionFilter == 0 ? text("all_factions") : filterValue(ownerFilters, factionFilter);
+            case KIND_FILTER: return kindFilter == 0 ? text("all_kinds") : filterValue(kindFilters, kindFilter);
+            case TRAVEL_FILTER: return text("filter_travel." + travelFilter);
+            case CAPTURE_FILTER: return text("filter_capture." + captureFilter);
+            default: return text("sort." + sort);
         }
     }
 
-    private boolean localSelected() {
-        return (page == SITES || page == SETTLEMENTS) && locationSelection < locations.size()
-                && locations.get(locationSelection) == outpost;
+    private void changeFilter(int button) {
+        switch (button) {
+            case FACTION_FILTER: factionFilter = (factionFilter + 1) % (ownerFilters.size() + 1); break;
+            case KIND_FILTER: kindFilter = (kindFilter + 1) % (kindFilters.size() + 1); break;
+            case TRAVEL_FILTER: travelFilter = (travelFilter + 1) % 3; break;
+            case CAPTURE_FILTER: captureFilter = (captureFilter + 1) % 3; break;
+            default: sort = (sort + 1) % 4;
+        }
+        confirmCapture = "";
+        locationOffset = detailOffset = 0;
+        updateLocations();
+        updateButtons();
     }
 
-    private int locationCount() { return page == REGIONS ? regions.tagCount() : locations.size(); }
+    @Override protected void keyTyped(char character, int key) {
+        if (catalog() && key != Keyboard.KEY_ESCAPE && search.textboxKeyTyped(character, key)) {
+            query = search.getText();
+            locationOffset = detailOffset = 0;
+            confirmCapture = "";
+            updateLocations();
+            updateButtons();
+        } else super.keyTyped(character, key);
+    }
 
-    private void drawLocations() {
-        int listWidth = rosterWidth(), detailX = bodyX + listWidth + 8, detailW = bodyW - listWidth - 14;
-        int y = bodyY + 5, bottom = bodyY + bodyH - 5;
-        if (locationCount() == 0) {
-            lines(text(page == REGIONS ? "no_regions" : page == SETTLEMENTS ? "no_settlements" : "no_sites"),
-                    bodyX + 10, y + 5, bodyW - 20, bottom, FieldMenuStyle.INK);
+    private void drawCatalog() {
+        search.drawTextBox();
+        if (query.isEmpty() && !search.isFocused()) fontRendererObj.drawString(text("search_sites"), bodyX + 12, bodyY + 10, FieldMenuStyle.MUTED);
+        int width = catalogWidth(), listX = bodyX + 6, y = bodyY + 44, bottom = bodyY + bodyH - 26;
+        if (locations.isEmpty()) {
+            lines(text("no_matches"), listX + 2, y, bodyW - 15, bottom, FieldMenuStyle.INK);
             return;
         }
-        locationOffset = Math.max(0, Math.min(locationOffset, locationCount() - rosterRows()));
-        for (int i = locationOffset; i < Math.min(locationCount(), locationOffset + rosterRows()); i++) {
-            NBTTagCompound row = page == REGIONS ? regions.getCompoundTagAt(i) : locations.get(i);
+        for (int i = locationOffset; i < Math.min(locations.size(), locationOffset + catalogRows()); i++) {
+            NBTTagCompound site = locations.get(i);
+            int rowY = y + (i - locationOffset) * 24;
+            drawRect(listX, rowY, bodyX + width, rowY + 22, i == locationSelection ? 0xFF4C4A36 : 0xFF353A33);
+            int color = 0xFF000000 | site.getInteger("Color");
+            drawRect(listX, rowY, listX + 2, rowY + 22, color);
+            AtlasSymbol.of(site).draw(listX + 11, rowY + 11, color);
+            String location = blockX(site) + ", " + blockZ(site) + "  |  " + text("distance_short", site.getInteger("Distance"));
+            fontRendererObj.drawString(trim(SettlementNames.name(site), width - 31), listX + 20, rowY + 2, FieldMenuStyle.INK);
+            fontRendererObj.drawString(trim(location, width - 31), listX + 20, rowY + 12, FieldMenuStyle.MUTED);
+        }
+        if (locations.size() > catalogRows()) {
+            int h = catalogRows() * 24;
+            int thumb = Math.max(5, h * catalogRows() / locations.size());
+            int pos = (h - thumb) * locationOffset / (locations.size() - catalogRows());
+            drawRect(bodyX + width + 1, y + pos, bodyX + width + 3, y + pos + thumb, FieldMenuStyle.GOLD);
+        }
+        NBTTagCompound site = selectedLocation();
+        if (site == null) return;
+        List<String> detail = new ArrayList<>();
+        detail.add("\u00a76" + SettlementNames.name(site));
+        detail.add(site.getInteger("Size") > 0 ? text("site_size", kind(site), site.getInteger("Size")) : kind(site));
+        detail.add(text("controller", site.getString("Controller")));
+        if (!site.getString("Civilization").isEmpty()) detail.add(text("origin", factionName(site.getString("Civilization"))));
+        detail.add(text("coordinates", blockX(site), blockZ(site)) + "  |  " + text("distance_short", site.getInteger("Distance")));
+        int[] region = site.getIntArray("Region");
+        if (region.length == 2) detail.add(text("region", text("climate." + site.getString("Climate")), region[0], region[1]));
+        detail.add(text("occupation." + site.getString("State").toLowerCase(Locale.ROOT)));
+        detail.add((TravelMark.forReason(site.getString("Travel")) == TravelMark.READY ? "\u00a7a" : "\u00a77")
+                + text(site.getString("Travel")));
+        if (site.getBoolean("Garrison")) detail.add(text("garrison_present"));
+        NBTTagList services = site.getTagList("ServiceRoles", 8);
+        if (services.tagCount() == 0) detail.add(text("stations", site.getInteger("Services")));
+        else {
+            List<String> roles = new ArrayList<>();
+            for (int i = 0; i < services.tagCount(); i++) {
+                String role = services.getStringTagAt(i);
+                String key = "gvc.military.gui.role." + role;
+                String localized = I18n.format(key);
+                roles.add(localized.equals(key) ? hmggvcmob.military.SiteNames.fallback(role) : localized);
+            }
+            detail.add(text("station_roles", String.join(", ", roles)));
+        }
+        detail.add("");
+        detail.add("\u00a76" + text("capture_section"));
+        detail.add(text(site.getString("CaptureReason")));
+        if (site.getBoolean("Contested")) {
+            int step = Math.max(1, site.getInteger("PhaseTicks")), progress = site.getInteger("CaptureTicks");
+            detail.add(text(progress >= step ? "raising" : "lowering", (progress % step) * 100 / step));
+            int pressure = site.getInteger("CapturePressure");
+            detail.add(pressure == 0 ? text("blocked") : text("pressure", pressure));
+        }
+        if (site.getBoolean("Claim") || site.getBoolean("Neutralize")) {
+            appendConsequences(detail, site, "CaptureStart", "capture_start_forecast");
+            appendConsequences(detail, site, "CaptureFinish", "capture_finish_forecast");
+        }
+        detail.add("");
+        detail.add("\u00a76" + text("travel_action"));
+        detail.addAll(travelDetails(site));
+        int detailX = bodyX + width + 8, detailW = bodyW - width - 14;
+        if (site.getString("Id").equals(confirmCapture) || feedbackUntil > tick && feedback.startsWith("capture_")) {
+            String message = site.getString("Id").equals(confirmCapture) ? text("confirm_warning")
+                    : ("capture_started".equals(feedback) || "capture_cancelled".equals(feedback)
+                    ? I18n.format("gvc.military.result." + feedback) : text(feedback));
+            bottom -= 22;
+            lines(message, detailX, bottom + 1, detailW, bottom + 22, FieldMenuStyle.GOLD);
+        }
+        drawDetail(detail, detailX, y, detailW, bottom);
+    }
+
+    private void appendConsequences(List<String> detail, NBTTagCompound site, String tag, String caption) {
+        NBTTagList rows = site.getTagList(tag, 10);
+        if (rows.tagCount() == 0) return;
+        detail.add("\u00a7e" + text(caption));
+        for (int i = 0; i < rows.tagCount(); i++) {
+            NBTTagCompound row = rows.getCompoundTagAt(i);
+            detail.add(row.getString("Name") + " " + signed(row.getInteger("Delta")) + "  |  " + I18n.format(row.getString("Reason")));
+        }
+    }
+
+    private String trim(String text, int width) {
+        if (fontRendererObj.getStringWidth(text) <= width) return text;
+        return fontRendererObj.trimStringToWidth(text, Math.max(0, width - fontRendererObj.getStringWidth("..."))) + "...";
+    }
+
+    private void catalogTooltip(int x, int y) {
+        for (Object entry : buttonList) {
+            GuiButton button = (GuiButton)entry;
+            if (!button.visible || x < button.xPosition || y < button.yPosition
+                    || x >= button.xPosition + button.width || y >= button.yPosition + button.height) continue;
+            if (button.id >= FACTION_FILTER && button.id <= SORT) {
+                drawHoveringText(java.util.Collections.singletonList(filterLabel(button.id)), x, y, fontRendererObj);
+                return;
+            }
+            if (button.id == START && !button.enabled && selectedLocation() != null) {
+                drawHoveringText(fontRendererObj.listFormattedStringToWidth(text(selectedLocation().getString("CaptureReason")), 195), x, y, fontRendererObj);
+                return;
+            }
+        }
+        if (x < bodyX || x >= bodyX + catalogWidth() || y < bodyY + 44) return;
+        int line = (y - bodyY - 44) / 24;
+        if (line >= catalogRows() || locationOffset + line >= locations.size()) return;
+        NBTTagCompound site = locations.get(locationOffset + line);
+        drawHoveringText(java.util.Arrays.asList(SettlementNames.name(site), kind(site), site.getString("Controller")), x, y, fontRendererObj);
+    }
+
+    private void drawRegions() {
+        int listWidth = rosterWidth(), y = bodyY + 5, bottom = bodyY + bodyH - 5;
+        if (regions.tagCount() == 0) {
+            lines(text("no_regions"), bodyX + 10, y + 5, bodyW - 20, bottom, FieldMenuStyle.INK);
+            return;
+        }
+        locationOffset = Math.max(0, Math.min(locationOffset, regions.tagCount() - rosterRows()));
+        for (int i = locationOffset; i < Math.min(regions.tagCount(), locationOffset + rosterRows()); i++) {
+            NBTTagCompound row = regions.getCompoundTagAt(i);
             int rowY = y + (i - locationOffset) * 15;
             drawRect(bodyX + 5, rowY, bodyX + listWidth, rowY + 14, i == locationSelection ? 0xFF514D3B : 0xFF333732);
             drawRect(bodyX + 8, rowY + 4, bodyX + 13, rowY + 10, row.getInteger("Color") | 0xFF000000);
-            String title = page == REGIONS ? regionName(row) : site(row.getString("Type"));
-            fontRendererObj.drawString(fontRendererObj.trimStringToWidth(title, listWidth - 21), bodyX + 17, rowY + 3,
-                    i == locationSelection ? FieldMenuStyle.GOLD : FieldMenuStyle.INK);
+            fontRendererObj.drawString(trim(regionName(row), listWidth - 21), bodyX + 17, rowY + 3, FieldMenuStyle.INK);
         }
-        if (localSelected()) {
-            drawOutpost(detailX, y + 2, detailW, bottom - 23);
-            return;
-        }
-        NBTTagCompound row = page == REGIONS ? regions.getCompoundTagAt(Math.min(locationSelection, regions.tagCount() - 1))
-                : locations.get(locationSelection);
+        NBTTagCompound row = regions.getCompoundTagAt(Math.min(locationSelection, regions.tagCount() - 1));
         List<String> detail = new ArrayList<>();
-        detail.add(page == REGIONS ? regionName(row) : site(row.getString("Type")));
+        detail.add(regionName(row));
         detail.add(text("controller", row.getString("Controller")));
         if (row.getBoolean("Contested")) detail.add(text("contested"));
         String founding = factionName(row.getString("Civilization"));
         if (!founding.isEmpty()) detail.add(text("origin", founding));
-        if (page == REGIONS) {
-            NBTTagList influence = row.getTagList("Influence", 10);
-            for (int i = 0; i < influence.tagCount(); i++) {
-                NBTTagCompound power = influence.getCompoundTagAt(i);
-                detail.add(text("influence", power.getString("Name"), power.getInteger("Score")));
-            }
-        } else {
-            detail.add(text("coordinates", row.getInteger("X") + data.getInteger("OriginX"), row.getInteger("Z") + data.getInteger("OriginZ")));
-            detail.add(text("stations", row.getInteger("Services")));
+        NBTTagList influence = row.getTagList("Influence", 10);
+        for (int i = 0; i < influence.tagCount(); i++) {
+            NBTTagCompound power = influence.getCompoundTagAt(i);
+            detail.add(text("influence", power.getString("Name"), power.getInteger("Score")));
         }
-        drawDetail(detail, detailX, y + 2, detailW, bottom);
+        drawDetail(detail, bodyX + listWidth + 8, y + 2, bodyW - listWidth - 14, bottom);
     }
 
     private String regionName(NBTTagCompound row) {
@@ -703,13 +967,22 @@ public final class TerritoryAtlasScreen extends GuiScreen {
 
     @SuppressWarnings("unchecked")
     private void drawDetail(List<String> paragraphs, int x, int y, int width, int bottom) {
+        detailOffset = drawDetail(paragraphs, x, y, width, bottom, detailOffset);
+    }
+
+    private int drawDetail(List<String> paragraphs, int x, int y, int width, int bottom, int offset) {
         List<String> lines = new ArrayList<>();
-        for (String paragraph : paragraphs) lines.addAll(fontRendererObj.listFormattedStringToWidth(paragraph, width));
-        int visible = Math.max(0, (bottom - y) / 10);
-        detailOffset = Math.min(detailOffset, Math.max(0, lines.size() - visible));
-        for (int i = detailOffset; i < Math.min(lines.size(), detailOffset + visible); i++) {
-            fontRendererObj.drawString(lines.get(i), x, y + (i - detailOffset) * 10, FieldMenuStyle.INK);
+        for (String paragraph : paragraphs) {
+            if (paragraph.isEmpty()) lines.add("");
+            else lines.addAll(fontRendererObj.listFormattedStringToWidth(paragraph, Math.max(1, width)));
         }
+        int visible = Math.max(0, (bottom - y) / 10);
+        offset = Math.min(offset, Math.max(0, lines.size() - visible));
+        for (int i = offset; i < Math.min(lines.size(), offset + visible); i++) {
+            fontRendererObj.drawString(lines.get(i), x, y + (i - offset) * 10, FieldMenuStyle.INK);
+        }
+        if (offset + visible < lines.size()) fontRendererObj.drawString("v", x + width - 6, bottom - 8, FieldMenuStyle.GOLD);
+        return offset;
     }
 
     private String factionName(String id) {
@@ -721,6 +994,7 @@ public final class TerritoryAtlasScreen extends GuiScreen {
     }
 
     @Override protected void mouseClicked(int x, int y, int button) {
+        if (catalog() && search != null) search.mouseClicked(x, y, button);
         super.mouseClicked(x, y, button);
         if (button != 0) return;
         if ((page == DIRECTORY || page == ALIGNMENT) && x >= bodyX && x < bodyX + rosterWidth()
@@ -730,18 +1004,28 @@ public final class TerritoryAtlasScreen extends GuiScreen {
                 selection = clicked;
                 detailOffset = 0;
             }
-        } else if (page != ATLAS && page != DIRECTORY && page != ALIGNMENT && x >= bodyX && x < bodyX + rosterWidth()
-                && y >= bodyY + 5 && y < bodyY + bodyH - 3) {
-            int clicked = locationOffset + (y - bodyY - 5) / 15;
-            if (clicked < locationCount() && clicked < locationOffset + rosterRows()) {
+        } else if (catalog() && x >= bodyX && x < bodyX + catalogWidth() && y >= bodyY + 44
+                && y < bodyY + 44 + catalogRows() * 24) {
+            int clicked = locationOffset + (y - bodyY - 44) / 24;
+            if (clicked < locations.size()) {
                 detailOffset = 0;
+                confirmCapture = "";
                 locationSelection = clicked;
                 updateButtons();
+            }
+        } else if (page == REGIONS && x >= bodyX && x < bodyX + rosterWidth()
+                && y >= bodyY + 5 && y < bodyY + bodyH - 3) {
+            int clicked = locationOffset + (y - bodyY - 5) / 15;
+            if (clicked < regions.tagCount() && clicked < locationOffset + rosterRows()) {
+                detailOffset = 0;
+                locationSelection = clicked;
             }
         } else if (page == ATLAS && insideChart(x, y)) {
             NBTTagCompound marker = markerAt(x, y);
             if (marker != null) {
                 destination = marker.getString("Id");
+                chartOffset = 0;
+                if ("travel_check".equals(marker.getString("Travel"))) checkArrival();
                 updateButtons();
             } else {
                 dragStartX = x - dragX;
@@ -780,12 +1064,13 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         int delta = wheel > 0 ? -1 : 1;
         if (page == ATLAS && insideChart(x, y)) zoom(-delta);
         else if (page == ATLAS && x > mapX + mapSize) {
-            mapLegendOffset = MathHelper.clamp_int(mapLegendOffset + delta, 0, AtlasSymbol.values().length - 1);
-        }
-        else if (page != ATLAS && x < bodyX + rosterWidth()) {
+            chartOffset = Math.max(0, Math.min(chartOffset + delta, showLegend ? TravelMark.values().length + AtlasSymbol.values().length - 1 : 28));
+        } else if (catalog() && x < bodyX + catalogWidth()) {
+            locationOffset = Math.max(0, Math.min(locations.size() - catalogRows(), locationOffset + delta));
+        } else if (!catalog() && page != ATLAS && x < bodyX + rosterWidth()) {
             if (page == DIRECTORY || page == ALIGNMENT) {
                 legendOffset = Math.max(0, Math.min(factions.tagCount() - rosterRows(), legendOffset + delta));
-            } else locationOffset = Math.max(0, Math.min(locationCount() - rosterRows(), locationOffset + delta));
+            } else locationOffset = Math.max(0, Math.min(regions.tagCount() - rosterRows(), locationOffset + delta));
         } else if (page != ATLAS) detailOffset = Math.max(0, detailOffset + delta * 3);
     }
 
@@ -798,6 +1083,5 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         return y;
     }
 
-    private static String site(String id) { return I18n.format("gvc.military.gui.site." + id); }
     private static String text(String key, Object... values) { return I18n.format("gvc.atlas." + key, values); }
 }

@@ -412,6 +412,8 @@ public final class MilitaryRelations {
             row.setBoolean("Permanent", permanentlyHostile(id));
             row.setInteger("Score", score);
             row.setString("Standing", rank.label);
+            row.setString("AlignmentTitle", AlignmentTitles.key(id, score));
+            row.setInteger("NextTitle", AlignmentTitles.next(score));
             row.setInteger("Tier", recruitmentTier(id, score));
             row.setInteger("Discount", discount(player, id));
             row.setInteger("Next", next == null ? score : next);

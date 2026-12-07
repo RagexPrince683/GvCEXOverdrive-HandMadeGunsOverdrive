@@ -7,12 +7,18 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.world.chunk.storage.AnvilChunkLoader;
+import net.minecraft.world.gen.ChunkProviderServer;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
+import java.util.WeakHashMap;
 
 final class SettlementTravel {
     private SettlementTravel() {}
@@ -25,19 +31,93 @@ final class SettlementTravel {
         economy.markDirty();
     }
 
-    static String eligibility(EntityPlayerMP player, MilitaryEconomy.Account account, Occupation post, long now) {
-        if (post == null || !post.occupied() || post.classification() != Occupation.Classification.SETTLEMENT
-                || MilitarySites.isShowcase(player.worldObj) || !MilitaryRelations.available(post.faction())) return "travel_closed";
-        if (MilitaryRelations.permanentlyHostile(post.faction())) return "travel_cinder";
-        int reputation = MilitaryRelations.reputation(account.owner, post.faction());
-        if (reputation <= 0 || MilitaryRelations.hostileToPlayer(account.owner, post.faction())) {
-            return reputation < 0 ? "travel_hostile" : "travel_standing";
+    private static final Map<World, Map<UUID, Arrival>> ARRIVALS = new WeakHashMap<>();
+
+    static void read(MilitaryEconomy.Account account, NBTTagCompound tag) {
+        account.lastTravel = tag.hasKey("LastTravel") ? tag.getLong("LastTravel") : -1;
+        account.legacyTravelAfter = tag.getLong("TravelAfter");
+        NBTTagCompound visits = tag.getCompoundTag("TravelVisits");
+        for (Object key : visits.func_150296_c()) {
+            UUID destination = MilitaryEconomy.parseUuid((String)key);
+            int count = visits.getInteger((String)key);
+            if (destination != null && count > 0) account.travelVisits.put(destination, count);
         }
+    }
+
+    static void write(MilitaryEconomy.Account account, NBTTagCompound tag) {
+        tag.setLong("LastTravel", account.lastTravel);
+        if (account.legacyTravelAfter > 0) tag.setLong("TravelAfter", account.legacyTravelAfter);
+        NBTTagCompound visits = new NBTTagCompound();
+        account.travelVisits.forEach((id, count) -> visits.setInteger(id.toString(), count));
+        tag.setTag("TravelVisits", visits);
+    }
+
+    static int cooldown(int visits) {
+        int base = MilitaryConfig.fastTravelCooldown;
+        double minimum = base * (double)MilitaryConfig.familiarityMinimum;
+        // LOTR Legacy reduces only the portion above the minimum and rounds to seconds.
+        int ticks = 20 * (int)Math.round((minimum + (base - minimum)
+                * Math.pow(MilitaryConfig.familiarityDecay, visits)) / 20);
+        return Math.min(base, Math.max((int)Math.round(minimum), ticks));
+    }
+
+    static boolean combatLocked(EntityPlayerMP player, MilitaryEconomy.Account account, long now) {
+        if (MilitaryConfig.fastTravelCombat == 0) return false;
+        if (account.combatUntil > now) return true;
+        for (Object entry : player.worldObj.getEntitiesWithinAABB(EntityLiving.class, player.boundingBox.expand(28, 12, 28))) {
+            if (((EntityLiving)entry).getAttackTarget() == player) return true;
+        }
+        return false;
+    }
+
+    private static String restriction(EntityPlayerMP player, MilitaryEconomy.Account account, Occupation post) {
+        if (post == null || !SiteSignificance.travel(post) || MilitarySites.isShowcase(player.worldObj)) return "travel_closed";
+        if (!post.occupied() || !MilitaryRelations.available(post.faction())) return "travel_uncontrolled";
+        if (MilitaryRelations.permanentlyHostile(post.faction())) return "travel_cinder";
+        if (account.owner.equals(post.claimant)) return "travel_claimant";
+        if (MilitaryRelations.hostileToPlayer(account.owner, post.faction())) return "travel_hostile";
+        int reputation = MilitaryRelations.reputation(account.owner, post.faction());
+        if (reputation < 0) return "travel_negative";
+        if (reputation == 0) return "travel_standing";
         if (MilitaryConfig.fastTravelDiscovery && !account.discovered.containsKey(post.id)) return "travel_discover";
-        if (account.travelAfter > now) return "travel_cooldown";
-        if (MilitaryConfig.fastTravelCombat > 0 && account.combatUntil > now) return "travel_combat";
+        return "";
+    }
+
+    private static int remaining(MilitaryEconomy.Account account, int cooldown, long now) {
+        long elapsed = account.lastTravel < 0 ? Long.MAX_VALUE : Math.max(0, now - account.lastTravel);
+        return (int)Math.min(Integer.MAX_VALUE, Math.max(Math.max(0, cooldown - elapsed), account.legacyTravelAfter - now));
+    }
+
+    private static String currentRestriction(EntityPlayerMP player, boolean combat, int remaining) {
         if (player.ridingEntity != null || player.riddenByEntity != null || player.isPlayerSleeping()) return "travel_dismount";
-        return "travel_ready";
+        if (combat) return "travel_combat";
+        return remaining > 0 ? "travel_cooldown" : "";
+    }
+
+    static void describe(NBTTagCompound row, EntityPlayerMP player, MilitaryEconomy.Account account,
+                         Occupation post, long now, boolean combat) {
+        int visits = account.travelVisits.getOrDefault(post.id, 0);
+        int cooldown = cooldown(visits);
+        int remaining = remaining(account, cooldown, now);
+        row.setBoolean("TravelSite", SiteSignificance.travel(post));
+        row.setInteger("TravelVisits", visits);
+        row.setInteger("TravelDuration", cooldown);
+        row.setInteger("TravelRemaining", remaining);
+        row.setInteger("TravelDiscount", MilitaryConfig.fastTravelCooldown == 0 ? 0
+                : Math.round(100F * (MilitaryConfig.fastTravelCooldown - cooldown) / MilitaryConfig.fastTravelCooldown));
+        row.setInteger("Reputation", MilitaryRelations.isFaction(post.faction())
+                ? MilitaryRelations.reputation(account.owner, post.faction()) : 0);
+        String reason = restriction(player, account, post);
+        if (reason.isEmpty()) reason = currentRestriction(player, combat, remaining);
+        if (reason.isEmpty()) {
+            Arrival arrival = arrival(player, post, false);
+            reason = arrival == null ? "travel_check" : arrival.point == null ? "travel_unsafe" : "travel_ready";
+        }
+        row.setString("Travel", reason);
+    }
+
+    static void check(EntityPlayerMP player, MilitaryEconomy.Account account, Occupation post) {
+        if (restriction(player, account, post).isEmpty()) arrival(player, post, true);
     }
 
     static String travel(EntityPlayerMP player, String destination) {
@@ -49,43 +129,79 @@ final class SettlementTravel {
         World world = player.worldObj;
         UUID id = MilitaryEconomy.parseUuid(destination);
         Occupation post = id == null ? null : WorldSavedData_Flag.get(world).byId(id);
-        String result = eligibility(player, account, post, now);
-        if (!"travel_ready".equals(result)) return result;
-        if (MilitaryConfig.fastTravelCombat > 0) {
-            for (Object entry : world.getEntitiesWithinAABB(EntityLiving.class, player.boundingBox.expand(28, 12, 28))) {
-                if (((EntityLiving)entry).getAttackTarget() == player) return "travel_combat";
-            }
-        }
-        int[] beacon = post.flagPos;
-        if (!(world.getTileEntity(beacon[0], beacon[1], beacon[2]) instanceof TileEntityFlag)) return "travel_closed";
-        ChunkCoordinates arrival = safeArrival(player, post);
-        if (arrival == null) return "travel_unsafe";
-        player.playerNetServerHandler.setPlayerLocation(arrival.posX + .5, arrival.posY, arrival.posZ + .5,
+        if (post == null || !TerritoryAtlas.visible(player, account, post)) return "travel_discover";
+        String result = restriction(player, account, post);
+        if (!result.isEmpty()) return result;
+        int visits = account.travelVisits.getOrDefault(id, 0);
+        result = currentRestriction(player, combatLocked(player, account, now), remaining(account, cooldown(visits), now));
+        if (!result.isEmpty()) return result;
+        ChunkCoordinates point = arrival(player, post, true).point;
+        if (point == null) return "travel_unsafe";
+        player.playerNetServerHandler.setPlayerLocation(point.posX + .5, point.posY, point.posZ + .5,
                 player.rotationYaw, player.rotationPitch);
         player.fallDistance = 0;
-        account.travelAfter = now + MilitaryConfig.fastTravelCooldown;
+        account.lastTravel = now;
+        account.legacyTravelAfter = 0;
+        account.travelVisits.put(id, visits == Integer.MAX_VALUE ? visits : visits + 1);
         economy.markDirty();
         return "travel_arrived";
     }
 
-    private static ChunkCoordinates safeArrival(EntityPlayerMP player, Occupation post) {
-        int[] entry = post.entrance;
-        if (entry.length == 3) {
-            ChunkCoordinates atGate = standingNear(player, post, entry[0], entry[1], entry[2], 2);
-            if (atGate != null) return atGate;
+    private static Arrival arrival(EntityPlayerMP player, Occupation post, boolean load) {
+        World world = player.worldObj;
+        Map<UUID, Arrival> cache = ARRIVALS.computeIfAbsent(world, w -> new LinkedHashMap<UUID, Arrival>(32, .75F, true) {
+            @Override protected boolean removeEldestEntry(Map.Entry<UUID, Arrival> first) { return size() > 512; }
+        });
+        long now = world.getTotalWorldTime();
+        Arrival previous = cache.get(post.id);
+        if (!load && previous != null && now - previous.checked < 20) return previous;
+        int[] beacon = post.flagPos;
+        if (!chunk(world, beacon[0] >> 4, beacon[2] >> 4, load)) return load ? new Arrival(null, now) : previous;
+        ChunkCoordinates point = null;
+        if (world.getTileEntity(beacon[0], beacon[1], beacon[2]) instanceof TileEntityFlag) {
+            int[] entry = post.entrance;
+            if (entry.length == 3) point = standingNear(player, post, entry[0], entry[1], entry[2], 3, load);
+            if (point == null) point = standingNear(player, post, beacon[0], beacon[1], beacon[2], Math.min(post.radius, 21), load);
         }
-        return standingNear(player, post, post.flagPos[0], post.flagPos[1], post.flagPos[2], Math.min(post.radius, 21));
+        // Nearby chunks can be absent during an ordinary map refresh. An explicit check can read saved chunks.
+        if (!load && point == null) {
+            int reach = Math.min(post.radius, 21) + 1;
+            for (int cx = (beacon[0] - reach) >> 4; cx <= (beacon[0] + reach) >> 4; cx++) {
+                for (int cz = (beacon[2] - reach) >> 4; cz <= (beacon[2] + reach) >> 4; cz++) {
+                    if (!chunk(world, cx, cz, false)) return previous;
+                }
+            }
+        }
+        Arrival checked = new Arrival(point, now);
+        cache.put(post.id, checked);
+        return checked;
     }
 
-    private static ChunkCoordinates standingNear(EntityPlayerMP player, Occupation post, int centerX, int centerY, int centerZ, int reach) {
+    private static boolean chunk(World world, int cx, int cz, boolean load) {
+        if (MilitarySites.loadedChunk(world, cx, cz) != null) return true;
+        if (!load || !(world.getChunkProvider() instanceof ChunkProviderServer)) return false;
+        ChunkProviderServer provider = (ChunkProviderServer)world.getChunkProvider();
+        if (!(provider.currentChunkLoader instanceof AnvilChunkLoader)
+                || !((AnvilChunkLoader)provider.currentChunkLoader).chunkExists(world, cx, cz)) return false;
+        provider.loadChunk(cx, cz);
+        provider.unloadChunksIfNotNearSpawn(cx, cz);
+        return MilitarySites.loadedChunk(world, cx, cz) != null;
+    }
+
+    private static ChunkCoordinates standingNear(EntityPlayerMP player, Occupation post, int centerX, int centerY, int centerZ,
+                                                 int reach, boolean load) {
         World world = player.worldObj;
-        int firstRing = reach <= 2 ? 1 : 3;
         int[] levels = post.isUnderground() ? new int[]{0, 1, -1} : new int[]{0, 1, -1, 2, -2};
-        for (int ring = firstRing; ring <= reach; ring += 2) {
-            for (int i = 0; i < 16; i++) {
+        for (int ring = 0; ring <= reach; ring += ring < 3 ? 1 : 2) {
+            for (int i = 0; i < (ring == 0 ? 1 : 16); i++) {
                 double angle = i * Math.PI / 8;
                 int x = centerX + (int)Math.round(ring * Math.cos(angle));
                 int z = centerZ + (int)Math.round(ring * Math.sin(angle));
+                boolean loaded = true;
+                for (int cx = (x - 1) >> 4; cx <= (x + 1) >> 4; cx++) {
+                    for (int cz = (z - 1) >> 4; cz <= (z + 1) >> 4; cz++) loaded &= chunk(world, cx, cz, load);
+                }
+                if (!loaded) continue;
                 for (int dy : levels) {
                     int feet = centerY + dy;
                     if (safe(world, player, x, feet, z, post)) return new ChunkCoordinates(x, feet, z);
@@ -93,6 +209,16 @@ final class SettlementTravel {
             }
         }
         return null;
+    }
+
+    private static final class Arrival {
+        final ChunkCoordinates point;
+        final long checked;
+
+        Arrival(ChunkCoordinates point, long checked) {
+            this.point = point;
+            this.checked = checked;
+        }
     }
 
     private static boolean safe(World world, EntityPlayerMP player, int x, int y, int z, Occupation post) {

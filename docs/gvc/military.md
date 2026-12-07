@@ -222,6 +222,20 @@ A trader’s **Allegiance** panel shows eligibility. Pledge or switch there afte
 
 Only recorded attackers can receive participation credit. When enabled, indirect attribution uses recent recorded damage for an environmental death. Shared participation gives other recent attackers partial credit. The gain budget persists across restarts. Gain restrictions and the budget still allow losses to apply.
 
+### Travel, influence, and capture
+
+The Field Atlas lists charted locations. Use the settlement and military site tabs to search, filter, sort, inspect services, and center the map. Approach a site's flag to read its capture forecast and declare a capture. Starting an operation applies aggression penalties immediately. A completed qualifying capture can earn an unpledged player standing with the defeated faction's recognized enemies. One player capture can pay out per natural site. Player-owned and administrative transfers cannot establish a repeatable reward.
+
+Sites can declare `fastTravel` and `strategicClass` in their definitions. Existing sites use those definitions by ID, with layout and size defaults for older definition files. A trip requires strictly positive standing with the current controller and a safe arrival. The server checks saved arrival chunks when a charted destination is selected. `Military.Travel` sets `baseCooldownTicks`, `familiarityDecayPerVisit`, `minimumCooldownMultiplier`, the combat lock, and optional discovery. The 30-minute default decays toward 3 minutes. Each successful visit multiplies the gap above the minimum by 0.9. All sites use the same elapsed time since the last successful trip.
+
+`Military.Reputation` sets the military influence extensions for borders, small sites, installations, and cities to 512, 256, 768, and 1,024 blocks. The Atlas influence toggle shows where factions can recognize actions. JourneyMap 6 can show the layer with `militaryInfluence` in `config/gvc-journeymap.cfg`. Eligible witnesses can recognize actions beyond the shaded areas. Friendly and allied factions can respond to aggression, and hostile factions can reward actions against their enemies. `Military.CaptureReputation` controls the value by site class.
+
+Alignment titles describe standing. Allegiance and military authority have their own thresholds. The HUD shows the selected faction's title and signed score, with zero at the center of its scale. Recent reputation changes appear below the scale. By default, **Left** and **Right** cycle factions, **Up** selects your pledged faction, and **Down** toggles the HUD. Change these keys in Minecraft's Controls menu, or use the Atlas **Alignment** tab to compare factions. `config/gvc-alignment-hud.cfg` controls position, scale, and startup visibility.
+
+### NPC ground crews
+
+With the matching MCHeli Overdrive build, GVCO crew operators skip nuclear-classified weapons unless `Military.GroundVehicles.allowNpcNuclearWeapons` is enabled. Equipped weapons use their native magazines and reloads. After a station exhausts its magazine and reserve together, `npcReserveRefillTicks` adds a 240-tick wait before replenishing the configured reserve capacity and beginning a native reload. Set it to zero for finite reserves. Autonomous fixed and mobile artillery target groups of observed hostiles. Player-issued fire missions still use the chosen coordinates.
+
 ### Custom factions
 
 Edit the server’s `config/gvc-military/factions.json` array and restart. Preserve IDs across saves. The `camp` property chooses an existing beacon appearance. A new faction keeps its own identity for standings, treaties, trader offers, and reinforcement presets. Add custom IDs to `factionRelations` to define alliances or opposition and assign the same ID to a unit preset. Set its preferred climates and create regional sites using the new ID.

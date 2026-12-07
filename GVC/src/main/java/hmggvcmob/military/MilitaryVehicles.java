@@ -69,6 +69,10 @@ public final class MilitaryVehicles {
     };
     private static final java.util.function.ToIntFunction<Entity> AIM_ERROR = entity ->
             entity instanceof EntityMilitaryUnit ? ((EntityMilitaryUnit)entity).stationAimError : 0;
+    private static final java.util.function.Predicate<Entity> BLOCK_NUCLEAR = entity ->
+            entity instanceof EntityMilitaryUnit && !MilitaryConfig.crewNuclearWeapons;
+    private static final java.util.function.ToIntFunction<Entity> RESERVE_DELAY = entity ->
+            entity instanceof EntityMilitaryUnit ? MilitaryConfig.crewReserveDelay : 0;
     private static final java.util.function.Consumer<Entity> CONTROLLER = MilitaryVehicles::tick;
     private static final java.util.function.BiConsumer<Entity, Entity> ATTACK_LISTENER = MilitaryVehicles::onNativeAttack;
     private static final Set<Method> loggedFailures = new HashSet<>();
@@ -97,6 +101,7 @@ public final class MilitaryVehicles {
         call(bridge.registerOperatorPresentation, null, OPERATOR_PRESENTATION);
         call(bridge.registerOperatorAim, null, AIM_READER, AIM_WRITER);
         call(bridge.registerOperatorAimError, null, AIM_ERROR);
+        call(bridge.registerOperatorSupply, null, BLOCK_NUCLEAR, RESERVE_DELAY);
         if (bridge.registerController != null && bridge.drivePose != null && bridge.mobility != null) {
             call(bridge.registerController, null, CONTROLLER);
         }
@@ -1020,7 +1025,8 @@ public final class MilitaryVehicles {
         Contact contact = control.perception.update(vehicle, squad, stations, range, modes, now);
         Entity target = contact == null ? null : contact.resolveEntity(vehicle.worldObj);
         int id = target == null ? -1 : target.getEntityId();
-        if (id != control.targetId) {
+        if (id != control.targetId && (!"artillery".equals(crewType(vehicle))
+                || control.targetId < 0 || id < 0)) {
             control.reposition = null;
             control.nextReposition = now;
             control.repositionAttempt = 0;
@@ -1191,6 +1197,18 @@ public final class MilitaryVehicles {
         return bridge.combatVehicleClass != null && bridge.combatVehicleClass.isInstance(target);
     }
 
+    static boolean blockLegacyNuclearProjectile(Entity entity) {
+        if (MilitaryConfig.crewNuclearWeapons || bridge == null || bridge.registerOperatorSupply != null
+                || !bridge.nativeProjectile.isInstance(entity) || bridge.projectileShooter == null
+                || bridge.projectileInfo == null || bridge.nuclearYield == null) return false;
+        try {
+            return bridge.projectileShooter.get(entity) instanceof EntityMilitaryUnit
+                    && bridge.nuclearYield.getInt(bridge.projectileInfo.invoke(entity)) > 0;
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return false;
+        }
+    }
+
     static boolean isNativeProjectile(Entity source) {
         return bridge != null && bridge.nativeProjectile != null && bridge.nativeProjectile.isInstance(source);
     }
@@ -1269,6 +1287,15 @@ public final class MilitaryVehicles {
             if (record != null && record.active()) allowed[i] = unit;
         }
         return allowed;
+    }
+
+    static boolean indirectGroupApi(Entity vehicle) {
+        return bridge != null && bridge.operateIndirectGroup != null && "artillery".equals(crewType(vehicle));
+    }
+
+    static String operateIndirectGroup(Entity vehicle, EntityMilitaryUnit operator,
+                                       java.util.function.BiFunction<Double, Double, net.minecraft.util.Vec3> chooseImpact) {
+        return call(bridge.operateIndirectGroup, "unavailable", vehicle, operator, chooseImpact);
     }
 
     static boolean indirectPositionApi() { return bridge != null && bridge.operateIndirect != null; }
@@ -1682,21 +1709,33 @@ public final class MilitaryVehicles {
         Map<String, Integer> categories;
     }
 
+    private static java.lang.reflect.Field publicField(Class<?> type, String name) {
+        try {
+            return type.getField(name);
+        } catch (NoSuchFieldException ignored) {
+            return null;
+        }
+    }
+
     private static final class Bridge {
         final Method category, item, place, crewType, isGroundVehicle, vacant, occupants, mount, vehicleOf, owner, setOwner,
                 passengers, clearRiderPersistence, destroyed, registerOperatorPresentation;
         final Method capability, capabilityById, clearGroundShot, groundAmmunition;
         final Method registerController, vehicleCategory, movementStatus, drivePose, mobility, sampleGround, sampleTerrain, clearanceRadius,
                 canEngage, operate, registerAttackListener, healthFraction, stockDeployment, stationCount,
-                registerOperatorAim, registerOperatorAimError, recognize, recognizeFromSeat, scan, track, stationCanEngage, stationRole,
-                describeIndirect, operateIndirect, placeIndirect, awareness, combatHull, liveCombatHull,
+                registerOperatorAim, registerOperatorAimError, registerOperatorSupply, projectileInfo, recognize, recognizeFromSeat, scan, track, stationCanEngage, stationRole,
+                describeIndirect, operateIndirect, operateIndirectGroup, placeIndirect, awareness, combatHull, liveCombatHull,
                 combatRider, legacyCombatTarget, recognizeHull, stationCanEngageHull, crewCanEngageHull, operateHull;
         final Class<? extends Entity> combatVehicleClass;
         final Class<?> nativeProjectile;
+        final java.lang.reflect.Field projectileShooter, nuclearYield;
 
         Bridge() throws ReflectiveOperationException {
             Class<?> api = Class.forName("mcheli.compat.MCH_GroundVehicleApi");
             nativeProjectile = Class.forName("mcheli.weapon.MCH_EntityBaseBullet", false, api.getClassLoader());
+            projectileInfo = optional(nativeProjectile, "getInfo");
+            projectileShooter = publicField(nativeProjectile, "shootingEntity");
+            nuclearYield = projectileInfo == null ? null : publicField(projectileInfo.getReturnType(), "nukeYield");
             category = api.getMethod("category", String.class);
             item = api.getMethod("item", String.class);
             place = api.getMethod("place", World.class, String.class, int.class, int.class, int.class, float.class, AxisAlignedBB.class);
@@ -1713,6 +1752,8 @@ public final class MilitaryVehicles {
             registerOperatorAim = optional(api, "registerOperatorAim",
                     java.util.function.ToIntFunction.class, java.util.function.ObjIntConsumer.class);
             registerOperatorAimError = optional(api, "registerOperatorAimError", java.util.function.ToIntFunction.class);
+            registerOperatorSupply = optional(api, "registerOperatorSupply",
+                    java.util.function.Predicate.class, java.util.function.ToIntFunction.class);
             recognize = optional(api, "recognize", Entity.class, EntityLivingBase.class);
             recognizeFromSeat = optional(api, "recognizeFromSeat", Entity.class, EntityLivingBase.class, EntityLivingBase.class);
             scan = optional(api, "scan", Entity.class, EntityLivingBase.class);
@@ -1756,6 +1797,7 @@ public final class MilitaryVehicles {
             operate = optional(api, "operate", Entity.class, EntityLivingBase.class, EntityLivingBase.class, int.class);
             describeIndirect = optional(api, "describeIndirect", Entity.class, Entity[].class);
             operateIndirect = optional(api, "operateIndirectAt", Entity.class, Entity[].class, double.class, double.class, double.class);
+            operateIndirectGroup = optional(api, "operateIndirectGroup", Entity.class, EntityLivingBase.class, java.util.function.BiFunction.class);
             passengers = api.getMethod("vacantPassengerSeats", Entity.class);
             clearRiderPersistence = api.getMethod("clearRiderPersistence", Entity.class);
             destroyed = api.getMethod("isDestroyed", Entity.class);

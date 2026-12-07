@@ -25,6 +25,14 @@ public class WorldSavedData_Flag extends WorldSavedData {
     private final Map<UUID, Occupation> settlements = new HashMap<>();
     private final Map<ChunkCoordIntPair, List<Occupation>> territory = new HashMap<>();
     private final Map<Long, List<Occupation>> sectors = new HashMap<>();
+    private long territorialRevision;
+
+    public long territorialRevision() { return territorialRevision; }
+
+    public void territoryChanged() {
+        territorialRevision++;
+        markDirty();
+    }
 
     public WorldSavedData_Flag(String name) {
         super(name);
@@ -69,7 +77,7 @@ public class WorldSavedData_Flag extends WorldSavedData {
         List<Occupation> posts = sectors.get(sector);
         posts.remove(post);
         if (posts.isEmpty()) sectors.remove(sector);
-        markDirty();
+        territoryChanged();
     }
 
     public boolean register(Occupation post) {
@@ -145,6 +153,7 @@ public class WorldSavedData_Flag extends WorldSavedData {
     }
 
     private void add(Occupation post) {
+        territorialRevision++;
         positions.put(new ChunkCoordinates(post.flagPos[0], post.flagPos[1], post.flagPos[2]), post);
         settlements.put(post.id, post);
         updateCoverage(post, true);

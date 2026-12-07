@@ -360,7 +360,7 @@ public final class MilitaryEconomy extends WorldSavedData {
             account.charterAccent = tag.hasKey("CharterAccent") ? tag.getInteger("CharterAccent") : 0xE6D09B;
             TerritoryAtlas.readDiscovery(account, tag);
             account.allegianceAfter = tag.getLong("AllegianceAfter");
-            account.travelAfter = tag.getLong("TravelAfter");
+            SettlementTravel.read(account, tag);
             account.combatUntil = tag.getLong("CombatUntil");
             account.reputationWindow = tag.getLong("ReputationWindow");
             account.creditedKills = tag.getInteger("CreditedKills");
@@ -405,7 +405,7 @@ public final class MilitaryEconomy extends WorldSavedData {
             tag.setInteger("CharterAccent", account.charterAccent);
             TerritoryAtlas.writeDiscovery(account, tag);
             tag.setLong("AllegianceAfter", account.allegianceAfter);
-            tag.setLong("TravelAfter", account.travelAfter);
+            SettlementTravel.write(account, tag);
             tag.setLong("CombatUntil", account.combatUntil);
             tag.setLong("ReputationWindow", account.reputationWindow);
             tag.setInteger("CreditedKills", account.creditedKills);
@@ -449,7 +449,8 @@ public final class MilitaryEconomy extends WorldSavedData {
         boolean autoClearCasualties;
         final List<ItemStack> cargoRecovery = new ArrayList<>();
         long currency, food, revision;
-        long allegianceAfter, travelAfter, combatUntil, nextTravelAttempt, reputationWindow, lastOrder = -1000, lastMenu = -1000;
+        long allegianceAfter, legacyTravelAfter, lastTravel = -1, combatUntil, nextTravelAttempt, reputationWindow, lastOrder = -1000, lastMenu = -1000;
+        final Map<UUID, Integer> travelVisits = new HashMap<>();
         int creditedKills;
         String allegiance = "";
         String charterName = "";
@@ -457,10 +458,11 @@ public final class MilitaryEconomy extends WorldSavedData {
         final Map<Integer, java.util.Set<Long>> atlas = new HashMap<>();
         Integer chartX, chartZ;
         int chartDimension;
-        long nextJourneyMapRefresh;
+        long nextJourneyMapRefresh, nextTravelSurvey;
         long nextAtlasRefresh;
         NBTTagCompound lastAtlas;
         final Map<String, Integer> notices = new LinkedHashMap<>();
+        final Map<String, Map<String, Integer>> noticeDetails = new LinkedHashMap<>();
         long nextNotice;
         final Map<UUID, Personnel> roster = new LinkedHashMap<>();
         final Map<String, Integer> relations = new HashMap<>();

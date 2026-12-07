@@ -81,6 +81,11 @@ final class VehiclePerception {
         return observer == null ? null : observer.action;
     }
 
+    java.util.Collection<Contact> contacts(int seat) {
+        Observer observer = observers[seat];
+        return observer == null ? java.util.Collections.emptyList() : observer.contacts.entries();
+    }
+
     void outcome(int seat, Contact contact, VehicleEngagement.Result result, long now) {
         Observer observer = observers[seat];
         if (observer == null || observer.action != contact) return;

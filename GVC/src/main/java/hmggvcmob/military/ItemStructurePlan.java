@@ -37,7 +37,7 @@ final class ItemStructurePlan extends Item {
     @Override
     public String getItemStackDisplayName(ItemStack stack) {
         return site(stack).isEmpty() ? super.getItemStackDisplayName(stack)
-                : super.getItemStackDisplayName(stack) + " — " + site(stack).replace('_', ' ');
+                : super.getItemStackDisplayName(stack) + " — " + SiteNames.chat(site(stack)).getUnformattedText();
     }
 
     @Override
@@ -69,7 +69,7 @@ final class ItemStructurePlan extends Item {
         x += turn == 1 ? -distance : turn == 3 ? distance : 0;
         z += turn == 0 ? distance : turn == 2 ? -distance : 0;
         boolean placed = MilitarySites.testPlacement(world, site, x, z, turn, preview);
-        player.addChatMessage(new ChatComponentTranslation("gvc.military.structure." + (placed ? "placed" : "rejected"), site, x, z));
+        player.addChatMessage(new ChatComponentTranslation("gvc.military.structure." + (placed ? "placed" : "rejected"), SiteNames.chat(site), x, z));
         return true;
     }
 

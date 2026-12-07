@@ -42,7 +42,7 @@ public final class JourneyMapIntegration {
     private LegacyMarkers legacy;
     private WorldClient world;
     private int ticks, fingerprint;
-    private boolean attempted, territories, settlements, radar, published;
+    private boolean attempted, territories, influence, settlements, radar, published;
     private float opacity;
 
     static void register() {
@@ -51,6 +51,7 @@ public final class JourneyMapIntegration {
         Configuration settings = new Configuration(new File(Minecraft.getMinecraft().mcDataDir, "config/gvc-journeymap.cfg"));
         settings.load();
         instance.territories = settings.getBoolean("territories", "overlays", true, "Show regional boundaries on the JourneyMap fullscreen map.");
+        instance.influence = settings.getBoolean("militaryInfluence", "overlays", false, "Show military recognition on JourneyMap fullscreen (version 6).");
         instance.settlements = settings.getBoolean("settlements", "overlays", true, "Show settlement markers on JourneyMap.");
         instance.radar = settings.getBoolean("factionRadarIcons", "overlays", true, "Use faction insignia for GVCO soldiers on the JourneyMap radar.");
         instance.opacity = settings.getFloat("territoryOpacity", "overlays", .26F, .04F, .7F, "Opacity of the faction fill layer.");
@@ -82,7 +83,7 @@ public final class JourneyMapIntegration {
                 }
             }
         }
-        if ((bridge != null && (territories || settlements) || legacy != null && settlements) && ++ticks % 60 == 1
+        if ((bridge != null && (territories || influence || settlements) || legacy != null && settlements) && ++ticks % 60 == 1
                 && !(client.currentScreen instanceof TerritoryAtlasScreen)) {
             int[] center = bridge == null ? null : bridge.viewport(world.provider.dimensionId);
             if (center == null) MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_SYNC, 0);
@@ -114,11 +115,14 @@ public final class JourneyMapIntegration {
     }
 
     private void update(NBTTagCompound update) {
-        if (world == null || update.getInteger("Dimension") != world.provider.dimensionId || !territories && !settlements) return;
+        if (world == null || update.getInteger("Dimension") != world.provider.dimensionId || !territories && !influence && !settlements) return;
         int[] tiles = update.getIntArray("Tiles"), flags = update.getIntArray("Flags");
         NBTTagList regions = update.getTagList("Regions", 10), sites = update.getTagList("Landmarks", 10);
         int x0 = update.getInteger("OriginX"), z0 = update.getInteger("OriginZ"), step = update.getInteger("Scale");
+        int[] recognition = update.getIntArray("MilitaryInfluence");
+        NBTTagList powers = update.getTagList("InfluenceFactions", 10);
         int hash = 31 * Arrays.hashCode(tiles) + Arrays.hashCode(flags);
+        if (influence) hash = 31 * hash + Arrays.hashCode(recognition) + powers.hashCode();
         hash = 31 * (31 * (31 * hash + x0) + z0) + step;
         for (int i = 0; i < regions.tagCount(); i++) {
             NBTTagCompound row = regions.getCompoundTagAt(i);
@@ -153,7 +157,29 @@ public final class JourneyMapIntegration {
                     NBTTagCompound label = regions.getCompoundTagAt(region - 1);
                     boolean contested = frontier != 0 || label.getBoolean("Contested");
                     bridge.polygon(dimension, x0 + x * step, z0 + z * step, width * step, height * step, label.getInteger("Color"),
-                            contested, opacity, label.getString("Controller"));
+                            contested, opacity, label.getString("Controller"), false);
+                }
+            }
+            if (influence && bridge != null && recognition.length == tiles.length) {
+                for (int p = 0; p < powers.tagCount(); p++) {
+                    NBTTagCompound power = powers.getCompoundTagAt(p);
+                    int bit = 1 << p;
+                    boolean[] covered = new boolean[tiles.length];
+                    for (int z = 0; z < side; z++) for (int x = 0; x < side; x++) {
+                        int index = z * side + x;
+                        if ((recognition[index] & bit) == 0 || covered[index]) continue;
+                        int width = 1, height = 1;
+                        while (x + width < side && contains(recognition, covered, index + width, bit)) width++;
+                        outer: while (z + height < side) {
+                            for (int col = 0; col < width; col++) {
+                                if (!contains(recognition, covered, index + height * side + col, bit)) break outer;
+                            }
+                            height++;
+                        }
+                        for (int row = 0; row < height; row++) Arrays.fill(covered, index + row * side, index + row * side + width, true);
+                        bridge.polygon(dimension, x0 + x * step, z0 + z * step, width * step, height * step,
+                                power.getInteger("Color"), false, .13F, textInfluence(power), true);
+                    }
                 }
             }
             if (settlements) for (int i = 0; i < sites.tagCount(); i++) {
@@ -167,8 +193,16 @@ public final class JourneyMapIntegration {
         } catch (ReflectiveOperationException failure) {
             FMLLog.warning("[GVC map] JourneyMap overlay update failed: %s", failure.toString());
             clear();
-            territories = settlements = false;
+            territories = influence = settlements = false;
         }
+    }
+
+    private static boolean contains(int[] masks, boolean[] covered, int index, int bit) {
+        return !covered[index] && (masks[index] & bit) != 0;
+    }
+
+    private static String textInfluence(NBTTagCompound power) {
+        return I18n.format("gvc.atlas.jm_influence_name", power.getString("Name"));
     }
 
     private static boolean matches(int[] tiles, int[] flags, boolean[] covered, int index, int region, int frontier) {
@@ -213,7 +247,7 @@ public final class JourneyMapIntegration {
         }
 
         void marker(int dim, int x, int y, int z, NBTTagCompound site) throws ReflectiveOperationException {
-            String name = "GVCO · " + I18n.format("gvc.military.gui.site." + site.getString("Type")) + " · " + site.getString("Controller");
+            String name = "GVCO · " + SettlementNames.name(site) + " · " + site.getString("Controller");
             Object marker = waypoint.newInstance(name, x, y, z, new java.awt.Color(site.getInteger("Color")), normal, dim);
             readOnly.invoke(marker, true);
             dirty.invoke(marker, false);
@@ -305,7 +339,7 @@ public final class JourneyMapIntegration {
             }
         }
 
-        void polygon(int dim, int x, int z, int w, int h, int color, boolean contested, float alpha, String name)
+        void polygon(int dim, int x, int z, int w, int h, int color, boolean contested, float alpha, String name, boolean influence)
                 throws ReflectiveOperationException {
             List<Object> points = new ArrayList<>(4);
             points.add(point.newInstance(x, 64, z));
@@ -316,10 +350,10 @@ public final class JourneyMapIntegration {
             fill.invoke(style, color);
             stroke.invoke(style, contested ? 0xEBC787 : color);
             fillOpacity.invoke(style, contested ? alpha * .65F : alpha);
-            strokeOpacity.invoke(style, contested ? .82F : .42F);
+            strokeOpacity.invoke(style, influence ? .15F : contested ? .82F : .42F);
             Object region = regionOverlay.newInstance(OWNER, dim, style, polygon.newInstance(points));
             title.invoke(region, contested ? name + " · " + I18n.format("gvc.atlas.contested") : name);
-            group.invoke(region, I18n.format("gvc.atlas.jm_territories"));
+            group.invoke(region, I18n.format(influence ? "gvc.atlas.jm_influence" : "gvc.atlas.jm_territories"));
             activeUis.invoke(region, fullscreen);
             show.invoke(api, region);
         }
@@ -331,7 +365,7 @@ public final class JourneyMapIntegration {
             centerAnchors.invoke(image);
             Object marker = markerOverlay.newInstance(OWNER, point.newInstance(x, y, z), image);
             dimension.invoke(marker, dim);
-            title.invoke(marker, I18n.format("gvc.military.gui.site." + site.getString("Type")) + " · " + site.getString("Controller"));
+            title.invoke(marker, SettlementNames.name(site) + " · " + site.getString("Controller"));
             group.invoke(marker, I18n.format("gvc.atlas.jm_settlements"));
             activeUis.invoke(marker, iconsOn);
             show.invoke(api, marker);

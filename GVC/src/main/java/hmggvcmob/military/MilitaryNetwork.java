@@ -81,6 +81,7 @@ public final class MilitaryNetwork {
             int score = MilitaryRelations.reputation(id, faction);
             entry.setInteger("Reputation", score);
             entry.setString("Standing", MilitaryRelations.standing(score).label);
+            entry.setString("AlignmentTitle", AlignmentTitles.key(faction, score));
             factions.appendTag(entry);
         }
         tag.setTag("Factions", factions);
@@ -114,7 +115,7 @@ public final class MilitaryNetwork {
                 String result = SettlementTravel.travel(player, batch.travel.preset);
                 if ("travel_arrived".equals(result)) TerritoryAtlas.center(player, null, null);
                 TerritoryAtlas.send(player, -1, result);
-            } else if (batch.atlasSite != null) {
+            } else if (batch.atlasSite != null && player.openContainer == player.inventoryContainer) {
                 String result = TerritoryCapture.resolve(player, batch.atlasSite.preset, batch.atlasSite.value == 1);
                 TerritoryAtlas.send(player, -1, result);
             } else if (batch.atlasRenounce != null && player.openContainer == player.inventoryContainer) {
@@ -128,6 +129,7 @@ public final class MilitaryNetwork {
                     TerritoryAtlas.center(player, batch.atlas.preset.isEmpty() ? batch.atlas.value : null,
                             batch.atlas.preset.isEmpty() ? batch.atlas.transaction : null);
                 }
+                if (batch.atlas.action == ATLAS_REFRESH && !batch.atlas.preset.isEmpty()) TerritoryAtlas.checkTravel(player, batch.atlas.preset);
                 if (page >= 0 && player.openContainer instanceof MilitaryContainer) player.closeScreen();
                 if (page < 0 || player.openContainer == player.inventoryContainer) TerritoryAtlas.send(player, page, "");
             }
@@ -190,6 +192,7 @@ public final class MilitaryNetwork {
             else if (request.action == COMMAND_MENU) menu = request;
             else if (request.action == COMMAND_SUPPORT_MENU) support = request;
             else if (request.action == ATLAS_OPEN || request.action == ATLAS_PAN
+                    || request.action == ATLAS_REFRESH && !request.preset.isEmpty()
                     || (request.action == ATLAS_REFRESH || request.action == ATLAS_SYNC) && atlas == null) atlas = request;
             else if (request.action == ATLAS_RENOUNCE) atlasRenounce = request;
             else if (request.action == ATLAS_SITE) atlasSite = request;
@@ -252,6 +255,7 @@ public final class MilitaryNetwork {
                     || request.action >= ATLAS_REFRESH && request.action <= ATLAS_RENOUNCE && request.window != ATLAS_WINDOW
                     || request.action >= ATLAS_TRAVEL && request.window != ATLAS_WINDOW
                     || request.action == ATLAS_TRAVEL && request.preset.length() != 36
+                    || request.action == ATLAS_REFRESH && !request.preset.isEmpty() && request.preset.length() != 36
                     || request.action == ATLAS_PAN && (Math.abs((long)request.value) > 29998000
                         || Math.abs((long)request.transaction) > 29998000 || !request.preset.isEmpty() && !"center".equals(request.preset))
                     || request.action == ATLAS_SYNC && (Math.abs((long)request.value) > 29998000

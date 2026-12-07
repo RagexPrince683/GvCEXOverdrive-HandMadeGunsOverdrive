@@ -17,6 +17,7 @@ final class VehicleEngagement {
     private float hullHeading = Float.NaN;
     private long blockedSince, lastShot = -1;
     private final Map<Integer, StationAim> aim = new HashMap<>();
+    private final Map<Integer, ArtilleryTargeting> artillery = new HashMap<>();
 
     void update(Entity vehicle, EntityMilitaryUnit[] stations, VehiclePerception perception,
                 Contact contact, int modes, int indirect, boolean ceaseFire, boolean fleeing, long now) {
@@ -24,11 +25,32 @@ final class VehicleEngagement {
         Result best = Result.NO_WEAPON;
         float heading = Float.NaN;
         boolean suppressed = modes == 0 || ceaseFire || fleeing;
+        boolean groupFire = (modes & indirect) != 0 && MilitaryVehicles.indirectGroupApi(vehicle);
+        if (suppressed || !groupFire) artillery.clear();
         for (int seat = 0; seat < stations.length; seat++) {
             EntityMilitaryUnit unit = stations[seat];
             if (unit == null || unit.isGroundPassenger()) {
                 aim.remove(seat);
+                artillery.remove(seat);
                 continue;
+            }
+            if (groupFire && !suppressed) {
+                ArtilleryTargeting fire = artillery.computeIfAbsent(seat, ignored -> new ArtilleryTargeting());
+                java.util.Collection<Contact> known = perception.contacts(seat);
+                String nativeStatus = MilitaryVehicles.operateIndirectGroup(vehicle, unit,
+                        (radius, range) -> fire.choose(vehicle, unit, known, radius, range, now));
+                Result result = fire.acquiring(now) ? Result.WAITING : Result.read(nativeStatus);
+                if (result != Result.NO_WEAPON) {
+                    if (detail == null) detail = new StringBuilder();
+                    else detail.append(", ");
+                    detail.append(seat).append(' ').append(fire.acquiring(now) ? "acquiring group" : nativeStatus);
+                    if (result == Result.FIRED) lastShot = now;
+                    if (result.priority > best.priority) {
+                        best = result;
+                        heading = result == Result.YAW ? readHeading(nativeStatus) : Float.NaN;
+                    }
+                    continue;
+                }
             }
             Contact observed = perception.stationContact(seat);
             Entity target = observed == null ? null : observed.resolveEntity(vehicle.worldObj);
@@ -48,7 +70,7 @@ final class VehicleEngagement {
                 detail.append("tracking, fire withheld");
                 continue;
             }
-            int available = modes;
+            int available = groupFire ? modes & ~indirect : modes;
             boolean local = observed.local && observed.source == unit.getEntityId();
             boolean positionApi = MilitaryVehicles.indirectPositionApi();
             if (!local) {

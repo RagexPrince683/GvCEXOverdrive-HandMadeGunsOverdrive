@@ -61,6 +61,7 @@ final class MilitaryRecruitment {
                 && trader.getUniqueID().equals(location.entity)
                 && player.isEntityAlive() && player.getDistanceSqToEntity(trader) <= 64
                 && player.canEntityBeSeen(trader) && (post.owner == null || post.owner.equals(player.getUniqueID()))
+                && !player.getUniqueID().equals(post.claimant)
                 && MilitaryRelations.permitsTrade(player, trader.faction());
     }
 

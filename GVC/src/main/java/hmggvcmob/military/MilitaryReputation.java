@@ -4,6 +4,7 @@ import handmadeguns.entity.PlacedGunEntity;
 import handmadeguns.entity.bullets.HMGEntityBulletBase;
 import handmadevehicle.entity.EntityVehicle;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -176,31 +177,109 @@ final class MilitaryReputation {
                 : (1 + (preset.tier - 1) * .25 + preset.rank * .35) * VALUES.getOrDefault(preset.classification, 1.0);
         int baseLoss = MilitaryConfig.reputationLoss;
         if (faction.equals(account.allegiance)) baseLoss += MilitaryConfig.ownFactionPenalty;
-        adjust(account, faction, -points(baseLoss * importance * participation * MilitaryRelations.definition(faction).lossMultiplier));
-        if (MilitaryConfig.reputationPerKill == 0 || MilitaryRelations.opponents(faction).isEmpty()
-                || faction.equals(account.allegiance) || MilitaryRelations.factionRelation(account.allegiance, faction) > 0
-                || player.equals(MilitaryRelations.owner(victim))) return;
+        boolean rewardEligible = !faction.equals(account.allegiance)
+                && MilitaryRelations.factionRelation(account.allegiance, faction) <= 0
+                && !player.equals(MilitaryRelations.owner(victim)) && rewardable(victim);
+        Map<String, Reaction> reactions = reactions(faction, baseLoss * importance * participation,
+                rewardEligible ? MilitaryConfig.reputationPerKill * importance * participation : 0, recognition,
+                Reason.COMBAT, Reason.HOSTILE_COMBAT);
+        boolean rewarded = false;
+        for (Map.Entry<String, Reaction> entry : reactions.entrySet()) {
+            Reaction reaction = entry.getValue();
+            if (reaction.delta > 0) {
+                if (MilitaryRelations.reputation(player, entry.getKey()) == MilitaryRelations.MAX_REPUTATION) continue;
+                if (!rewarded && !reward(economy, account)) break;
+                rewarded = true;
+            }
+            adjust(account, entry.getKey(), reaction.delta, reaction.reason);
+        }
+    }
+
+    private static boolean rewardable(EntityLivingBase victim) {
         if (victim instanceof EntityMilitaryUnit) {
             EntityMilitaryUnit unit = (EntityMilitaryUnit)victim;
-            if (!MilitaryConfig.rewardOwned && unit.wasPlayerControlled()
-                    || !MilitaryConfig.rewardReinforcements && unit.isReinforcement()
-                    || !unit.isDeployed() && !(MilitaryConfig.rewardOwned && unit.wasPlayerControlled())) return;
-        } else if (victim instanceof EntityMilitaryTrader ? !MilitaryConfig.rewardTraders
-                : !(victim instanceof net.minecraft.entity.EntityLiving)
-                    || hmggvcmob.ai.InfantryEncounter.danger((net.minecraft.entity.EntityLiving)victim) < 0) {
-            return;
+            return (MilitaryConfig.rewardOwned || !unit.wasPlayerControlled())
+                    && (MilitaryConfig.rewardReinforcements || !unit.isReinforcement())
+                    && (unit.isDeployed() || MilitaryConfig.rewardOwned && unit.wasPlayerControlled());
         }
-        boolean givesReward = false;
-        for (Map.Entry<String, Float> recognized : recognition.entrySet()) {
-            String opponent = recognized.getKey();
-            int gain = points(MilitaryConfig.reputationPerKill * importance * participation * recognized.getValue()
-                    * MilitaryRelations.definition(opponent).gainMultiplier);
-            if (gain == 0 || MilitaryRelations.reputation(player, opponent) == MilitaryRelations.MAX_REPUTATION) continue;
-            if (!givesReward) {
-                if (!reward(economy, account)) return;
-                givesReward = true;
+        if (victim instanceof EntityMilitaryTrader) return MilitaryConfig.rewardTraders;
+        return victim instanceof EntityLiving && hmggvcmob.ai.InfantryEncounter.danger((EntityLiving)victim) >= 0;
+    }
+
+    private static Map<String, Reaction> reactions(String defeated, double loss, double gain, Map<String, Float> recognition,
+                                                    Reason directReason, Reason gainReason) {
+        Map<String, Reaction> changes = new LinkedHashMap<>();
+        if (!MilitaryRelations.isFaction(defeated)) return changes;
+        int direct = points(loss * MilitaryRelations.definition(defeated).lossMultiplier);
+        if (direct > 0 && !MilitaryRelations.permanentlyHostile(defeated)) changes.put(defeated, new Reaction(-direct, directReason));
+        for (Map.Entry<String, Float> entry : recognition.entrySet()) {
+            String faction = entry.getKey();
+            MilitaryRelations.Faction definition = MilitaryRelations.definition(faction);
+            int alignment = MilitaryRelations.factionRelation(faction, defeated);
+            if (alignment > 0 && direct > 1) {
+                double penalty = loss * (alignment >= 60 ? MilitaryConfig.alliedLoss : MilitaryConfig.friendlyLoss);
+                int third = Math.min(direct - 1, points(penalty * definition.lossMultiplier * Math.min(1F, entry.getValue())));
+                if (third > 0) changes.put(faction, new Reaction(-third,
+                        alignment >= 60 ? Reason.ALLY : Reason.FRIEND));
             }
-            adjust(account, opponent, gain);
+        }
+        for (Map.Entry<String, Float> entry : recognition.entrySet()) {
+            String faction = entry.getKey();
+            if (!MilitaryRelations.atWar(faction, defeated)) continue;
+            double recognitionWeight = gainReason == Reason.CAPTURE_GAIN ? Math.min(1F, entry.getValue()) : entry.getValue();
+            int third = points(gain * MilitaryConfig.hostileGain * MilitaryRelations.definition(faction).gainMultiplier * recognitionWeight);
+            if (third > 0) changes.put(faction, new Reaction(third, gainReason));
+        }
+        return changes;
+    }
+
+    static NBTTagList capturePreview(EntityPlayer player, Occupation site, boolean completion) {
+        NBTTagList rows = new NBTTagList();
+        captureReactions(player, site, completion).forEach((faction, reaction) -> {
+            int score = MilitaryRelations.reputation(player.getUniqueID(), faction);
+            int change = MilitaryRelations.clamp(score + reaction.delta) - score;
+            if (change != 0) rows.appendTag(notice(faction, change, reaction.reason));
+        });
+        return rows;
+    }
+
+    static void capture(EntityPlayer player, Occupation site, boolean completion) {
+        MilitaryEconomy.Account account = MilitaryEconomy.get().account(player.getUniqueID());
+        captureReactions(player, site, completion).forEach((faction, reaction) -> {
+            int previous = MilitaryRelations.reputation(account.owner, faction);
+            adjust(account, faction, reaction.delta, reaction.reason);
+            int delta = MilitaryRelations.reputation(account.owner, faction) - previous;
+            if (delta != 0 && MilitaryConfig.reputationNotices) {
+                player.addChatComponentMessage(new ChatComponentTranslation("gvc.reputation.capture_notice",
+                        MilitaryRelations.displayName(faction), (delta > 0 ? "+" : "") + delta,
+                        new ChatComponentTranslation(reaction.reason.key), SiteNames.chat(site.type)));
+            }
+        });
+    }
+
+    private static Map<String, Reaction> captureReactions(EntityPlayer player, Occupation site, boolean completion) {
+        String defeated = site.faction();
+        if (!site.occupied() || !MilitaryRelations.isFaction(defeated)) return java.util.Collections.emptyMap();
+        int value = SiteSignificance.of(site).captureReward;
+        boolean gain = completion && site.captureRewardAvailable() && !defeated.equals(MilitaryRelations.allegiance(player.getUniqueID()))
+                && MilitaryRelations.factionRelation(MilitaryRelations.allegiance(player.getUniqueID()), defeated) <= 0;
+        return reactions(defeated, value * (completion ? MilitaryConfig.captureFinishLoss : MilitaryConfig.captureStartLoss),
+                gain ? value : 0, TerritorialRecognition.forCapture(player.worldObj, site, player),
+                completion ? Reason.CAPTURE_TAKEN : Reason.CAPTURE_START, Reason.CAPTURE_GAIN);
+    }
+
+    private enum Reason {
+        OTHER, COMBAT, HOSTILE_COMBAT, ALLY, FRIEND, CAPTURE_START, CAPTURE_TAKEN, CAPTURE_GAIN;
+        final String key = "gvc.reputation.reason." + name().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private static final class Reaction {
+        final int delta;
+        final Reason reason;
+
+        Reaction(int delta, Reason reason) {
+            this.delta = delta;
+            this.reason = reason;
         }
     }
 
@@ -222,6 +301,10 @@ final class MilitaryReputation {
     }
 
     static void adjust(MilitaryEconomy.Account account, String faction, int delta) {
+        adjust(account, faction, delta, Reason.OTHER);
+    }
+
+    private static void adjust(MilitaryEconomy.Account account, String faction, int delta, Reason reason) {
         if (delta == 0 || MilitaryRelations.permanentlyHostile(faction)) return;
         int old = MilitaryRelations.reputation(account.owner, faction);
         int score = MilitaryRelations.clamp(old + delta);
@@ -229,6 +312,7 @@ final class MilitaryReputation {
         MilitaryRelations.setReputation(account.owner, faction, score);
         if (MilitaryConfig.reputationNotices) {
             account.notices.merge(faction, score - old, Integer::sum);
+            account.noticeDetails.computeIfAbsent(faction, ignored -> new LinkedHashMap<>()).merge(reason.key, score - old, Integer::sum);
             PENDING.add(account.owner);
         }
     }
@@ -255,11 +339,11 @@ final class MilitaryReputation {
                     MilitaryRelations.Faction definition = MilitaryRelations.definition(faction);
                     int current = MilitaryRelations.reputation(id, faction);
                     int previous = current - delta;
-                    NBTTagCompound change = new NBTTagCompound();
-                    change.setString("Id", faction);
-                    change.setString("Name", definition.name);
-                    change.setInteger("Delta", delta);
-                    changes.appendTag(change);
+                    String title = AlignmentTitles.key(faction, current);
+                    if (!title.equals(AlignmentTitles.key(faction, previous))) {
+                        player.addChatComponentMessage(new ChatComponentTranslation("gvc.reputation.title_changed", definition.name,
+                                AlignmentTitles.chat(faction, current)));
+                    }
                     int currentTier = MilitaryRelations.recruitmentTier(faction, current);
                     if (MilitaryRelations.recruitmentTier(faction, previous) < currentTier) {
                         player.addChatComponentMessage(new ChatComponentTranslation("gvc.faction.unlock",
@@ -276,13 +360,28 @@ final class MilitaryReputation {
                         player.addChatComponentMessage(new ChatComponentTranslation("gvc.faction.pledge_available", definition.name));
                     }
                 }
+                account.noticeDetails.forEach((faction, details) -> details.forEach((reason, delta) -> {
+                    if (delta != 0) changes.appendTag(notice(faction, delta, reason));
+                }));
                 if (changes.tagCount() > 0) MilitaryNetwork.updateReputationHud(player, false, changes);
                 break;
             }
             account.notices.clear();
+            account.noticeDetails.clear();
             account.nextNotice = now + MilitaryConfig.noticeTicks;
             pending.remove();
         }
+    }
+
+    private static NBTTagCompound notice(String faction, int delta, Reason reason) { return notice(faction, delta, reason.key); }
+
+    private static NBTTagCompound notice(String faction, int delta, String reason) {
+        NBTTagCompound row = new NBTTagCompound();
+        row.setString("Id", faction);
+        row.setString("Name", MilitaryRelations.displayName(faction));
+        row.setInteger("Delta", delta);
+        row.setString("Reason", reason);
+        return row;
     }
 
     static void stop() {

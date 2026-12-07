@@ -294,6 +294,7 @@ public final class MilitaryContainer extends Container {
             snapshot.setString("FactionId", faction);
             snapshot.setString("FactionLabel", MilitaryRelations.displayName(faction));
             snapshot.setInteger("Reputation", MilitaryRelations.playerRelation(owner, faction));
+            snapshot.setString("AlignmentTitle", AlignmentTitles.key(faction, snapshot.getInteger("Reputation")));
             snapshot.setString("Role", role);
             snapshot.setBoolean("CanRecruit", trader != null && MilitaryTraders.canRecruit(role));
             snapshot.setBoolean("CanBuy", trader != null && MilitaryCommerce.enabled(role, false));

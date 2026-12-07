@@ -515,7 +515,9 @@ public final class MilitarySites implements IWorldGenerator {
         MilitarySystem.requireServerThread();
         Definition definition = DEFINITIONS.get(site);
         if (definition == null || world.isRemote || isShowcase(world) || rotation < 0 || rotation > 3) return null;
-        return place(world, x, z, rotation, definition, faction == null ? definition.faction : faction);
+        Occupation siteRecord = place(world, x, z, rotation, definition, faction == null ? definition.faction : faction);
+        if (siteRecord != null) siteRecord.captureRewardSpent = true;
+        return siteRecord;
     }
 
     private static Occupation place(World world, int x, int z, int rotation, Definition site, String faction) {
@@ -537,7 +539,10 @@ public final class MilitarySites implements IWorldGenerator {
         for (int retry = 1; tryOtherEntrances && !site.urban() && layout == null && retry < 4; retry++) {
             layout = survey(world, x, z, (rotation + retry) & 3, site);
         }
-        return layout == null ? null : complete(layout, faction);
+        if (layout == null) return null;
+        Occupation post = complete(layout, faction);
+        if (test) post.captureRewardSpent = true;
+        return post;
     }
 
     private static boolean overlaps(World world, int x, int z, int half, int gap) {
@@ -594,6 +599,9 @@ public final class MilitarySites implements IWorldGenerator {
 
     static final class Definition {
         String id, faction = "", layout, palette = "adaptive";
+        String displayName;
+        SiteSignificance strategicClass;
+        Boolean fastTravel;
         String hierarchy = "local";
         String generationTier = "";
         String guardPreset = "";

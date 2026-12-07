@@ -64,6 +64,42 @@ public final class MilitaryRegions extends WorldSavedData {
         return width * (.09 * Math.sin(value / (width * .29) + phase) + .035 * Math.sin(value / (width * .10) + phase));
     }
 
+    java.util.Set<Long> within(World world, int x, int z, int radius) {
+        java.util.Set<Long> found = new java.util.HashSet<>();
+        double phase = (world.getSeed() & 65535L) / 4096.0;
+        intersect(x, z, (long)radius * radius, x - radius, z - radius, x + radius, z + radius, phase, found);
+        return found;
+    }
+
+    private void intersect(int x, int z, long distance, int x0, int z0, int x1, int z1, double phase,
+                           java.util.Set<Long> found) {
+        int nearX = Math.max(x0, Math.min(x1, x)), nearZ = Math.max(z0, Math.min(z1, z));
+        long dx = nearX - x, dz = nearZ - z;
+        if (dx * dx + dz * dz > distance) return;
+        // Bound the warped coordinates with the maximum slope of both sine terms.
+        int cx = x0 + (x1 - x0) / 2, cz = z0 + (z1 - z0) / 2;
+        double wx = warp(cz, phase), wz = warp(cx, phase + 7);
+        double rx = .661 * (z1 - cz), rz = .661 * (x1 - cx);
+        int firstX = (int)Math.floor((x0 + wx - rx) / width), lastX = (int)Math.floor((x1 + wx + rx) / width);
+        int firstZ = (int)Math.floor((z0 + wz - rz) / width), lastZ = (int)Math.floor((z1 + wz + rz) / width);
+        if (firstX == lastX && firstZ == lastZ) {
+            found.add(key(firstX, firstZ));
+            return;
+        }
+        boolean complete = true;
+        for (int ix = firstX; ix <= lastX && complete; ix++) for (int iz = firstZ; iz <= lastZ; iz++) {
+            if (!found.contains(key(ix, iz))) { complete = false; break; }
+        }
+        if (complete) return;
+        if (x1 - x0 >= z1 - z0) {
+            intersect(x, z, distance, x0, z0, cx, z1, phase, found);
+            intersect(x, z, distance, cx + 1, z0, x1, z1, phase, found);
+        } else {
+            intersect(x, z, distance, x0, z0, x1, cz, phase, found);
+            intersect(x, z, distance, x0, cz + 1, x1, z1, phase, found);
+        }
+    }
+
     private static long key(int x, int z) { return ChunkCoordIntPair.chunkXZ2Int(x, z); }
     static int x(long key) { return (int)key; }
     static int z(long key) { return (int)(key >>> 32); }

@@ -7,21 +7,30 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 import hmggvcmob.event.EventRenderPlatoonInfo;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
-import net.minecraft.client.gui.Gui;
-import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.renderer.OpenGlHelper;
+import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.boss.BossStatus;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.common.MinecraftForge;
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.opengl.GL11;
 
 public final class MilitaryReputationHud {
     private static final MilitaryReputationHud INSTANCE = new MilitaryReputationHud();
-    private static final int CHANGE_TICKS = 80, CHANGE_ROW_HEIGHT = 10;
+    private static final ResourceLocation TEXTURE = new ResourceLocation("gvcmob", "textures/gui/reputation_hud.png");
+    // The atlas uses a 4x raster for these logical GUI coordinates.
+    private static final int ATLAS_WIDTH = 256, ATLAS_HEIGHT = 128;
+    private static final int WIDTH = 208, HEIGHT = 46, INSET = 10;
+    private static final int MARKER_WIDTH = 9, MARKER_HEIGHT = 13, MARKER_V = 50;
+    private static final int CHANGE_TICKS = 100, CHANGE_HEIGHT = 19, CHANGE_ROW_HEIGHT = 21, CHANGE_V = 66;
+    private static final double METER_LOG_LIMIT = Math.log1p(1500);
+    private static final int NEGATIVE = 0xFFAA9C, NEUTRAL = 0xEEF2F5, POSITIVE = 0xA4E3EE;
     private final KeyBinding previous = new KeyBinding("gvc.reputation.key.previous", Keyboard.KEY_LEFT, "gvc.army.key.category");
     private final KeyBinding next = new KeyBinding("gvc.reputation.key.next", Keyboard.KEY_RIGHT, "gvc.army.key.category");
     private final KeyBinding pledged = new KeyBinding("gvc.reputation.key.pledged", Keyboard.KEY_UP, "gvc.army.key.category");
@@ -29,7 +38,8 @@ public final class MilitaryReputationHud {
     private World world;
     private NBTTagList factions = new NBTTagList();
     private NBTTagList changes = new NBTTagList();
-    private String allegiance = "", settlement = "", settlementFaction = "";
+    private String allegiance = "", settlement = "", settlementName = "", settlementFaction = "";
+    private float anchorX, anchorY, interfaceScale;
     private int index;
     private int changeTicks;
     private boolean visible = true;
@@ -38,6 +48,14 @@ public final class MilitaryReputationHud {
     private MilitaryReputationHud() {}
 
     public static void register() {
+        net.minecraftforge.common.config.Configuration settings = new net.minecraftforge.common.config.Configuration(
+                new java.io.File(Minecraft.getMinecraft().mcDataDir, "config/gvc-alignment-hud.cfg"));
+        settings.load();
+        INSTANCE.visible = settings.getBoolean("visible", "hud", true, "Show the alignment HUD on startup.");
+        INSTANCE.anchorX = settings.getFloat("horizontalPosition", "hud", .5F, 0, 1, "Horizontal position between the left and right edges.");
+        INSTANCE.anchorY = settings.getFloat("verticalPosition", "hud", 0, 0, 1, "Vertical position between the top and bottom safe margins.");
+        INSTANCE.interfaceScale = settings.getFloat("scale", "hud", 1, .65F, 2, "Scale relative to Minecraft's GUI scale.");
+        if (settings.hasChanged()) settings.save();
         for (KeyBinding key : new KeyBinding[]{INSTANCE.previous, INSTANCE.next, INSTANCE.pledged, INSTANCE.visibility}) {
             ClientRegistry.registerKeyBinding(key);
         }
@@ -59,14 +77,6 @@ public final class MilitaryReputationHud {
         return new NBTTagCompound();
     }
 
-    private static int cardWidth(int screenWidth) { return Math.min(190, screenWidth - 32); }
-
-    private int changeRows(ScaledResolution resolution, int y) {
-        if (changeTicks == 0) return 0;
-        int room = resolution.getScaledHeight() - y - 27 - 44;
-        return Math.min(changes.tagCount(), Math.max(0, room / CHANGE_ROW_HEIGHT));
-    }
-
     private boolean draws(Minecraft client) {
         return visible && !client.gameSettings.hideGUI && client.currentScreen == null && client.thePlayer != null
                 && client.theWorld == world && factions.tagCount() != 0 && !showcase;
@@ -86,6 +96,7 @@ public final class MilitaryReputationHud {
         factions = snapshot.getTagList("Factions", 10);
         allegiance = snapshot.getString("Allegiance");
         settlement = snapshot.getString("SettlementType");
+        settlementName = snapshot.getString("SettlementName");
         settlementFaction = snapshot.getString("SettlementFaction");
         showcase = snapshot.getBoolean("Showcase");
         EventRenderPlatoonInfo.updateAllegiance(current, allegiance);
@@ -127,50 +138,110 @@ public final class MilitaryReputationHud {
     public void render(RenderGameOverlayEvent.Post event) {
         Minecraft client = Minecraft.getMinecraft();
         if (event.type != RenderGameOverlayEvent.ElementType.TEXT || client.theWorld != world) return;
-        if (!settlement.isEmpty() && !client.gameSettings.hideGUI && client.currentScreen == null) {
-            FontRenderer font = client.fontRenderer;
-            String name = I18n.format("gvc.military.gui.site." + settlement);
-            String label = I18n.format("gvc.atlas.settlement_hud", name, settlementFaction);
-            int available = draws(client) && BossStatus.statusBarTime <= 0
-                    ? (event.resolution.getScaledWidth() - cardWidth(event.resolution.getScaledWidth())) / 2 - 10
-                    : event.resolution.getScaledWidth() - 10;
-            int y = font.getStringWidth(label) > available && draws(client) && BossStatus.statusBarTime <= 0
-                    ? 36 + changeRows(event.resolution, 6) * CHANGE_ROW_HEIGHT : 5;
-            font.drawStringWithShadow(font.trimStringToWidth(label, event.resolution.getScaledWidth() - 10), 5, y, 0xEEEBDD);
-        }
-        if (!draws(client)) return;
-        NBTTagCompound faction = factions.getCompoundTagAt(index);
+        int screenW = event.resolution.getScaledWidth(), screenH = event.resolution.getScaledHeight();
         FontRenderer font = client.fontRenderer;
-        int width = cardWidth(event.resolution.getScaledWidth());
-        int x = (event.resolution.getScaledWidth() - width) / 2;
-        int y = BossStatus.statusBarTime > 0 ? 27 : 6;
-        int color = 0xFF000000 | faction.getInteger("Color");
+        boolean draw = draws(client);
+        float scale = Math.min(interfaceScale, (screenW - 18) / (float)WIDTH);
+        int top = BossStatus.statusBarTime > 0 ? 27 : 7;
+        int x = 8 + Math.round((screenW - 16 - WIDTH * scale) * anchorX);
+        if (client.gameSettings.showInventoryAchievementHint && x + WIDTH * scale > screenW - 160) top = Math.max(top, 35);
+        int noticeRoom = Math.max(1, (int)((screenH / 2F - top - 5) / scale - HEIGHT) / CHANGE_ROW_HEIGHT);
+        int rows = changeTicks == 0 ? 0 : Math.min(changes.tagCount(), Math.min(3, noticeRoom));
+        int usedHeight = Math.round((HEIGHT + rows * CHANGE_ROW_HEIGHT) * scale);
+        int y = top + Math.round(Math.max(0, screenH - top - 62 - usedHeight) * anchorY);
+        if (!settlement.isEmpty() && !client.gameSettings.hideGUI && client.currentScreen == null) {
+            String name = SettlementNames.name(settlement, settlementName);
+            String label = I18n.format("gvc.atlas.settlement_hud", name, settlementFaction);
+            int labelY = draw && y < 22 && x < font.getStringWidth(label) + 8 ? y + usedHeight + 5 : 5;
+            font.drawStringWithShadow(font.trimStringToWidth(label, screenW - 10), 5, labelY, 0xEEEBDD);
+        }
+        if (!draw) return;
+        GL11.glPushMatrix();
+        GL11.glTranslatef(x, y, 0);
+        GL11.glScalef(scale, scale, 1);
+        try {
+            drawPlate(client, factions.getCompoundTagAt(index), rows);
+        } finally {
+            GL11.glPopMatrix();
+        }
+    }
+
+    private void drawPlate(Minecraft client, NBTTagCompound faction, int rows) {
+        FontRenderer font = client.fontRenderer;
         int score = faction.getInteger("Reputation");
         String value = (score > 0 ? "+" : "") + score;
-        int right = x + width - 12 - font.getStringWidth(value);
-        int rows = changeRows(event.resolution, y);
-        Gui.drawRect(x, y, x + width, y + 27 + rows * CHANGE_ROW_HEIGHT, 0xFF000000 | faction.getInteger("Secondary"));
-        Gui.drawRect(x, y, x + width, y + 1, 0xFF000000 | faction.getInteger("Accent"));
-        FactionInsignia.fromKey(faction.getString("Insignia")).draw(x + 12, y + 4, color);
-        font.drawStringWithShadow("<", x + 4, y + 4, 0xAAB9B1);
-        font.drawStringWithShadow(">", x + width - 9, y + 4, 0xAAB9B1);
-        font.drawStringWithShadow(font.trimStringToWidth(faction.getString("Name"), Math.max(0, right - x - 30)), x + 26, y + 4, color);
-        font.drawStringWithShadow(value, right, y + 4, score < 0 ? 0xE5A08E : 0xF0F4EA);
-        font.drawString(font.trimStringToWidth(faction.getString("Standing"), width - 70), x + 13, y + 15, 0xD9E1D8);
-        int meterRight = x + width - 12, meterLeft = meterRight - 48, middle = meterLeft + 24;
-        int fill = (int)Math.round(24 * Math.min(1, Math.log1p(Math.abs((double)score)) / Math.log1p(10000)));
-        Gui.drawRect(meterLeft, y + 18, meterRight, y + 21, 0xFF41504A);
-        if (score < 0) Gui.drawRect(middle - fill, y + 18, middle, y + 21, 0xFFE5A08E);
-        else if (score > 0) Gui.drawRect(middle, y + 18, middle + fill, y + 21, color);
-        Gui.drawRect(middle, y + 17, middle + 1, y + 22, 0xFFCBD9CE);
+        double travel = Math.min(1, Math.log1p(Math.abs((double)score)) / METER_LOG_LIMIT);
+        double marker = WIDTH / 2.0 + Integer.signum(score) * travel * (WIDTH / 2 - INSET - 2);
+        int alpha = Math.min(255, changeTicks * 15);
+        int noticeY = HEIGHT + 2 - Math.max(0, 2 - (CHANGE_TICKS - changeTicks));
+        drawTextures(client, marker, noticeY, rows, alpha);
+
+        FactionInsignia.fromKey(faction.getString("Insignia")).draw(11, 9, faction.getInteger("Color"));
+        int right = WIDTH - INSET;
+        int scoreX = right - font.getStringWidth(value);
+        int nameX = 29;
+        font.drawStringWithShadow(font.trimStringToWidth(faction.getString("Name"), scoreX - nameX - 6), nameX, 6, NEUTRAL);
+        font.drawStringWithShadow(value, scoreX, 6, standingColor(score));
+        String title = I18n.format(faction.getString("AlignmentTitle"));
+        font.drawString(font.trimStringToWidth(title, right - nameX), nameX, 16, 0xC0CCD3);
+
+        int captionWidth = WIDTH / 3 - INSET - 2;
+        String hostile = font.trimStringToWidth(I18n.format("gvc.atlas.hostile"), captionWidth);
+        String neutral = font.trimStringToWidth(I18n.format("gvc.atlas.neutral"), captionWidth);
+        String allied = font.trimStringToWidth(I18n.format("gvc.atlas.allied"), captionWidth);
+        font.drawString(hostile, INSET, 36, 0xEAB5AC);
+        font.drawString(neutral, (WIDTH - font.getStringWidth(neutral)) / 2, 36, 0xC5CFD7);
+        font.drawString(allied, right - font.getStringWidth(allied), 36, 0xADDCE5);
+
         for (int i = 0; i < rows; i++) {
             NBTTagCompound change = changes.getCompoundTagAt(i);
             int delta = change.getInteger("Delta");
             String amount = (delta > 0 ? "+" : "") + delta;
-            int amountX = meterRight - font.getStringWidth(amount);
-            int rowY = y + 26 + i * CHANGE_ROW_HEIGHT;
-            font.drawString(font.trimStringToWidth(change.getString("Name"), amountX - x - 19), x + 13, rowY, 0xD9E1D8);
-            font.drawString(amount, amountX, rowY, delta > 0 ? 0xA1DAA9 : 0xE5A08E);
+            int rowY = noticeY + i * CHANGE_ROW_HEIGHT + 1;
+            int amountX = WIDTH - 14 - font.getStringWidth(amount);
+            int opacity = alpha << 24;
+            font.drawString(font.trimStringToWidth(change.getString("Name"), amountX - 20), 14, rowY, opacity | NEUTRAL);
+            font.drawString(font.trimStringToWidth(I18n.format(change.getString("Reason")), WIDTH - 28),
+                    14, rowY + 9, opacity | 0xC0CCD3);
+            font.drawString(amount, amountX, rowY, opacity | standingColor(delta));
         }
+    }
+
+    private static int standingColor(int score) {
+        return score < 0 ? NEGATIVE : score > 0 ? POSITIVE : NEUTRAL;
+    }
+
+    private static void drawTextures(Minecraft client, double marker, int noticeY, int rows, int alpha) {
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT | GL11.GL_TEXTURE_BIT);
+        try {
+            GL11.glEnable(GL11.GL_TEXTURE_2D);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glDisable(GL11.GL_ALPHA_TEST);
+            GL11.glDisable(GL11.GL_DEPTH_TEST);
+            GL11.glColor4f(1, 1, 1, 1);
+            OpenGlHelper.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            client.getTextureManager().bindTexture(TEXTURE);
+            Tessellator mesh = Tessellator.instance;
+            mesh.startDrawingQuads();
+            mesh.setColorRGBA(255, 255, 255, 255);
+            drawSprite(mesh, 0, 0, WIDTH, HEIGHT, 0);
+            drawSprite(mesh, marker - MARKER_WIDTH / 2.0, 22, MARKER_WIDTH, MARKER_HEIGHT, MARKER_V);
+            mesh.setColorRGBA(255, 255, 255, alpha);
+            for (int i = 0; i < rows; i++) {
+                drawSprite(mesh, INSET, noticeY + i * CHANGE_ROW_HEIGHT, WIDTH - 2 * INSET, CHANGE_HEIGHT, CHANGE_V);
+            }
+            mesh.draw();
+        } finally {
+            GL11.glPopAttrib();
+        }
+    }
+
+    private static void drawSprite(Tessellator mesh, double x, int y, int width, int height, int textureY) {
+        double u = width / (double)ATLAS_WIDTH;
+        double vTop = textureY / (double)ATLAS_HEIGHT, vBottom = (textureY + height) / (double)ATLAS_HEIGHT;
+        mesh.addVertexWithUV(x, y + height, 0, 0, vBottom);
+        mesh.addVertexWithUV(x + width, y + height, 0, u, vBottom);
+        mesh.addVertexWithUV(x + width, y, 0, u, vTop);
+        mesh.addVertexWithUV(x, y, 0, 0, vTop);
     }
 }

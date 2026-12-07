@@ -32,6 +32,8 @@ public final class Occupation extends CampObjAndPos {
     int capturePressure;
     boolean holdBlocked;
     UUID claimant;
+    boolean captureRewardSpent;
+    final Map<UUID, Integer> captureParticipation = new LinkedHashMap<>();
     String attackingFaction = "";
     public State state = State.ACTIVE;
     private final Map<String, TraderLocation> traders = new LinkedHashMap<>();
@@ -135,6 +137,7 @@ public final class Occupation extends CampObjAndPos {
     public boolean hasBeaconService() { return beacon; }
     public boolean isUnderground() { return underground; }
     boolean capturable() { return capture; }
+    boolean captureRewardAvailable() { return isRegionalSite() && established && owner == null && !captureRewardSpent; }
     int personnelLimit(boolean patrolling) { return patrolling ? patrolLimit : garrisonLimit; }
     Collection<TraderLocation> traders() { return Collections.unmodifiableCollection(traders.values()); }
     TraderLocation trader(String key) { return traders.get(key); }
@@ -175,6 +178,12 @@ public final class Occupation extends CampObjAndPos {
         tag.setInteger("CaptureTicks", captureTicks);
         tag.setString("AttackingFaction", attackingFaction);
         if (claimant != null) tag.setString("Claimant", claimant.toString());
+        tag.setBoolean("CaptureRewardSpent", captureRewardSpent);
+        if (!captureParticipation.isEmpty()) {
+            NBTTagCompound participants = new NBTTagCompound();
+            captureParticipation.forEach((id, progress) -> participants.setInteger(id.toString(), progress));
+            tag.setTag("CaptureParticipation", participants);
+        }
         tag.setString("BeaconState", state.name());
         tag.setString("Type", type);
         tag.setInteger("Radius", radius);
@@ -246,6 +255,14 @@ public final class Occupation extends CampObjAndPos {
         result.captureTicks = Math.max(0, tag.getInteger("CaptureTicks"));
         result.attackingFaction = tag.getString("AttackingFaction");
         result.claimant = MilitaryEconomy.parseUuid(tag.getString("Claimant"));
+        result.captureRewardSpent = tag.hasKey("CaptureRewardSpent") ? tag.getBoolean("CaptureRewardSpent") : result.tenure > 0;
+        NBTTagCompound participants = tag.getCompoundTag("CaptureParticipation");
+        for (Object key : participants.func_150296_c()) {
+            UUID participant = MilitaryEconomy.parseUuid((String)key);
+            if (participant != null && result.captureParticipation.size() < 32) {
+                result.captureParticipation.put(participant, Math.max(0, participants.getInteger((String)key)));
+            }
+        }
         result.state = State.ACTIVE;
         if (tag.hasKey("BeaconState")) {
             try { result.state = State.valueOf(tag.getString("BeaconState")); }

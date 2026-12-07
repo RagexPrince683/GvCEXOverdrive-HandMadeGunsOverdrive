@@ -2,7 +2,26 @@ archivesBaseName = 'GVCOverdrive'
 ext.defaultModVersion = '1.0.0'
 apply from: rootProject.file('gradle/overdrive-version.gradle')
 
+task verifySiteLocalization {
+    def assets = file('src/main/resources/assets/gvcmob')
+    def definitions = ['sites', 'fieldworks', 'supply-sites', 'civilization-sites', 'regional-development', 'urban-sites']
+            .collect { new File(assets, "military/${it}.json") }
+    def language = new File(assets, 'lang/en_US.lang')
+    inputs.files(definitions + [language])
+    doLast {
+        def translations = language.readLines('UTF-8').findAll { it.startsWith('gvc.military.gui.site.') && it.contains('=') }
+                .collectEntries { def entry = it.split('=', 2); [(entry[0]): entry[1].trim()] }
+        def missing = definitions.collectMany { new groovy.json.JsonSlurper().parse(it) }.collect { it.id }.unique().findAll {
+            def name = translations["gvc.military.gui.site.${it}".toString()]
+            !name || name == it || name.startsWith('gvc.')
+        }
+        if (missing) throw new GradleException("Missing English settlement names for ${missing.join(', ')}")
+        logger.lifecycle("Checked English names for ${definitions.collectMany { new groovy.json.JsonSlurper().parse(it) }.size()} settlement definitions")
+    }
+}
+
 processResources {
+    dependsOn verifySiteLocalization
     def releaseVersion = project.version.toString()
     inputs.property 'gvcReleaseVersion', releaseVersion
     filesMatching('version.properties') {

@@ -42,6 +42,8 @@ public final class MilitaryConfig {
     public static int regionSize, siteSpacing, siteDensity, influenceStrength, spawnBuffer, reinforcementPercent;
     public static boolean fieldworks, borderWorks, factionRoads;
     public static int minorSiteSpacing, minorSitePercent, townSpacing, townPercent, developmentBonus;
+    static boolean crewNuclearWeapons;
+    static int crewReserveDelay;
     public static boolean groundVehicles, autoCrewAtSites, operateGroundVehicles, captureGroundVehicles, infantryTransport;
     public static boolean crewDirectFire, crewIndirectFire, crewGuidedFire, crewReassignment;
     public static int crewDecisionInterval, crewReplacementTicks, crewTargetRange, crewRouteInterval, crewRouteNodes, crewRoutesPerTick;
@@ -53,6 +55,9 @@ public final class MilitaryConfig {
     static int recognitionInfluence, recognitionWitnessRange;
     static float recognitionTerritory, recognitionNearby, recognitionWitness;
     static int fastTravelCooldown, fastTravelCombat;
+    static float familiarityDecay, familiarityMinimum;
+    static int outpostInfluence, installationInfluence, cityInfluence;
+    static float alliedLoss, friendlyLoss, hostileGain, captureStartLoss, captureFinishLoss;
     static boolean fastTravelDiscovery;
     public static int borderPercent, roadLength, roadsPerHub;
     public static int weaponLoot, ammunitionLoot, supplyLoot, reinforcementLootCooldown;
@@ -100,10 +105,24 @@ public final class MilitaryConfig {
         reputationPerKill = config.getInt("reputationPerHostileKill", RECRUITMENT, 1, 0, 20,
                 "Base reputation earned with factions that oppose the defeated unit's faction.");
         String reputation = "Military.Reputation";
+        AlignmentTitles.configure(config.get(reputation, "alignmentTitleThresholds", AlignmentTitles.DEFAULT_THRESHOLDS,
+                "Twelve ascending title thresholds. Keep the fifth at 0 and sixth at 1.").getIntList());
         frontierReputation = config.getFloat("territorialKillMultiplier", reputation, 2F, 1F, 5F,
                 "Multiply kill gains for war opponents involved in the local territorial conflict.");
-        recognitionInfluence = config.getInt("territorialInfluenceDistance", reputation, 48, 0, 512,
+        recognitionInfluence = config.getInt("borderInfluenceBlocks", reputation, 512, 0, 4096,
                 "Distance beyond a controlled settlement or regional border that can recognize enemy kills.");
+        outpostInfluence = config.getInt("outpostInfluenceBlocks", reputation, 256, 0, 4096, "Military influence beyond small site boundaries.");
+        installationInfluence = config.getInt("installationInfluenceBlocks", reputation, 768, 0, 4096, "Military influence beyond major installation boundaries.");
+        cityInfluence = config.getInt("cityInfluenceBlocks", reputation, 1024, 0, 4096, "Military influence beyond city boundaries.");
+        alliedLoss = config.getFloat("alliedAggressionMultiplier", reputation, .5F, 0, 1, "Third-party penalties for attacking a close ally (diplomacy +60 or higher).");
+        friendlyLoss = config.getFloat("friendlyAggressionMultiplier", reputation, .25F, 0, 1, "Third-party penalties for attacking a friendly faction (diplomacy above zero).");
+        hostileGain = config.getFloat("hostileRewardMultiplier", reputation, 1, 0, 5, "Third-party rewards for actions against factions at war.");
+        captureStartLoss = config.getFloat("captureStartPenaltyMultiplier", reputation, .3F, 0, 5, "Direct capture initiation penalty as a fraction of site value.");
+        captureFinishLoss = config.getFloat("captureCompletionPenaltyMultiplier", reputation, .2F, 0, 5, "Direct capture completion penalty as a fraction of site value.");
+        for (SiteSignificance kind : SiteSignificance.values()) {
+            kind.captureReward = config.getInt(kind.id + "CaptureValue", "Military.CaptureReputation",
+                    kind.defaultReward, 0, 10000, "Base capture reward and value used to scale aggression penalties.");
+        }
         recognitionWitnessRange = config.getInt("witnessRange", reputation, 24, 0, 96,
                 "Maximum distance for military witnesses. Zero disables witnesses.");
         recognitionTerritory = config.getFloat("controlledTerritoryMultiplier", reputation, 1.25F, .1F, 5F,
@@ -145,6 +164,10 @@ public final class MilitaryConfig {
         groundVehicles = config.getBoolean("enabled", "Military.GroundVehicles", true, "Enable the optional MCHeli Overdrive ground vehicle integration.");
         autoCrewAtSites = config.getBoolean("siteCrews", "Military.GroundVehicles", true, "Staff eligible new faction site vehicles with real faction personnel.");
         operateGroundVehicles = config.getBoolean("crewControls", "Military.GroundVehicles", true, "Allow autonomous operation of native MCHeli ground vehicles.");
+        crewNuclearWeapons = config.getBoolean("allowNpcNuclearWeapons", "Military.GroundVehicles", false,
+                "Allow GVCO crews to select nuclear weapons on compatible vehicles.");
+        crewReserveDelay = config.getInt("npcReserveRefillTicks", "Military.GroundVehicles", 240, 0, 72000,
+                "Extra wait to refill a GVCO crew's fully depleted weapon reserves, before its normal reload. Zero disables replenishment.");
         captureGroundVehicles = config.getBoolean("capture", "Military.GroundVehicles", true, "Allow players to claim intact unassigned vehicles.");
         infantryTransport = config.getBoolean("infantryTransport", "Military.GroundVehicles", true, "Allow player groups and site patrols to use available passenger seats.");
         crewDirectFire = config.getBoolean("directFire", "Military.GroundVehicles", true, "Allow occupied native gun and unguided rocket stations to engage in direct fire.");
@@ -202,7 +225,12 @@ public final class MilitaryConfig {
         cinderVehiclePatrolChance = config.getInt("cinderVehiclePatrolPercent", regions, 16, 0, 100, "Vehicle patrol chance in Cinder territory.");
         atlasDiscovery = config.getBoolean("atlasDiscoveryRequired", regions, true, "Require visiting a chart sector before it is visible on the atlas.");
         String travel = "Military.Travel";
-        fastTravelCooldown = config.getInt("cooldownTicks", travel, 1200, 0, 72000, "Delay between settlement trips.");
+        int legacyTravelCooldown = config.hasKey(travel, "cooldownTicks") ? config.getInt("cooldownTicks", travel, 1200, 0, 1728000,
+                "Legacy travel cooldown. Use baseCooldownTicks to change the current default.") : 1200;
+        fastTravelCooldown = config.getInt("baseCooldownTicks", travel, legacyTravelCooldown == 1200 ? 36000 : legacyTravelCooldown,
+                0, 1728000, "Base delay between settlement trips in ticks.");
+        familiarityDecay = config.getFloat("familiarityDecayPerVisit", travel, .9F, 0, 1, "Fraction of the cooldown above the minimum retained after each successful visit.");
+        familiarityMinimum = config.getFloat("minimumCooldownMultiplier", travel, .1F, 0, 1, "Minimum cooldown as a fraction of the base.");
         fastTravelCombat = config.getInt("combatLockTicks", travel, 240, 0, 7200,
                 "Time after dealing or taking combat damage before travel. Zero allows travel in combat.");
         fastTravelDiscovery = config.getBoolean("requireDiscovery", travel, false, "Require the settlement to have been visited before travelling there.");

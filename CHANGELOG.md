@@ -236,3 +236,13 @@ Give random infantry time before they engage, use lighter regional encounter gro
 2026-12-06 23:25 — Add territorial recognition and settlement navigation
 
 Use current territorial influence and witnesses for positive combat reputation. Open the regional map without an atlas, display explored terrain and political overlays, and allow settlement travel based on current standing. Add optional JourneyMap 6 overlays and faction radar icons. Expand personnel rosters and trader catalogs for larger displays and add direct trade page navigation.
+
+2026-12-07 01:30 — Expand settlement travel, influence, and alignment
+
+Major sites use server-validated travel with a shared cooldown and familiarity per destination. The Field Atlas identifies travel restrictions, shows military influence, and provides searchable settlement and capture views. Combat and capture use direct diplomacy, territorial recognition, and witnesses. Capture declarations carry immediate penalties, and qualifying captures award reputation once. English settlement names and faction alignment titles appear across the Atlas, trade, recruitment, and the redesigned HUD.
+
+GVCO-controlled vehicle crews skip nuclear ammunition by default, wait to refill exhausted reserves, and use shared contacts to aim artillery at groups. The matching MCHeli Overdrive integration retains each vehicle's native firing and reload behavior.
+
+2026-12-07 09:07 — Streamline the faction reputation HUD
+
+Use smooth textures for the compact faction panel, continuous reputation scale, position marker, and recent-change notices. Keep the faction insignia, alignment title, and signed score together and label the scale from Hostile through Neutral to Allied.

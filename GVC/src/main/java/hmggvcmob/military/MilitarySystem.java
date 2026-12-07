@@ -130,6 +130,11 @@ public final class MilitarySystem implements IGuiHandler {
     }
 
     @SubscribeEvent
+    public void projectileJoined(net.minecraftforge.event.entity.EntityJoinWorldEvent event) {
+        if (!event.world.isRemote && MilitaryVehicles.blockLegacyNuclearProjectile(event.entity)) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
     public void playerLogin(cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent event) {
         if (event.player instanceof EntityPlayerMP) MilitaryNetwork.syncAllegiance((EntityPlayerMP)event.player);
     }

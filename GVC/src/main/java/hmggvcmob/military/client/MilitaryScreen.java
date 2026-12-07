@@ -727,7 +727,7 @@ public final class MilitaryScreen extends GuiContainer {
             if (faction != null) FactionInsignia.fromKey(faction.getString("Insignia")).draw(12, 47, faction.getInteger("Color"));
             title(factionName, 27, 49, 121, MUTED);
             if (faction != null) {
-                title(label("faction_score", faction.getString("Standing"), number(faction.getInteger("Score"))), RIGHT, 47, 125, MUTED);
+                title(label("faction_score", I18n.format(faction.getString("AlignmentTitle")), number(faction.getInteger("Score"))), RIGHT, 47, 125, MUTED);
             }
         }
         if (rows.tagCount() == 0) {
@@ -979,7 +979,9 @@ public final class MilitaryScreen extends GuiContainer {
         void draw(int x, int y) {
             boolean selling = serviceTab == MilitaryContainer.SELL;
             int detail = detailX(), width = columnWidth(), rowLimit = Math.min(pageSize(), offers().tagCount());
-            title(label(selling ? "trade_accepted" : "trade_inventory"), 12, 73, gridWidth() - 4, MUTED);
+            int labelWidth = gridWidth() / 2;
+            title(label(selling ? "trade_accepted" : "trade_inventory"), 12, 73, labelWidth - 4, MUTED);
+            title(I18n.format(snapshot.getString("AlignmentTitle")), 12 + labelWidth, 73, gridWidth() - labelWidth - 4, GOLD);
             title(label("trade_balance", number(snapshot.getLong("Currency"))), detail + 2, 73, 118, GOLD);
             title(label("trade_pack"), detail + 2, 84, 118, MUTED);
             if (search != null && search.getText().isEmpty() && !search.isFocused()) title(label("trade_search"), 15, 54, gridWidth() - 15, MUTED);
