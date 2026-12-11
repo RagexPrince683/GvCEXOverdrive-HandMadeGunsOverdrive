@@ -376,7 +376,7 @@ With the matching MCHeli Overdrive build, GVCO crew operators skip nuclear-class
 
 ### Custom factions
 
-Edit the server’s `config/gvc-military/factions.json` array and restart. Preserve IDs across saves. The `camp` property chooses an existing beacon appearance. A new faction keeps its own identity for standings, treaties, trader offers, and reinforcement presets. Add custom IDs to `factionRelations` to define alliances or opposition and assign the same ID to a unit preset. Set its preferred climates and create regional sites using the new ID.
+Edit the server’s `config/gvc-military/factions.json` array and restart. Preserve IDs across saves. The `camp` property chooses an existing beacon appearance. A new faction keeps its own identity for standings, treaties, trader offers, and reinforcement presets. Add custom IDs to `factionRelations` to define alliances or opposition and assign the same ID to a unit preset. Set its preferred climates in `biomes` and permitted secondary climates in `secondaryBiomes`, and create regional sites using the new ID. These lists govern natural generation and do not constrain occupation or conquest. The default `Military.Regions.homelandSizeChunks` is 36 for unassigned territory. Existing homeland assignments and discovered Atlas sectors keep their saved grid. See the [faction design and geography guide](factions.md) for the default matrix, climates and heraldry.
 
 Set `troopSkillWeights` in a faction definition to five weights in Recruit-to-Elite order. The weights apply around each unit's default skill tier. Set `skillTier` from 1 to 5 in a unit preset to fix the skill of its organized troops. Random encounters choose skill separately. `Military.TroopSkill` contains the reaction, aim error and extra dispersion multipliers. `Military.Regions` contains the encounter grace and range limits. `Military.Territory` sets the influence radii. `Military.Reputation` controls witness detection range and reward multipliers.
 
@@ -493,3 +493,5 @@ In **Personnel**, select a casualty in Unit Details and choose **Remove casualty
 | `military.recruitment.vehicleCrewSigningCost` | 35 | Additional coins per newly hired crew member. |
 | `military.recruitment.vehicleCrewCapabilityPricePercent` | 100 | Multiplier for the one-time vehicle capability surcharge. |
 | `military.upkeep.vehicleCrewCapabilityUpkeepPercent` | 100 | Multiplier for the capability portion of a crew member's upkeep. Each crew member also receives two extra coins per interval. |
+
+The [architecture guide](architecture.md) lists the construction and furnishing items, facility designs, and how unfinished legacy plans resume.

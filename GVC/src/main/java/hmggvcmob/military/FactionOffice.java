@@ -262,7 +262,8 @@ final class FactionOffice {
     }
 
     static void read(MilitaryEconomy economy, NBTTagCompound tag) {
-        MilitaryRelations.clearPlayerFactions();
+        economy.revisedDiplomacy = tag.getBoolean("RevisedDiplomacy");
+        MilitaryRelations.useWorldRelations(economy.revisedDiplomacy);
         NBTTagList profiles = tag.getTagList("PlayerFactions", 10);
         for (int i = 0; i < profiles.tagCount(); i++) {
             NBTTagCompound row = profiles.getCompoundTagAt(i);
@@ -295,6 +296,7 @@ final class FactionOffice {
     }
 
     static void write(MilitaryEconomy economy, NBTTagCompound tag) {
+        tag.setBoolean("RevisedDiplomacy", economy.revisedDiplomacy);
         NBTTagList profiles = new NBTTagList();
         for (String id : MilitaryRelations.factions()) {
             if (!MilitaryRelations.dynamic(id)) continue;
@@ -317,7 +319,7 @@ final class FactionOffice {
         row.setString("Name", faction.name);
         row.setString("Doctrine", faction.doctrineId);
         row.setString("Uniform", faction.uniform);
-        row.setString("Insignia", faction.insignia);
+        MilitaryRelations.describeIdentity(row, faction.id);
         row.setInteger("Color", faction.color);
         row.setInteger("Accent", faction.accentColor);
         row.setString("CivilianPolicy", faction.civilianPolicy.name());
@@ -358,6 +360,8 @@ final class FactionOffice {
             NBTTagCompound choice = new NBTTagCompound();
             choice.setString("Id", source);
             choice.setString("Name", MilitaryRelations.displayName(source));
+            choice.setInteger("Color", MilitaryRelations.color(source));
+            MilitaryRelations.describeIdentity(choice, source);
             sources.appendTag(choice);
         }
         screen.setTag("CrewSources", sources);
@@ -367,6 +371,8 @@ final class FactionOffice {
             NBTTagCompound row = new NBTTagCompound();
             row.setString("Id", other);
             row.setString("Name", MilitaryRelations.displayName(other));
+            row.setInteger("Color", MilitaryRelations.color(other));
+            MilitaryRelations.describeIdentity(row, other);
             row.setString("State", MilitaryRelations.disposition(founded, other));
             diplomacy.appendTag(row);
         }

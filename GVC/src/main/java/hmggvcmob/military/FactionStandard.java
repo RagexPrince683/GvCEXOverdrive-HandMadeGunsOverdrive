@@ -22,13 +22,16 @@ import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.MathHelper;
 import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
+import hmggvcmob.world.WorldSavedData_Flag;
+import java.util.UUID;
 import net.minecraft.world.IBlockAccess;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public final class FactionStandard extends BlockContainer {
-    private static final String[] STYLE = {"flag", "banner", "emblem"};
+    public static final int FLAG = 0, BANNER = 1, EMBLEM = 2, WALL_FLAG = 3;
+    private static final String[] STYLE = {"flag", "banner", "emblem", "wall_flag"};
     private static final FactionStandard BLOCK = new FactionStandard();
 
     private FactionStandard() {
@@ -53,7 +56,7 @@ public final class FactionStandard extends BlockContainer {
         for (int i = 0; i < factions.length; i++) {
             for (int style = 0; style < STYLE.length; style++) {
                 ItemStack pigment = new ItemStack(Items.dye, 1, dyes[i]);
-                Object support = style == 0 ? Items.stick : style == 1 ? Items.string : Items.iron_ingot;
+                Object support = style == FLAG ? Items.stick : style == BANNER ? Items.string : style == WALL_FLAG ? Items.leather : Items.iron_ingot;
                 GameRegistry.addShapelessRecipe(stack(factions[i], style),
                         new ItemStack(Blocks.wool, 1, net.minecraftforge.oredict.OreDictionary.WILDCARD_VALUE), pigment, support);
             }
@@ -80,14 +83,25 @@ public final class FactionStandard extends BlockContainer {
     @Override public AxisAlignedBB getCollisionBoundingBoxFromPool(World world, int x, int y, int z) { return null; }
     @Override public TileEntity createNewTileEntity(World world, int metadata) { return new StandardTile(); }
 
+    @Override public int onBlockPlaced(World world, int x, int y, int z, int side, float hitX, float hitY, float hitZ, int metadata) {
+        if ((metadata == WALL_FLAG || metadata == BANNER) && side >= 2 && side <= 5) {
+            return metadata | (side - 2) << 2;
+        }
+        return metadata;
+    }
+
     @Override public void onBlockPlacedBy(World world, int x, int y, int z, EntityLivingBase placer, ItemStack item) {
         if (world.isRemote) return;
         String faction = faction(item);
-        int style = MathHelper.clamp_int(item.getItemDamage(), 0, 2);
+        int style = MathHelper.clamp_int(item.getItemDamage(), FLAG, WALL_FLAG);
         StandardTile tile = at(world, x, y, z);
         if (tile == null) return;
-        tile.paint(faction, placer instanceof EntityPlayer ? placer.getUniqueID() : null, style,
-                MathHelper.floor_double(placer.rotationYaw * 4 / 360 + .5) & 3);
+        int rotation = MathHelper.floor_double(placer.rotationYaw * 4 / 360 + .5) & 3;
+        if (style == WALL_FLAG || style == BANNER) {
+            int[] facing = {2, 0, 3, 1};
+            rotation = facing[world.getBlockMetadata(x, y, z) >> 2];
+        }
+        tile.paint(faction, placer instanceof EntityPlayer ? placer.getUniqueID() : null, style, rotation);
     }
 
     @Override public ArrayList<ItemStack> getDrops(World world, int x, int y, int z, int metadata, int fortune) {
@@ -119,24 +133,57 @@ public final class FactionStandard extends BlockContainer {
     }
 
     static void place(World world, Occupation post, int rotation, int[]... candidates) {
-        if (post.faction().isEmpty()) return;
+        post.standard = place(world, post, rotation, FLAG, candidates);
+    }
+
+    static void placeBanner(World world, Occupation post, int rotation, int[]... candidates) {
+        post.standardBanner = place(world, post, rotation, BANNER, candidates);
+    }
+
+    private static int[] place(World world, Occupation post, int rotation, int style, int[][] candidates) {
+        if (post.faction().isEmpty()) return new int[0];
         for (int[] candidate : candidates) {
             int x = candidate[0], y = candidate[1], z = candidate[2];
             if (!world.isAirBlock(x, y, z) || !world.getBlock(x, y - 1, z).getMaterial().isSolid()) continue;
-            if (!world.setBlock(x, y, z, BLOCK, 0, 2)) continue;
+            if (y >= world.getActualHeight() - 2 || !world.isAirBlock(x, y + 1, z)
+                    || !world.setBlock(x, y, z, BLOCK, style, 2)) continue;
             StandardTile tile = at(world, x, y, z);
             if (tile == null) continue;
-            tile.paint(post.faction(), post.owner, 0, rotation);
-            post.standard = candidate;
-            return;
+            tile.settlement = post.id;
+            tile.paint(post.faction(), post.owner, style, rotation);
+            tile.markDirty();
+            return candidate;
         }
+        return new int[0];
     }
 
     static void update(World world, Occupation post) {
-        if (post.standard.length != 3) return;
-        if (!world.getChunkProvider().chunkExists(post.standard[0] >> 4, post.standard[2] >> 4)) return;
-        StandardTile tile = at(world, post.standard[0], post.standard[1], post.standard[2]);
-        if (tile != null) tile.paint(post.faction(), post.owner, tile.style, tile.rotation);
+        updateAt(world, post, post.standard);
+        updateAt(world, post, post.standardBanner);
+    }
+
+    private static void updateAt(World world, Occupation post, int[] point) {
+        if (point.length != 3 || !world.getChunkProvider().chunkExists(point[0] >> 4, point[2] >> 4)) return;
+        StandardTile tile = at(world, point[0], point[1], point[2]);
+        if (tile == null || tile.settlement != null && !post.id.equals(tile.settlement)) return;
+        if (tile.settlement == null) {
+            tile.settlement = post.id;
+            tile.markDirty();
+        }
+        tile.paint(post.faction(), post.owner, tile.style, tile.rotation);
+    }
+
+    static void loaded(World world, StandardTile tile) {
+        if (tile.settlement == null) return;
+        Occupation post = WorldSavedData_Flag.get(world).byId(tile.settlement);
+        if (post != null && (post.faction().isEmpty() || MilitaryRelations.isFaction(post.faction()))
+                && (isTile(post.standard, tile) || isTile(post.standardBanner, tile))) {
+            tile.paint(post.faction(), post.owner, tile.style, tile.rotation);
+        }
+    }
+
+    private static boolean isTile(int[] point, StandardTile tile) {
+        return point.length == 3 && point[0] == tile.xCoord && point[1] == tile.yCoord && point[2] == tile.zCoord;
     }
 
     private static StandardTile at(World world, int x, int y, int z) {
@@ -151,21 +198,28 @@ public final class FactionStandard extends BlockContainer {
         }
         @Override public int getMetadata(int metadata) { return metadata; }
         @Override public String getItemStackDisplayName(ItemStack item) {
-            return StatCollector.translateToLocalFormatted("gvc.standard." + STYLE[MathHelper.clamp_int(item.getItemDamage(), 0, 2)],
+            return StatCollector.translateToLocalFormatted("gvc.standard." + STYLE[MathHelper.clamp_int(item.getItemDamage(), FLAG, WALL_FLAG)],
                     MilitaryRelations.displayName(faction(item)));
         }
         @Override public int getColorFromItemStack(ItemStack stack, int pass) { return MilitaryRelations.color(faction(stack)); }
     }
 
     public static final class StandardTile extends TileEntity {
-        public String faction = MilitaryRelations.INDEPENDENT;
+        public String faction = MilitaryRelations.INDEPENDENT, insignia = "independent";
+        public boolean custom;
+        private UUID settlement;
         public int style, rotation, color = 0x899CA8, accent = 0xE4D6AA;
 
-        void paint(String faction, java.util.UUID owner, int style, int rotation) {
+        void paint(String faction, UUID owner, int style, int rotation) {
             String identity = MilitaryRelations.isFaction(faction) ? faction : MilitaryRelations.INDEPENDENT;
             int primary = TerritoryAtlas.powerColor(identity, owner), trim = TerritoryAtlas.powerAccent(identity, owner);
-            if (identity.equals(this.faction) && style == this.style && rotation == this.rotation && primary == color && trim == accent) return;
+            String design = MilitaryRelations.insignia(identity);
+            boolean player = MilitaryRelations.dynamic(identity) || MilitaryRelations.INDEPENDENT.equals(identity) && owner != null;
+            if (identity.equals(this.faction) && design.equals(insignia) && player == custom && style == this.style
+                    && rotation == this.rotation && primary == color && trim == accent) return;
             this.faction = identity;
+            insignia = design;
+            custom = player;
             this.style = style;
             this.rotation = rotation;
             color = primary;
@@ -177,8 +231,12 @@ public final class FactionStandard extends BlockContainer {
         @Override public void readFromNBT(NBTTagCompound tag) {
             super.readFromNBT(tag);
             faction = tag.getString("Faction");
-            style = tag.getInteger("Style");
-            rotation = tag.getInteger("Rotation");
+            if (faction.isEmpty()) faction = MilitaryRelations.INDEPENDENT;
+            insignia = tag.hasKey("Insignia") ? tag.getString("Insignia") : MilitaryRelations.insignia(faction);
+            custom = tag.hasKey("Custom") ? tag.getBoolean("Custom") : faction.startsWith("player_");
+            settlement = MilitaryEconomy.parseUuid(tag.getString("Settlement"));
+            style = MathHelper.clamp_int(tag.getInteger("Style"), FLAG, WALL_FLAG);
+            rotation = tag.getInteger("Rotation") & 3;
             color = tag.getInteger("Color");
             accent = tag.getInteger("Accent");
         }
@@ -186,6 +244,9 @@ public final class FactionStandard extends BlockContainer {
         @Override public void writeToNBT(NBTTagCompound tag) {
             super.writeToNBT(tag);
             tag.setString("Faction", faction);
+            tag.setString("Insignia", insignia);
+            tag.setBoolean("Custom", custom);
+            if (settlement != null) tag.setString("Settlement", settlement.toString());
             tag.setInteger("Style", style);
             tag.setInteger("Rotation", rotation);
             tag.setInteger("Color", color);
@@ -203,7 +264,7 @@ public final class FactionStandard extends BlockContainer {
         }
 
         @Override public AxisAlignedBB getRenderBoundingBox() {
-            return AxisAlignedBB.getBoundingBox(xCoord, yCoord, zCoord, xCoord + 1, yCoord + 1.6, zCoord + 1);
+            return AxisAlignedBB.getBoundingBox(xCoord, yCoord, zCoord, xCoord + 1, yCoord + 1.85, zCoord + 1);
         }
     }
 }

@@ -106,8 +106,7 @@ public final class JourneyMapIntegration {
             EntityMilitaryUnit unit = (EntityMilitaryUnit)entity;
             String faction = unit.faction();
             if (faction.isEmpty()) return;
-            ResourceLocation image = icons.computeIfAbsent(faction, id -> new ResourceLocation("gvcmob",
-                    "textures/gui/map/radar/" + FactionInsignia.fromKey(MilitaryRelations.insignia(id)).name().toLowerCase(java.util.Locale.ROOT) + ".png"));
+            ResourceLocation image = icons.computeIfAbsent(faction, id -> FactionInsignia.map(MilitaryRelations.insignia(id)));
             bridge.entityIcon.invoke(wrapped, image);
             bridge.entityColor.invoke(wrapped, MilitaryRelations.color(faction));
         } catch (ReflectiveOperationException failure) {

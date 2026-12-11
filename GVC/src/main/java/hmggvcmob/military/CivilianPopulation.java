@@ -75,8 +75,8 @@ final class CivilianPopulation {
         if (MilitaryConfig.civilianRegionCap == 0) return 0;
         MilitaryRegions regions = MilitaryRegions.get(world);
         long key = regions.key(world, post.flagPos[0], post.flagPos[2]);
-        int width = regions.width(), radius = width * 5 / 8 + 1;
-        int x = MilitaryRegions.x(key) * width + width / 2, z = MilitaryRegions.z(key) * width + width / 2;
+        int radius = regions.width(key) * 5 / 8 + 1;
+        int x = regions.centerX(key), z = regions.centerZ(key);
         int room = MilitaryConfig.civilianRegionCap;
         for (Occupation neighbor : data.inBounds(x - radius, z - radius, x + radius, z + radius)) {
             if (regions.key(world, neighbor.flagPos[0], neighbor.flagPos[2]) != key) continue;

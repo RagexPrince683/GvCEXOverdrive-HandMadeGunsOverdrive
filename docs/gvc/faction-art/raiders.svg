@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="155" viewBox="0 0 640 155">
+  <title>Cinder Raiders — Gilded pigman gate seal</title>
+  <svg id="insignia" x="0" y="0" width="128" height="128" viewBox="0 0 100 100">
+    <title>Primary emblem</title>
+    <path d="M19 84V47H9V17h13v10h14V12h12v12h5V12h12v15h13V17h13v30H81v37L50 98Z" fill="#36192a" stroke="#f4be46" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M18 39h64v7H18ZM31 85h38l-19 10Z" fill="#ab293f"/>
+    <g transform="translate(2 5) scale(0.96)">
+    <path d="M23 37 8 20l-4 8 4 26 16 12 3 13 13 9h20l13-9 3-13 16-12 4-26-4-8-15 17-8-9H31Z" fill="#d39078" stroke="#321c2b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M8 28l15 16-1 17-11-12zM92 28 77 44l1 17 11-12zM30 52 44 50 40 67 26 66Z M70 52 56 50 60 67 74 66Z" fill="#af5c57"/>
+    <path d="M24 42h17v9H27zM59 42h17l-3 9H59z" fill="#321c2b"/>
+    <rect x="30" y="47" width="8" height="3" rx="0" fill="#ffce57"/>
+    <rect x="62" y="47" width="8" height="3" rx="0" fill="#ffce57"/>
+    <path d="M33 56h34v17L60 80H40l-7-7z" fill="#edb197" stroke="#321c2b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M39 61h8v8h-8zM53 61h8v8h-8z" fill="#321c2b"/>
+    <path d="M25 57q-1 19 13 22l-3-20-4 9zM75 57q1 19-13 22l3-20 4 9z" fill="#ffce57" stroke="#321c2b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <path d="M50.00,6.00 52.72,15.28 62.00,18.00 52.72,20.72 50.00,30.00 47.28,20.72 38.00,18.00 47.28,15.28Z" fill="#f4be46"/>
+    <path d="M45 13h10v10H45z" fill="#fff6d9"/>
+  </svg>
+  <text x="0" y="145" font-family="sans-serif" font-size="10">Primary emblem</text>
+  <svg id="military" x="150" y="5" width="64" height="64" viewBox="0 0 100 100">
+    <title>Military badge</title>
+    <path d="M4 27 15 8l15 15h40L85 8l11 19v49L50 94 4 76Z" fill="#821b34" stroke="#151820" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="translate(0 -2) scale(1)">
+    <path d="M23 37 8 20l-4 8 4 26 16 12 3 13 13 9h20l13-9 3-13 16-12 4-26-4-8-15 17-8-9H31Z" fill="#d39078" stroke="#321c2b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M8 28l15 16-1 17-11-12zM92 28 77 44l1 17 11-12zM30 52 44 50 40 67 26 66Z M70 52 56 50 60 67 74 66Z" fill="#af5c57"/>
+    <path d="M24 42h17v9H27zM59 42h17l-3 9H59z" fill="#321c2b"/>
+    <rect x="30" y="47" width="8" height="3" rx="0" fill="#ffce57"/>
+    <rect x="62" y="47" width="8" height="3" rx="0" fill="#ffce57"/>
+    <path d="M33 56h34v17L60 80H40l-7-7z" fill="#edb197" stroke="#321c2b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M39 61h8v8h-8zM53 61h8v8h-8z" fill="#321c2b"/>
+    <path d="M25 57q-1 19 13 22l-3-20-4 9zM75 57q1 19-13 22l3-20 4 9z" fill="#ffce57" stroke="#321c2b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </svg>
+  <text x="150" y="85" font-family="sans-serif" font-size="10">Military badge</text>
+  <svg id="icon" x="240" y="5" width="32" height="32" viewBox="0 0 100 100">
+    <title>GUI icon</title>
+    <path d="M11 9 30 20h40L89 9l8 18v51L50 96 3 78V27Z" fill="#821b34" stroke="#261725" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="translate(5 3) scale(0.9)">
+    <path d="M23 32 7 17v29l16 13v15l19 12h16l19-12V59l16-13V17L77 32 67 21H33Z" fill="#edab91"/>
+    <path d="M30 45h12v7H30zM58 45h12v7H58zM36 59h28v17H36z" fill="#381c32"/>
+    <path d="M40 63h5v7h-5zM55 63h5v7h-5z" fill="#edab91"/>
+    <path d="M26 68h9l6 10H30ZM74 68h-9l-6 10h11Z" fill="#ffce57"/>
+    </g>
+  </svg>
+  <text x="240" y="53" font-family="sans-serif" font-size="10">GUI icon</text>
+  <svg id="map" x="287" y="5" width="16" height="16" viewBox="0 0 100 100">
+    <title>Map icon</title>
+    <path d="M12 11 30 21h40l18-10 9 20v48L50 95 3 79V31Z" fill="#821b34" stroke="#111821" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="translate(10 2) scale(0.8)">
+    <g transform="translate(0 3) scale(1)">
+    <path d="M23 32 7 17v29l16 13v15l19 12h16l19-12V59l16-13V17L77 32 67 21H33Z" fill="#ffce57"/>
+    <path d="M30 45h12v7H30zM58 45h12v7H58zM36 59h28v17H36z" fill="#821b34"/>
+    <path d="M40 63h5v7h-5zM55 63h5v7h-5z" fill="#ffce57"/>
+    </g>
+    </g>
+  </svg>
+  <text x="287" y="37" font-family="sans-serif" font-size="10">Map icon</text>
+  <svg id="flag" x="329" y="0" width="120" height="72" viewBox="0 0 150 90">
+    <title>Flag</title>
+    <rect x="0" y="0" width="150" height="90" rx="0" fill="#211621"/>
+    <rect x="0" y="0" width="150" height="61" rx="0" fill="#9c193a"/>
+    <path d="M0 57h150v10H0Z" fill="#f4be46"/>
+    <rect x="0" y="53" width="150" height="6" rx="0" fill="#382131"/>
+    <g transform="translate(16 -1) scale(0.66)">
+    <path d="M23 32 7 17v29l16 13v15l19 12h16l19-12V59l16-13V17L77 32 67 21H33Z" fill="#f4be46"/>
+    <path d="M30 45h12v7H30zM58 45h12v7H58zM36 59h28v17H36z" fill="#9c193a"/>
+    <path d="M40 63h5v7h-5zM55 63h5v7h-5z" fill="#f4be46"/>
+    </g>
+  </svg>
+  <text x="329" y="88" font-family="sans-serif" font-size="10">Flag</text>
+  <svg id="banner" x="476" y="0" width="60" height="100" viewBox="0 0 60 100">
+    <title>Vertical banner</title>
+    <path d="M0 0h60v92l-8 8-11-8-11 8-11-8-11 8-8-8Z" fill="#241421"/>
+    <path d="M0 0h60v17H48v9H35v-9H25v9H12v-9H0Z" fill="#ac213c"/>
+    <g transform="translate(2 20) scale(0.56)">
+    <path d="M23 37 8 20l-4 8 4 26 16 12 3 13 13 9h20l13-9 3-13 16-12 4-26-4-8-15 17-8-9H31Z" fill="#d39078" stroke="#321c2b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M8 28l15 16-1 17-11-12zM92 28 77 44l1 17 11-12zM30 52 44 50 40 67 26 66Z M70 52 56 50 60 67 74 66Z" fill="#af5c57"/>
+    <path d="M24 42h17v9H27zM59 42h17l-3 9H59z" fill="#321c2b"/>
+    <rect x="30" y="47" width="8" height="3" rx="0" fill="#ffce57"/>
+    <rect x="62" y="47" width="8" height="3" rx="0" fill="#ffce57"/>
+    <path d="M33 56h34v17L60 80H40l-7-7z" fill="#edb197" stroke="#321c2b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M39 61h8v8h-8zM53 61h8v8h-8z" fill="#321c2b"/>
+    <path d="M25 57q-1 19 13 22l-3-20-4 9zM75 57q1 19-13 22l3-20 4 9z" fill="#ffce57" stroke="#321c2b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <path d="M30.00,70.00 32.04,76.96 39.00,79.00 32.04,81.04 30.00,88.00 27.96,81.04 21.00,79.00 27.96,76.96Z" fill="#f4be46"/>
+  </svg>
+  <text x="476" y="116" font-family="sans-serif" font-size="10">Vertical banner</text>
+  <svg id="subdued" x="566" y="5" width="64" height="64" viewBox="0 0 100 100">
+    <title>Subdued badge</title>
+    <path d="M4 27 15 8l15 15h40L85 8l11 19v49L50 94 4 76Z" fill="#3c2d34" stroke="#a2936b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="translate(0 -2) scale(1)">
+    <path d="M23 37 8 20l-4 8 4 26 16 12 3 13 13 9h20l13-9 3-13 16-12 4-26-4-8-15 17-8-9H31Z" fill="#a08f72" stroke="#3e3033" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M8 28l15 16-1 17-11-12zM92 28 77 44l1 17 11-12zM30 52 44 50 40 67 26 66Z M70 52 56 50 60 67 74 66Z" fill="#78695a"/>
+    <path d="M24 42h17v9H27zM59 42h17l-3 9H59z" fill="#3e3033"/>
+    <rect x="30" y="47" width="8" height="3" rx="0" fill="#d5ba81"/>
+    <rect x="62" y="47" width="8" height="3" rx="0" fill="#d5ba81"/>
+    <path d="M33 56h34v17L60 80H40l-7-7z" fill="#b3a182" stroke="#3e3033" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M39 61h8v8h-8zM53 61h8v8h-8z" fill="#3e3033"/>
+    <path d="M25 57q-1 19 13 22l-3-20-4 9zM75 57q1 19-13 22l3-20 4 9z" fill="#d5ba81" stroke="#3e3033" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </svg>
+  <text x="566" y="85" font-family="sans-serif" font-size="10">Subdued badge</text>
+</svg>

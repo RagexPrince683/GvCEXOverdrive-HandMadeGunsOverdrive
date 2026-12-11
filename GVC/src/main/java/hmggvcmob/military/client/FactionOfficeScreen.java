@@ -278,11 +278,18 @@ public final class FactionOfficeScreen extends GuiScreen {
             NBTTagCompound row = rows.getCompoundTagAt(i);
             int y = body + 6 + (i - offset) * 16;
             drawRect(x, y, split - 5, y + 15, i == selected ? 0xFF595643 : 0xFF353932);
-            line(row.getString("Name") + (row.getBoolean("Pending") ? " *" : ""), x + 4, y + 4, w - 5, FieldMenuStyle.INK);
+            int badge = row.hasKey("Insignia") ? 13 : 0;
+            if (badge != 0) {
+                if (page == 3) FactionInsignia.drawMilitaryBadge(row, x + 2, y + 2, 11);
+                else FactionInsignia.drawIdentity(row, x + 2, y + 2, 11);
+            }
+            line(row.getString("Name") + (row.getBoolean("Pending") ? " *" : ""), x + 4 + badge, y + 4, w - 5 - badge, FieldMenuStyle.INK);
         }
         NBTTagCompound row = selected();
         int panel = split + 8, wide = left + frameWidth - 16 - panel;
-        line(row.getString("Name"), panel, body + 10, wide, FieldMenuStyle.GOLD);
+        int badge = row.hasKey("Insignia") ? 15 : 0;
+        if (badge != 0) FactionInsignia.drawIdentity(row, panel, body + 8, 12);
+        line(row.getString("Name"), panel + badge, body + 10, wide - badge, FieldMenuStyle.GOLD);
         if (page == 1) {
             if (!row.getString("Doctrine").isEmpty()) line(row.getString("Doctrine"), panel, body + 27, wide, FieldMenuStyle.MUTED);
             if (row.getString("Id").equals(data.getString("Request")) && !data.getString("Request").isEmpty()) {

@@ -29,6 +29,7 @@ public final class MilitaryEconomy extends WorldSavedData {
     public static final long MAX_BALANCE = 9_000_000_000_000_000L;
     private static final String NAME = "GVC_MilitaryAccounts";
     private static final int HISTORY_LIMIT = 32;
+    boolean revisedDiplomacy = true;
     final NBTTagCompound diplomaticOverrides = new NBTTagCompound();
     private final Map<UUID, Account> accounts = new HashMap<>();
     private final Map<UUID, EntityMilitaryUnit> loaded = new HashMap<>();
@@ -48,6 +49,7 @@ public final class MilitaryEconomy extends WorldSavedData {
         if (data == null) {
             data = new MilitaryEconomy(NAME);
             overworld.mapStorage.setData(NAME, data);
+            data.markDirty();
         }
         return data;
     }

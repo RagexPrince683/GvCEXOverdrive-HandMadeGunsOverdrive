@@ -328,6 +328,7 @@ public final class TerritoryAtlas extends Item {
                 NBTTagCompound row = new NBTTagCompound();
                 row.setString("Name", powerName(key.faction, key.owner));
                 row.setInteger("Color", powerColor(key.faction, key.owner));
+                MilitaryRelations.describeIdentity(row, key.faction);
                 labels.appendTag(row);
                 return labels.tagCount();
             });
@@ -361,6 +362,7 @@ public final class TerritoryAtlas extends Item {
         row.setInteger("Y", post.flagPos[1]);
         row.setString("Controller", powerName(post.faction(), post.owner));
         row.setString("Faction", post.faction());
+        MilitaryRelations.describeIdentity(row, post.faction());
         row.setInteger("Color", powerColor(post.faction(), post.owner));
         row.setBoolean("Contested", post.attacked);
         row.setBoolean("TravelSite", post.travelDestination());

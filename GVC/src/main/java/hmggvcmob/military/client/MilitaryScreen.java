@@ -724,7 +724,7 @@ public final class MilitaryScreen extends GuiContainer {
         if (recruiting) {
             NBTTagCompound faction = faction(snapshot.getString("FactionId"));
             String factionName = snapshot.getString("FactionLabel");
-            if (faction != null) FactionInsignia.fromKey(faction.getString("Insignia")).draw(12, 47, faction.getInteger("Color"));
+            if (faction != null) FactionInsignia.drawIdentity(faction, 12, 47, 11);
             title(factionName, 27, 49, 121, MUTED);
             if (faction != null) {
                 title(label("faction_score", I18n.format(faction.getString("AlignmentTitle")), number(faction.getInteger("Score"))), RIGHT, 47, 125, MUTED);

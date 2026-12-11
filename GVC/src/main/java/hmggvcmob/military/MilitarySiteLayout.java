@@ -822,6 +822,18 @@ final class MilitarySiteLayout {
         aperture(-6, 0, -5, 0, 1);
         commandRoom(-inset + 1, 0, 2, -3, inset - 1);
         workbench(-inset + 1, -7, -4);
+        if (!ruined) {
+            furnishing(-inset + 1, 1, inset - 3, ArchitectureMaterials.SERVICE, 12 | ((turn + 1) & 3));
+            furnishing(-inset + 1, 1, 4, ArchitectureMaterials.MACHINE, (turn + 1) & 3);
+            furnishing(3, 1, inset - 4, ArchitectureMaterials.WORKS, 4 | (turn & 3));
+            for (int z : new int[]{-inset + 2, inset - 3}) {
+                for (int x : new int[]{-inset, inset}) {
+                    put(x, 1, z, Blocks.iron_bars);
+                    put(x, 2, z, Blocks.iron_bars);
+                    put(x, 3, z, Blocks.glowstone);
+                }
+            }
+        }
         if (inset >= 10) {
             stockRoom(3, 0, -inset, inset, 4, -5, Shape.SHED, Role.SUPPLY);
             aperture(3, 0, -7, 0, 1);

@@ -284,3 +284,21 @@ Give founders and members maximum standing with their own faction while preservi
 Generate regional land settlements as connected districts. Grade each building and approach independently, persist surveyed plots and construction progress, and resume unfinished districts as chunks become available. Use resident Forge chunks during population, including pregenerator-managed chunks. Preserve existing settlement records and their buildings.
 
 Add military, civilian, agricultural and waterfront building programs, rebuilt fieldworks, local streets, airside and vehicle facilities, and placeable furnishings. Update settlement bounds, services, population, Atlas roads and military administration as districts complete. Existing factions, capture, occupation and reinforcements continue to use the settlement registry.
+
+2026-12-11 07:19 — Give factions distinct histories, homelands and standards
+
+Connect faction origins and military traditions, including the Cinder pigman expedition, and introduce campaign diplomacy for new worlds. Set preferred and secondary climates, preserve established regions and adopt smaller homelands in newly assigned territory.
+
+Add original faction arms, formation and subdued badges, Atlas and radar icons, ensigns, flags and banners. Include editable SVG artboards and comparison sheets. Generated standards follow the settlement controller through the existing occupation record. Document faction architecture, heraldry, territorial defaults and curated reference assignments.
+
+2026-12-11 08:12 — Rebuild modular settlement architecture and interiors
+
+Build new plots with room-specific footprints, faction roof and façade traditions, public courts, working bays, field and medical shelters, and a reusable furnishing library. Add the Architecture inventory tab and survival recipes.
+
+Group new districts around civic streets and shoreline approaches. Add street markings, sidewalks, selected verge clearance and wider airstrip sections. Preserve saved routes, unfinished legacy building plans, settlement identities and capture authority.
+
+2026-12-11 15:42 — Reshape modular building exteriors and remove asphalt centerlines
+
+Use the curated Minecraft builds to shape street-facing volumes, roof profiles, overhangs and recessed entrances. Add barrel hangars, low hardened shelters, a cantilevered control cab with an attached operations wing, layered commercial frontages, stepped tower crowns and protected hospital arrivals. Retain the recorded plot dimensions and circulation paths.
+
+Remove automatic centerlines from roads, yards and runways. Existing centerline blocks use the plain asphalt texture. Crosswalks and helipad markings remain available on their dedicated variants.

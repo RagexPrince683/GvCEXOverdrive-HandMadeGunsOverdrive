@@ -150,7 +150,7 @@ public final class RegionalForces {
         int activity = Math.min(24, regions.logistics(world, key, power) * 3 + (area.contested ? 10 : 0));
         if (world.rand.nextInt(100) >= Math.min(100, MilitaryConfig.patrolChance + activity)) return;
         if (site != null && (!garrisonReady(world, site) || site.attacked)) return;
-        if (site == null && power.owner == null && !MilitarySites.eligible(power.faction, climate)) return;
+        if (site == null && power.owner == null && !MilitarySites.hasSiteInBiome(power.faction, climate)) return;
         if (power.owner != null && site == null && area.influence.getOrDefault(power, 0) < 2) return;
         int count = site == null ? danger + 1 : raiding ? MilitaryConfig.cinderFormation : Math.min(6, 3 + site.regionalValue() / 3);
         boolean deployed = site == null ? deployEncounter(world, key, x, y, z, power, count, danger)

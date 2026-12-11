@@ -210,6 +210,7 @@ public final class MilitarySystem implements IGuiHandler {
         ModularSettlements.chunkLoaded(event.world, event.getChunk());
         for (Object tile : event.getChunk().chunkTileEntityMap.values()) {
             if (tile instanceof hmggvcmob.tile.TileEntityFlag) ((hmggvcmob.tile.TileEntityFlag)tile).setFlagData();
+            else if (tile instanceof FactionStandard.StandardTile) FactionStandard.loaded(event.world, (FactionStandard.StandardTile)tile);
         }
         MilitaryRoads.chunkReady(event.world, event.getChunk().xPosition, event.getChunk().zPosition);
         for (List section : event.getChunk().entityLists) {

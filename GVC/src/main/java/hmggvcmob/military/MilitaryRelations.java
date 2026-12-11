@@ -15,6 +15,8 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.Reader;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
@@ -39,6 +41,7 @@ public final class MilitaryRelations {
     private static final Map<String, Faction> FACTIONS = new LinkedHashMap<>();
     private static final Map<String, Map<String, Integer>> RELATIONS = new HashMap<>();
     private static final Map<String, Map<String, Integer>> CONFIGURED_RELATIONS = new HashMap<>();
+    private static final Map<String, Map<String, Integer>> LEGACY_RELATIONS = new HashMap<>();
     private static final Map<String, List<String>> OPPOSITION = new HashMap<>();
     private static final NavigableMap<Integer, Standing> STANDINGS = new TreeMap<>();
     private static volatile List<String> ids = Collections.emptyList();
@@ -71,6 +74,7 @@ public final class MilitaryRelations {
                     JSON.toJson(FACTIONS.values().toArray(new Faction[0]), writer);
                 }
             }
+            JsonObject legacyProfiles = legacyProfiles();
             try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
                 JsonElement definitions = new JsonParser().parse(reader);
                 if (!definitions.isJsonArray()) throw new IllegalArgumentException("Expected a faction array");
@@ -80,7 +84,11 @@ public final class MilitaryRelations {
                     JsonElement key = fields.get("id");
                     Faction builtin = key != null && key.isJsonPrimitive() ? FACTIONS.get(key.getAsString()) : null;
                     JsonObject merged = builtin == null ? new JsonObject() : JSON.toJsonTree(builtin).getAsJsonObject();
-                    for (Map.Entry<String, JsonElement> field : fields.entrySet()) merged.add(field.getKey(), field.getValue());
+                    JsonObject oldDefaults = builtin == null || fields.has("secondaryBiomes") || !legacyProfiles.has(builtin.id)
+                            ? new JsonObject() : legacyProfiles.getAsJsonObject(builtin.id);
+                    for (Map.Entry<String, JsonElement> field : fields.entrySet()) {
+                        if (!field.getValue().equals(oldDefaults.get(field.getKey()))) merged.add(field.getKey(), field.getValue());
+                    }
                     Faction definition;
                     try {
                         definition = JSON.fromJson(merged, Faction.class);
@@ -110,8 +118,22 @@ public final class MilitaryRelations {
             FMLLog.warning("[GVC military] Cannot load factions from %s: %s", file, failure.getMessage());
         }
         ids = Collections.unmodifiableList(new ArrayList<>(FACTIONS.keySet()));
+        loadRelations(entries, false, LEGACY_RELATIONS);
+        loadRelations(entries, true, CONFIGURED_RELATIONS);
+        for (String id : ids) updateOpponents(id);
+    }
+
+    private static JsonObject legacyProfiles() throws IOException {
+        try (InputStream stream = MilitaryRelations.class.getResourceAsStream("/assets/gvcmob/military/phase5-faction-defaults.json")) {
+            if (stream == null) return new JsonObject();
+            return new JsonParser().parse(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
+        }
+    }
+
+    private static void loadRelations(String[] entries, boolean revised, Map<String, Map<String, Integer>> defaults) {
+        RELATIONS.clear();
         for (String id : ids) RELATIONS.put(id, new HashMap<>());
-        CivilizationRoster.relations();
+        CivilizationRoster.relations(revised);
         for (Faction faction : FACTIONS.values()) {
             if (faction.relations == null) continue;
             for (Map.Entry<String, Integer> relation : faction.relations.entrySet()) {
@@ -127,9 +149,8 @@ public final class MilitaryRelations {
                 FMLLog.warning("[GVC military] Invalid faction relation: %s", entry);
             }
         }
-        CONFIGURED_RELATIONS.clear();
-        RELATIONS.forEach((id, relations) -> CONFIGURED_RELATIONS.put(id, new HashMap<>(relations)));
-        for (String id : ids) updateOpponents(id);
+        defaults.clear();
+        RELATIONS.forEach((id, relations) -> defaults.put(id, new HashMap<>(relations)));
     }
 
     private static void updateOpponents(String faction) {
@@ -151,9 +172,13 @@ public final class MilitaryRelations {
     }
 
     static void clearPlayerFactions() {
+        useWorldRelations(true);
+    }
+
+    static void useWorldRelations(boolean revised) {
         FACTIONS.keySet().removeIf(MilitaryRelations::dynamicId);
         RELATIONS.clear();
-        CONFIGURED_RELATIONS.forEach((id, relations) -> RELATIONS.put(id, new HashMap<>(relations)));
+        (revised ? CONFIGURED_RELATIONS : LEGACY_RELATIONS).forEach((id, relations) -> RELATIONS.put(id, new HashMap<>(relations)));
         OPPOSITION.clear();
         UnitPresets.clearPlayerFactions();
         ids = Collections.unmodifiableList(new ArrayList<>(FACTIONS.keySet()));
@@ -478,9 +503,9 @@ public final class MilitaryRelations {
             row.setString("Name", faction.name);
             row.setString("Description", faction.description);
             row.setString("Lore", faction.lore);
-            row.setString("Biomes", String.join(", ", faction.biomes));
-            row.setString("Insignia", faction.insignia);
-            row.setBoolean("PlayerFaction", dynamic(id));
+            row.setTag("PreferredBiomes", biomeList(faction.biomes));
+            row.setTag("SecondaryBiomes", biomeList(faction.secondaryBiomes));
+            describeIdentity(row, id);
             row.setString("Doctrine", faction.doctrine);
             MilitaryVehicles.equipmentSummary(id, row);
             row.setString("Architecture", faction.architecture);
@@ -550,6 +575,17 @@ public final class MilitaryRelations {
 
     enum CivilianPolicy { ENCOURAGED, ALLOWED, DISALLOWED }
 
+    static void describeIdentity(NBTTagCompound row, String id) {
+        row.setString("Insignia", insignia(id));
+        row.setBoolean("PlayerFaction", dynamic(id));
+    }
+
+    private static NBTTagList biomeList(String[] biomes) {
+        NBTTagList result = new NBTTagList();
+        for (String biome : biomes) result.appendTag(new net.minecraft.nbt.NBTTagString(biome));
+        return result;
+    }
+
     static final class Faction {
         String id, name, description = "", camp = "contract";
         UUID founder;
@@ -557,7 +593,7 @@ public final class MilitaryRelations {
         long policyAfter;
         String insignia = "independent", architecture = "", doctrine = "", lore = "", uniform = "";
         int secondaryColor = 0x333A40, accentColor = 0xE4D6AA;
-        String[] biomes = {}, structures = {}, equipment = {}, firearmClasses = {}, recruitment = {}, quests = {}, loot = {};
+        String[] biomes = {}, secondaryBiomes = {}, structures = {}, equipment = {}, firearmClasses = {}, recruitment = {}, quests = {}, loot = {};
         int[] troopSkillWeights = {22, 56, 16, 5, 1};
         Map<String, Integer> relations = new LinkedHashMap<>();
         int regionalWeight = 8, price = 100, frontierReachPercent = 100;
@@ -574,7 +610,7 @@ public final class MilitaryRelations {
                     && description != null && description.length() <= 256 && validCampProfile(camp)
                     && validId(insignia) && architecture != null && architecture.length() <= 64
                     && doctrine != null && doctrine.length() <= 64 && lore != null && lore.length() <= 900
-                    && biomes != null && structures != null && equipment != null && firearmClasses != null
+                    && biomes != null && secondaryBiomes != null && structures != null && equipment != null && firearmClasses != null
                     && recruitment != null && quests != null && loot != null && civilianPolicy != null
                     && troopSkillWeights != null && troopSkillWeights.length == 5
                     && java.util.Arrays.stream(troopSkillWeights).allMatch(weight -> weight >= 0 && weight <= 1000)

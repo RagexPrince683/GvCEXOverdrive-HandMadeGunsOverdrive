@@ -7,7 +7,6 @@ import net.minecraft.world.ChunkCoordIntPair;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSavedData;
 
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -15,12 +14,14 @@ import java.util.Map;
 public final class MilitaryRegions extends WorldSavedData {
     private static final String NAME = "gvcoRegions";
     private static final long SALT = 0x6CC2EDE31B3FD79EL;
+    // Real region X coordinates use fewer than 30 bits across the Minecraft world.
+    private static final int NEW_GRID = 1 << 30;
     private static final int MAX_SURVEY_CACHE = 256;
     private final Map<Long, Region> regions = new LinkedHashMap<>();
     private final Map<Long, Region> surveys = new LinkedHashMap<Long, Region>(64, .75F, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<Long, Region> eldest) { return size() > MAX_SURVEY_CACHE; }
     };
-    private int width;
+    private int width, expansionWidth;
     private final java.util.Set<Long> surveyedSites = new java.util.HashSet<>();
 
     public MilitaryRegions(String name) { super(name); }
@@ -35,6 +36,10 @@ public final class MilitaryRegions extends WorldSavedData {
             data.width = MilitaryConfig.regionSize * 16;
             data.markDirty();
         }
+        if (data.expansionWidth == 0) {
+            data.expansionWidth = MilitaryConfig.regionSize * 16;
+            data.markDirty();
+        }
         return data;
     }
 
@@ -44,6 +49,9 @@ public final class MilitaryRegions extends WorldSavedData {
     }
 
     int width() { return width; }
+    int width(long key) { return newGrid(key) ? expansionWidth : width; }
+    int centerX(long key) { return x(key) * width(key) + width(key) / 2; }
+    int centerZ(long key) { return z(key) * width(key) + width(key) / 2; }
 
     boolean siteSurveyed(int x, int z) { return surveyedSites.contains(key(x, z)); }
 
@@ -54,17 +62,28 @@ public final class MilitaryRegions extends WorldSavedData {
     }
 
     long key(World world, int x, int z) {
-        double phase = (world.getSeed() & 65535L) / 4096.0;
-        double dx = warp(z, phase), dz = warp(x, phase + 7);
-        return key((int)Math.floor((x + dx) / width), (int)Math.floor((z + dz) / width));
+        long original = gridKey(world, x, z, width, 0);
+        if (width == expansionWidth || regions.containsKey(original)) return original;
+        return gridKey(world, x, z, expansionWidth, NEW_GRID);
     }
 
-    private double warp(int value, double phase) {
+    private static long gridKey(World world, int x, int z, int width, int namespace) {
+        double phase = (world.getSeed() & 65535L) / 4096.0;
+        double dx = warp(z, phase, width), dz = warp(x, phase + 7, width);
+        return key((int)Math.floor((x + dx) / width) ^ namespace, (int)Math.floor((z + dz) / width));
+    }
+
+    private static double warp(int value, double phase, int width) {
         return width * (.09 * Math.sin(value / (width * .29) + phase) + .035 * Math.sin(value / (width * .10) + phase));
     }
 
     private static long key(int x, int z) { return ChunkCoordIntPair.chunkXZ2Int(x, z); }
-    static int x(long key) { return (int)key; }
+    private static boolean newGrid(long key) {
+        int rawX = (int)key;
+        return ((rawX ^ (rawX >> 1)) & NEW_GRID) != 0;
+    }
+
+    static int x(long key) { return newGrid(key) ? (int)key ^ NEW_GRID : (int)key; }
     static int z(long key) { return (int)(key >>> 32); }
 
     Region original(World world, long key) {
@@ -83,7 +102,7 @@ public final class MilitaryRegions extends WorldSavedData {
     }
 
     private Region survey(World world, long key) {
-        int cx = x(key) * width + width / 2, cz = z(key) * width + width / 2;
+        int width = width(key), cx = centerX(key), cz = centerZ(key);
         String[] core = new String[9];
         int index = 0;
         for (int ox = -1; ox <= 1; ox++) for (int oz = -1; oz <= 1; oz++) {
@@ -99,14 +118,13 @@ public final class MilitaryRegions extends WorldSavedData {
             MilitaryRelations.Faction faction = MilitaryRelations.definition(id);
             if (!faction.enabled || faction.regionalWeight == 0 || MilitaryRelations.INDEPENDENT.equals(id)
                     || MilitaryRelations.permanentlyHostile(id) && MilitarySites.protectedStartingArea(cx, cz)) continue;
-            java.util.List<String> biomes = Arrays.asList(faction.biomes);
-            int affinity = 0;
-            for (String biome : core) {
-                if (biomes.contains(biome)) affinity += 12;
-                else if (MilitarySites.eligible(id, biome)) affinity += 2;
+            int center = MilitarySites.homelandAffinity(faction, core[4]);
+            if (center == 0) continue;
+            int affinity = center * 2;
+            for (String biome : core) affinity += MilitarySites.homelandAffinity(faction, biome);
+            for (String biome : neighbours) {
+                affinity += MilitarySites.homelandAffinity(faction, biome) * MilitaryConfig.influenceStrength / 200;
             }
-            if (affinity == 0) continue;
-            for (String biome : neighbours) if (biomes.contains(biome)) affinity += MilitaryConfig.influenceStrength / 16;
             int roll = 65 + MilitarySites.random(world, x(key), z(key), SALT ^ id.hashCode()).nextInt(81);
             if (MilitaryRelations.permanentlyHostile(id)
                     && MilitarySites.random(world, x(key), z(key), ~SALT).nextInt(13) == 0) roll *= 7;
@@ -127,7 +145,7 @@ public final class MilitaryRegions extends WorldSavedData {
     }
 
     int logistics(World world, long key, TerritorialInfluence.Power power) {
-        int cx = x(key) * width + width / 2, cz = z(key) * width + width / 2, reach = width * 5 / 8 + 1;
+        int cx = centerX(key), cz = centerZ(key), reach = width(key) * 5 / 8 + 1;
         long now = world.getTotalWorldTime();
         Map<TerritorialInfluence.Power, Integer> support = new LinkedHashMap<>();
         for (Occupation site : WorldSavedData_Flag.get(world).inBounds(cx - reach, cz - reach, cx + reach, cz + reach)) {
@@ -195,6 +213,7 @@ public final class MilitaryRegions extends WorldSavedData {
 
     @Override public void readFromNBT(NBTTagCompound root) {
         width = Math.max(192, Math.min(8192, root.getInteger("Width")));
+        expansionWidth = root.hasKey("ExpansionWidth") ? Math.max(192, Math.min(8192, root.getInteger("ExpansionWidth"))) : 0;
         regions.clear();
         surveys.clear();
         surveyedSites.clear();
@@ -215,6 +234,7 @@ public final class MilitaryRegions extends WorldSavedData {
 
     @Override public void writeToNBT(NBTTagCompound root) {
         root.setInteger("Width", width);
+        root.setInteger("ExpansionWidth", expansionWidth);
         int[] sites = new int[surveyedSites.size() * 2];
         int i = 0;
         for (long key : surveyedSites) {

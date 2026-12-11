@@ -2,7 +2,11 @@ package hmggvcmob.military.client;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.ModelRenderer;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.ResourceLocation;
+import java.util.Locale;
 import net.minecraft.client.renderer.Tessellator;
 import org.lwjgl.opengl.GL11;
 
@@ -86,11 +90,20 @@ public enum FactionInsignia {
     private static final int OUTLINE = 0x272B22;
     private final int color, accent;
     private final String[] pixels;
+    private final ResourceLocation icon, map, insignia, military, flag, banner;
 
     FactionInsignia(int color, int accent, String[] pixels) {
         this.color = color;
         this.accent = accent;
         this.pixels = pixels;
+        String name = name().toLowerCase(Locale.ROOT);
+        String base = "textures/factions/" + name;
+        icon = new ResourceLocation("gvcmob", base + "_icon.png");
+        map = new ResourceLocation("gvcmob", "textures/gui/map/radar/" + name + ".png");
+        insignia = new ResourceLocation("gvcmob", base + "_insignia.png");
+        military = new ResourceLocation("gvcmob", base + "_military.png");
+        flag = new ResourceLocation("gvcmob", base + "_flag.png");
+        banner = new ResourceLocation("gvcmob", base + "_banner.png");
     }
 
     public static FactionInsignia of(String faction) {
@@ -110,6 +123,63 @@ public enum FactionInsignia {
             case "boreal": return BOREAL;
             case "orkhon": return ORKHON;
             default: return INDEPENDENT;
+        }
+    }
+
+    static void drawIdentity(NBTTagCompound row, int x, int y, int size) {
+        drawIdentity(row, x, y, size, false);
+    }
+
+    static void drawIdentity(NBTTagCompound row, int x, int y, int size, boolean map) {
+        FactionInsignia design = fromKey(row.getString("Insignia"));
+        if (row.getBoolean("PlayerFaction")) {
+            GL11.glPushMatrix();
+            try {
+                GL11.glTranslatef(x, y, 0);
+                GL11.glScalef(size / 11F, size / 11F, 1);
+                design.draw(0, 0, row.getInteger("Color"));
+            } finally {
+                GL11.glPopMatrix();
+            }
+        } else drawImage(map ? design.map : size >= 20 ? design.insignia : design.icon, x, y, size, size);
+    }
+
+    static void drawMilitaryBadge(NBTTagCompound row, int x, int y, int size) {
+        if (row.getBoolean("PlayerFaction")) drawIdentity(row, x, y, size);
+        else drawImage(fromKey(row.getString("Insignia")).military, x, y, size, size);
+    }
+
+    static void drawFlag(NBTTagCompound row, int x, int y, int width, int height) {
+        if (!row.getBoolean("PlayerFaction")) drawImage(fromKey(row.getString("Insignia")).flag, x, y, width, height);
+    }
+
+    static ResourceLocation map(String key) { return fromKey(key).map; }
+    ResourceLocation standard(int style) {
+        switch (style) {
+            case hmggvcmob.military.FactionStandard.BANNER: return banner;
+            case hmggvcmob.military.FactionStandard.EMBLEM: return insignia;
+            default: return flag;
+        }
+    }
+
+    private static void drawImage(ResourceLocation texture, int x, int y, int width, int height) {
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT | GL11.GL_TEXTURE_BIT | GL11.GL_COLOR_BUFFER_BIT);
+        try {
+            GL11.glEnable(GL11.GL_TEXTURE_2D);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            GL11.glDisable(GL11.GL_LIGHTING);
+            GL11.glColor4f(1, 1, 1, 1);
+            Minecraft.getMinecraft().getTextureManager().bindTexture(texture);
+            Tessellator mesh = Tessellator.instance;
+            mesh.startDrawingQuads();
+            mesh.addVertexWithUV(x, y + height, 0, 0, 1);
+            mesh.addVertexWithUV(x + width, y + height, 0, 1, 1);
+            mesh.addVertexWithUV(x + width, y, 0, 1, 0);
+            mesh.addVertexWithUV(x, y, 0, 0, 0);
+            mesh.draw();
+        } finally {
+            GL11.glPopAttrib();
         }
     }
 

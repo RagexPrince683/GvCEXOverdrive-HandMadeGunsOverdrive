@@ -50,7 +50,7 @@ public final class Occupation extends CampObjAndPos {
     String[] equipment = {}, quests = {};
     int[] entrance = {}, rearEntrance = {}, patrolPoint = {}, guardPoint = {};
     final java.util.List<int[]> initialDefensivePosts = new java.util.ArrayList<>();
-    int[] standard = {};
+    int[] standard = {}, standardBanner = {};
     String guardPreset = "";
     int approach;
     int footprint;
@@ -312,6 +312,7 @@ public final class Occupation extends CampObjAndPos {
         if (patrolPoint.length == 3) tag.setIntArray("RoadPatrolPoint", patrolPoint);
         if (guardPoint.length == 3) tag.setIntArray("GuardPoint", guardPoint);
         if (standard.length == 3) tag.setIntArray("Standard", standard);
+        if (standardBanner.length == 3) tag.setIntArray("StandardBanner", standardBanner);
         if (rearEntrance.length == 3) tag.setIntArray("RearEntrance", rearEntrance);
         if (footprint > 0) tag.setInteger("Footprint", footprint);
         if (underground) tag.setBoolean("Underground", true);
@@ -403,6 +404,7 @@ public final class Occupation extends CampObjAndPos {
         result.patrolPoint = readPoint(tag, "RoadPatrolPoint");
         result.guardPoint = readPoint(tag, "GuardPoint");
         result.standard = readPoint(tag, "Standard");
+        result.standardBanner = readPoint(tag, "StandardBanner");
         result.footprint = MathHelper.clamp_int(tag.getInteger("Footprint"), 0,
                 "modular".equals(tag.getString("RegistrationSource")) ? 48 : MilitarySiteLayout.MAX_WIDTH / 2);
         result.underground = tag.getBoolean("Underground");

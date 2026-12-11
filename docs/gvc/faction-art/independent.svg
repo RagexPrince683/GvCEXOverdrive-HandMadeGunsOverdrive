@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="155" viewBox="0 0 640 155">
+  <title>Personal Holding — Charter marker</title>
+  <svg id="insignia" x="0" y="0" width="128" height="128" viewBox="0 0 100 100">
+    <title>Primary emblem</title>
+    <path d="M50 4 91 28v44l-41 24L9 72V28Z" fill="#4e5e6c" stroke="#fff8ea" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M30 73V27h47" fill="none" stroke="#fff8ea" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M33 32h36v27l-9-4-9 4-9-4-9 4Z" fill="#cbd4d5"/>
+    <path d="M23 75h54v7H23Z" fill="#9aa9b5"/>
+  </svg>
+  <text x="0" y="145" font-family="sans-serif" font-size="10">Primary emblem</text>
+  <svg id="military" x="150" y="5" width="64" height="64" viewBox="0 0 100 100">
+    <title>Military badge</title>
+    <rect x="10" y="10" width="80" height="80" rx="10" fill="#4e5e6c"/>
+    <g transform="translate(0 0) scale(1)">
+    <path d="M29 79V20h45v36H37v23Z" fill="#fff6d9"/>
+    </g>
+  </svg>
+  <text x="150" y="85" font-family="sans-serif" font-size="10">Military badge</text>
+  <svg id="icon" x="240" y="5" width="32" height="32" viewBox="0 0 100 100">
+    <title>GUI icon</title>
+    <path d="M14 13h72l9 18v41L50 95 5 72V31Z" fill="#4e5e6c" stroke="#243342" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="translate(5 3) scale(0.9)">
+    <path d="M21 88V14h64v44H35v30Z" fill="#fff8ea"/>
+    </g>
+  </svg>
+  <text x="240" y="53" font-family="sans-serif" font-size="10">GUI icon</text>
+  <svg id="map" x="287" y="5" width="16" height="16" viewBox="0 0 100 100">
+    <title>Map icon</title>
+    <path d="M18 7h64l11 14v39L50 98 7 60V21Z" fill="#4e5e6c" stroke="#111821" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="translate(10 2) scale(0.8)">
+    <path d="M25 85V17h56v39H38v29Z" fill="#fff8ea"/>
+    </g>
+  </svg>
+  <text x="287" y="37" font-family="sans-serif" font-size="10">Map icon</text>
+  <svg id="flag" x="329" y="0" width="120" height="72" viewBox="0 0 150 90">
+    <title>Flag</title>
+    <rect x="0" y="0" width="150" height="90" rx="0" fill="#4e5e6c"/>
+    <path d="M0 58h150v24H0Z" fill="#e4e9e9"/>
+    <g transform="translate(57 4) scale(0.36)">
+    <path d="M21 88V14h64v44H35v30Z" fill="#fff8ea"/>
+    </g>
+  </svg>
+  <text x="329" y="88" font-family="sans-serif" font-size="10">Flag</text>
+  <svg id="banner" x="476" y="0" width="60" height="100" viewBox="0 0 60 100">
+    <title>Vertical banner</title>
+    <path d="M0 0h60v100L30 90 0 100Z" fill="#4e5e6c"/>
+    <path d="M0 64h60v15H0Z" fill="#9aa9b5"/>
+    <g transform="translate(11 16) scale(0.38)">
+    <path d="M21 88V14h64v44H35v30Z" fill="#fff8ea"/>
+    </g>
+  </svg>
+  <text x="476" y="116" font-family="sans-serif" font-size="10">Vertical banner</text>
+  <svg id="subdued" x="566" y="5" width="64" height="64" viewBox="0 0 100 100">
+    <title>Subdued badge</title>
+    <rect x="10" y="10" width="80" height="80" rx="10" fill="#454a46"/>
+    <g transform="translate(0 0) scale(1)">
+    <path d="M29 79V20h45v36H37v23Z" fill="#b6b9ac"/>
+    </g>
+  </svg>
+  <text x="566" y="85" font-family="sans-serif" font-size="10">Subdued badge</text>
+</svg>

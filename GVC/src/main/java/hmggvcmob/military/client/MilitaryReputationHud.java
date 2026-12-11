@@ -224,7 +224,7 @@ public final class MilitaryReputationHud {
         int noticeY = HEIGHT + 2 - Math.max(0, 2 - (CHANGE_TICKS - changeTicks));
         drawTextures(client, marker, noticeY, rows, alpha);
 
-        FactionInsignia.fromKey(faction.getString("Insignia")).draw(11, 9, faction.getInteger("Color"));
+        FactionInsignia.drawIdentity(faction, 11, 9, 11);
         int right = WIDTH - INSET;
         int scoreX = right - font.getStringWidth(value);
         int nameX = 29;

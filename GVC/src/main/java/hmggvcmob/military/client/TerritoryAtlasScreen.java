@@ -439,6 +439,9 @@ public final class TerritoryAtlasScreen extends GuiScreen {
                 drawVerticalLine(x + radius, y - radius, y + radius, border);
             }
             AtlasSymbol.of(site).draw(x, y, site.getInteger("Color"), size);
+            if (selected == site && !site.getString("Faction").isEmpty()) {
+                FactionInsignia.drawIdentity(site, x + size / 2 + 2, y - 9, 11, true);
+            }
             drawRect(x - size / 2 - 1, y - size / 2 - 1, x - size / 2 + 3, y - size / 2 + 3, GRAPHITE);
             drawRect(x - size / 2, y - size / 2, x - size / 2 + 2, y - size / 2 + 2, AtlasSymbol.relationship(site));
             if (site.getBoolean("TravelSite") && VISIBLE.contains(AtlasLayers.Layer.TRAVEL)) {
@@ -626,7 +629,7 @@ public final class TerritoryAtlasScreen extends GuiScreen {
             NBTTagCompound faction = factions.getCompoundTagAt(i);
             int rowY = y + (i - legendOffset) * 15;
             drawRect(bodyX + 5, rowY, bodyX + w, rowY + 14, i == selection ? 0xFF514D3B : 0xFF333732);
-            FactionInsignia.fromKey(faction.getString("Insignia")).draw(bodyX + 7, rowY + 2, faction.getInteger("Color"));
+            FactionInsignia.drawIdentity(faction, bodyX + 7, rowY + 1, 12);
             String name = faction.getString("Name");
             if (fontRendererObj.getStringWidth(name) > w - 22) {
                 name = fontRendererObj.trimStringToWidth(name, w - 22 - fontRendererObj.getStringWidth("...")) + "...";
@@ -639,7 +642,10 @@ public final class TerritoryAtlasScreen extends GuiScreen {
             drawAlignment(faction, detailX, y, detailW);
             return;
         }
-        int at = lines(faction.getString("Name"), detailX, y + 2, detailW, bodyY + bodyH, FieldMenuStyle.GOLD);
+        boolean flag = !faction.getBoolean("PlayerFaction") && detailW >= 96;
+        if (flag) FactionInsignia.drawFlag(faction, detailX + detailW - 28, y + 2, 28, 16);
+        int at = lines(faction.getString("Name"), detailX, y + 2, detailW - (flag ? 32 : 0), bodyY + bodyH, FieldMenuStyle.GOLD);
+        if (flag) at = Math.max(at, y + 19);
         at = lines(text("standing", I18n.format(faction.getString("AlignmentTitle")), faction.getInteger("Score")),
                 detailX, at, detailW, bodyY + bodyH, FieldMenuStyle.INK);
         List<String> details = dossier(faction, detailW);
@@ -661,6 +667,14 @@ public final class TerritoryAtlasScreen extends GuiScreen {
                 "", row.getString("Description"), row.getString("Lore"), "", row.getString("Doctrine"), row.getString("Architecture")}) {
             if (line.isEmpty()) details.add("");
             else details.addAll(fontRendererObj.listFormattedStringToWidth(line, width));
+        }
+        for (String tag : new String[]{"PreferredBiomes", "SecondaryBiomes"}) {
+            NBTTagList climates = row.getTagList(tag, 8);
+            if (climates.tagCount() == 0) continue;
+            List<String> names = new ArrayList<>();
+            for (int i = 0; i < climates.tagCount(); i++) names.add(text("climate." + climates.getStringTagAt(i)));
+            details.addAll(fontRendererObj.listFormattedStringToWidth(text(
+                    "PreferredBiomes".equals(tag) ? "preferred_biomes" : "secondary_biomes", String.join(", ", names)), width));
         }
         NBTTagList equipment = row.getTagList("VehicleCategories", 10);
         if (equipment.tagCount() > 0) details.add("");
@@ -689,11 +703,7 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         drawRect(x + 1, y + 1, x + w - 1, y + 64, secondary);
         drawRect(x + 4, y + 4, x + 29, y + 32, primary);
         drawRect(x + 5, y + 5, x + 28, y + 31, 0xFF222624);
-        GL11.glPushMatrix();
-        GL11.glTranslatef(x + 6, y + 7, 0);
-        GL11.glScalef(2, 2, 1);
-        FactionInsignia.fromKey(faction.getString("Insignia")).draw(0, 0, primary);
-        GL11.glPopMatrix();
+        FactionInsignia.drawIdentity(faction, x + 6, y + 7, 22);
         fontRendererObj.drawStringWithShadow(fontRendererObj.trimStringToWidth(faction.getString("Name"), w - 38),
                 nameX, y + 6, FieldMenuStyle.INK);
         fontRendererObj.drawString(fontRendererObj.trimStringToWidth(I18n.format(faction.getString("AlignmentTitle")), w - 39),
@@ -852,13 +862,15 @@ public final class TerritoryAtlasScreen extends GuiScreen {
             int rowY = y + (i - locationOffset) * 24;
             drawRect(listX, rowY, bodyX + width, rowY + 22, i == locationSelection ? 0xFF4C4A36 : 0xFF353A33);
             int color = 0xFF000000 | site.getInteger("Color");
+            boolean badge = !site.getString("Faction").isEmpty() && width >= 90;
+            if (badge) FactionInsignia.drawIdentity(site, bodyX + width - 15, rowY + 5, 12);
             drawRect(listX, rowY, listX + 2, rowY + 22, color);
             AtlasSymbol.of(site).draw(listX + 11, rowY + 11, color);
             boolean here = data.getString("CurrentSettlement").equals(site.getString("Id"));
             String name = here ? text("current_position", SettlementNames.name(site)) : SettlementNames.name(site);
             String location = kind(site) + "  |  " + SettlementNames.controller(site);
-            fontRendererObj.drawString(trim(name, width - 31), listX + 20, rowY + 2, here ? FieldMenuStyle.GOLD : FieldMenuStyle.INK);
-            fontRendererObj.drawString(trim(location, width - 31), listX + 20, rowY + 12, FieldMenuStyle.MUTED);
+            fontRendererObj.drawString(trim(name, width - (badge ? 42 : 31)), listX + 20, rowY + 2, here ? FieldMenuStyle.GOLD : FieldMenuStyle.INK);
+            fontRendererObj.drawString(trim(location, width - (badge ? 42 : 31)), listX + 20, rowY + 12, FieldMenuStyle.MUTED);
         }
         if (locations.size() > catalogRows()) {
             int h = catalogRows() * 24;

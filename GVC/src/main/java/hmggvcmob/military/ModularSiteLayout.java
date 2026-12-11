@@ -77,9 +77,12 @@ final class ModularSiteLayout {
         return true;
     }
 
-    static Placement placement(int cx, int cz, int rotation, int floor, Family family, int variant, boolean west) {
-        if (family.runway()) return new Placement((cx << 4) + x(5, 0, rotation), floor, (cz << 4) + z(5, 0, rotation),
-                rotation, family.width, 16, family, variant);
+    static Placement placement(int cx, int cz, int rotation, int floor, Family family, int variant, boolean west, boolean revised) {
+        if (family.runway()) {
+            int shoulder = revised ? 1 : 5;
+            return new Placement((cx << 4) + x(shoulder, 0, rotation), floor, (cz << 4) + z(shoulder, 0, rotation),
+                    rotation, revised ? SIDE - shoulder : family.width, SIDE, family, variant);
+        }
         int u = 5 + (10 - family.width) / 2;
         int v = 5 + (10 - family.width) / 2;
         if (west) v += family.width - 1;
@@ -114,9 +117,11 @@ final class ModularSiteLayout {
         return floor;
     }
 
-    static int[] runwayRange(int[] survey, Family family) {
+    static int[] runwayRange(int[] survey, Family family, boolean revised) {
         int low = 1, high = 245;
-        for (int z = 0; z < 16; z++) for (int x = 5; x < 5 + family.width; x++) {
+        int shoulder = revised ? 1 : 5;
+        int edge = revised ? SIDE : 5 + family.width;
+        for (int z = 0; z < SIDE; z++) for (int x = shoulder; x < edge; x++) {
             int cell = survey[index(x, z)];
             if (cell == MISSING || water(cell) != 0) return new int[]{1, 0};
             low = Math.max(low, surface(cell) - 2);
@@ -207,7 +212,8 @@ final class ModularSiteLayout {
     }
 
     static void road(World world, Chunk chunk, int rotation, int[] survey, int[] routes, int[] lengths,
-                     Placement building, boolean broad, Block paving, boolean military, boolean walls, boolean root) {
+                     Placement building, boolean broad, Block paving, boolean military, boolean walls, boolean root, boolean revised) {
+        if (revised && building.family.runway()) return;
         int halfWidth = broad ? 1 : 0;
         int cx = chunk.xPosition, cz = chunk.zPosition;
         for (int dir = 0; dir < 4; dir++) for (int step = 0; step <= lengths[dir]; step++) {
@@ -217,7 +223,13 @@ final class ModularSiteLayout {
                 int cell = survey[index(px, pz)];
                 int[] pt = point(cx, cz, rotation, px, level, pz);
                 Block road = water(cell) > 0 ? Blocks.planks : paving;
-                gradeColumn(world, chunk, cell, pt, Blocks.stonebrick, 0, road, 0, broad ? 4 : 3);
+                int stripe = revised && road == ArchitectureMaterials.ASPHALT && broad && !military && step == 2
+                        ? 3 + ((dir + rotation) & 1) : 0;
+                gradeColumn(world, chunk, cell, pt, Blocks.stonebrick, 0, road, stripe, broad ? 4 : 3);
+                if (revised && broad && off != 0 && step >= 3) {
+                    finishVerge(world, chunk, rotation, survey, building, road, military,
+                            px + off * DZ[dir], pz + off * DX[dir], level, step);
+                }
             }
         }
         int[] entry = building.entrance();
@@ -247,6 +259,29 @@ final class ModularSiteLayout {
             for (int pz = 1; pz <= 3; pz++) for (int px = 1; px <= 3; px++) {
                 int data = survey[index(px, pz)];
                 gradeColumn(world, chunk, data, point(cx, cz, rotation, px, y, pz), Blocks.stonebrick, 0, Blocks.stonebrick, 0, 3);
+            }
+        }
+    }
+
+    private static void finishVerge(World world, Chunk chunk, int rotation, int[] survey, Placement building,
+                                    Block road, boolean military, int x, int z, int level, int step) {
+        if (x < 0 || x >= SIDE || z < 0 || z >= SIDE) return;
+        int sample = survey[index(x,z)];
+        if (sample == MISSING || water(sample) != 0 || Math.abs(surface(sample) - level) > 1) return;
+        int[] point = point(chunk.xPosition, chunk.zPosition, rotation, x, level, z);
+        if (building.bounds(0).contains(point[0], Math.max(level,building.y), point[2])) return;
+        if (!military && road == ArchitectureMaterials.ASPHALT) {
+            gradeColumn(world, chunk, sample, point, Blocks.stonebrick, 0, ArchitectureMaterials.TILE, 0, 3);
+            if (step == 7 && (x == 1 || z == 1)) {
+                set(world, point, level + 1, Blocks.fence, 0);
+                set(world, point, level + 2, Blocks.fence, 0);
+                set(world, point, level + 3, Blocks.glowstone, 0);
+            }
+        } else {
+            int ground = surface(sample);
+            for (int y = ground + 1; y <= ground + 3 && y < world.getActualHeight(); y++) {
+                Block current = chunk.getBlock(point[0] & 15,y,point[2] & 15);
+                if (MilitarySiteLayout.vegetation(current)) set(world,point,y,Blocks.air,0);
             }
         }
     }

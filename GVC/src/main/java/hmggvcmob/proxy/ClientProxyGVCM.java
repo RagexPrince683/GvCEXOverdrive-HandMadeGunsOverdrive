@@ -112,6 +112,7 @@ public class ClientProxyGVCM extends CommonSideProxyGVCM {
 	public void initSome(){
 		super.initSome();
         RenderMilitaryWire.register();
+        RenderArchitectureFurniture.register();
 		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrilla.class, new GVCRenderGuerrilla());
 		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrilla_Flamer.class, GVCRenderGuerrilla.onlyoneTexture("guerrilla_f"));
 		//RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrilla.class, new GVCRenderGuerrillaobj());

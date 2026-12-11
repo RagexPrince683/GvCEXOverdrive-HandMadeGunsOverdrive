@@ -27,18 +27,19 @@ final class ModularBuildings {
         RUNWAY(10, 11, 1), DIRT_STRIP(9, 11, 1), NAVAL_DOCK(9, 10, 1), COASTAL_OBSERVATION(7, 7, 2),
         GUARDHOUSE(6, 7, 1), CHECKPOINT(8, 8, 1), GUARD_TOWER(6, 6, 2), BUNKER(8, 9, 1),
         TRENCH(10, 10, 1), COVERED_TRENCH(10, 10, 1), SIGNAL_STATION(8, 7, 2), TRAINING_YARD(10, 9, 1),
-        SALVAGE(8, 8, 1);
+        SALVAGE(8, 8, 1), MIXED_USE(10, 10, 4), LIBRARY(9, 9, 2), COMMUNITY_HALL(9, 9, 1),
+        SECURITY_OFFICE(9, 8, 2), FIRE_STATION(10, 10, 2), TAXIWAY(10, 11, 1);
 
         final int width, depth, floors;
         Family(int width, int depth, int floors) { this.width = width; this.depth = depth; this.floors = floors; }
         int height() { return floors * 4 + 6; }
         boolean water() { return this == PIER || this == BOATHOUSE || this == NAVAL_DOCK; }
         boolean runway() { return this == RUNWAY || this == DIRT_STRIP; }
-        boolean aircraft() { return this == HELIPAD || this == HANGAR || this == HARDENED_SHELTER || this == RUNWAY || this == DIRT_STRIP; }
+        boolean aircraft() { return this == HELIPAD || this == HANGAR || this == HARDENED_SHELTER || this == RUNWAY || this == DIRT_STRIP || this == TAXIWAY; }
         boolean parking() { return this == MOTOR_POOL || this == GARAGE || this == MAINTENANCE_SHELTER || this == TRANSPORT_DEPOT; }
         boolean residential() {
             return this == COTTAGE || this == HOUSE || this == TOWNHOUSE || this == APARTMENTS || this == TOWER_BLOCK
-                    || this == FARMHOUSE || this == INN || this == COASTAL_HOTEL;
+                    || this == FARMHOUSE || this == INN || this == COASTAL_HOTEL || this == MIXED_USE;
         }
         boolean guard() {
             return this == HEADQUARTERS || this == BARRACKS || this == FIELD_BARRACKS || this == PERSONNEL_TENT
@@ -47,7 +48,7 @@ final class ModularBuildings {
         }
         String service() {
             switch (this) {
-                case MARKET: case STORE: case WATERFRONT_MARKET: return "general";
+                case MARKET: case STORE: case WATERFRONT_MARKET: case MIXED_USE: return "general";
                 case TOWN_HALL: case HEADQUARTERS: case QUARTERMASTER: case COMMAND_TENT: return "quartermaster";
                 case OFFICE_OF_RECRUITMENT: return "recruitment";
                 case ARMORY: return "weapons";
@@ -64,7 +65,11 @@ final class ModularBuildings {
         IMPERIAL(Blocks.stained_hardened_clay, 0, Blocks.stonebrick, 0, Blocks.nether_brick_stairs, 3, true),
         FRONTIER(Blocks.planks, 0, Blocks.cobblestone, 0, Blocks.oak_stairs, 0, true),
         WORKS(Blocks.stonebrick, 0, Blocks.stained_hardened_clay, 9, Blocks.stone_brick_stairs, 0, false),
-        CINDER(Blocks.nether_brick, 0, Blocks.cobblestone, 0, Blocks.nether_brick_stairs, 3, false);
+        CINDER(Blocks.nether_brick, 0, Blocks.cobblestone, 0, Blocks.nether_brick_stairs, 3, false),
+        COMMONS(Blocks.cobblestone, 0, Blocks.log, 0, Blocks.oak_stairs, 0, true),
+        COMPANY(Blocks.stonebrick, 0, MilitaryMaterials.CONCRETE, 0, Blocks.stone_brick_stairs, 1, false),
+        RIVERLAND(Blocks.planks, 3, Blocks.brick_block, 0, Blocks.jungle_stairs, 3, true),
+        ALPINE(Blocks.planks, 1, Blocks.stonebrick, 0, Blocks.spruce_stairs, 1, true);
 
         final Block wall, frame, stairs;
         final int wallMeta, frameMeta, wood;
@@ -72,6 +77,15 @@ final class ModularBuildings {
         Style(Block wall, int wallMeta, Block frame, int frameMeta, Block stairs, int wood, boolean pitched) {
             this.wall = wall; this.wallMeta = wallMeta; this.frame = frame; this.frameMeta = frameMeta;
             this.stairs = stairs; this.wood = wood; this.pitched = pitched;
+        }
+        static Style design(String homeland, String climate) {
+            switch (homeland) {
+                case "insurgency": return COMMONS;
+                case "free_company": return COMPANY;
+                case "crossroads": return RIVERLAND;
+                case "northline": return ALPINE;
+                default: return choose(homeland, climate);
+            }
         }
         static Style choose(String homeland, String climate) {
             switch (homeland) {
@@ -126,11 +140,12 @@ final class ModularBuildings {
         w = plot.width - 1; d = plot.depth - 1;
     }
 
-    static void build(World world, Placement plot, Style style, MilitaryLoot.SiteStock stock, boolean objective) {
-        ModularBuildings design = new ModularBuildings(world, plot, style);
-        design.build();
+    static void build(World world, Placement plot, Style style, MilitaryLoot.SiteStock stock, boolean objective, String homeland) {
+        if (homeland == null) new ModularBuildings(world, plot, style).build();
+        else SettlementArchitecture.build(world, plot, style, homeland);
         if (!stock.enabled() || plot.family.runway() || !objective && !familySupplies(plot.family)) return;
-        int[] position = plot.point(plot.width - 2, 1, plot.depth - 2);
+        int[] position = homeland == null ? plot.point(plot.width - 2, 1, plot.depth - 2) : supplyPosition(world, plot);
+        if (position == null) return;
         MilitaryLoot.Role role = plot.family == Family.ARMORY || plot.family == Family.AMMUNITION_BUNKER
                 ? MilitaryLoot.Role.ARMORY : MilitaryLoot.Role.SUPPLY;
         world.setBlock(position[0], position[1], position[2], role.kind.block, 0, 2);
@@ -139,6 +154,20 @@ final class ModularBuildings {
             Random random = MilitarySites.random(world, plot.x, plot.z, 0x35F53934ACAA132FL);
             stock.fill((IInventory) chest, role, objective, random);
         }
+    }
+
+    private static int[] supplyPosition(World world, Placement plot) {
+        int level = plot.family == Family.COVERED_TRENCH ? -1 : 1;
+        for (int depth = plot.depth - 2; depth >= 3; depth--) {
+            for (int x : new int[]{plot.width - 2, 1}) {
+                int[] pos = plot.point(x, level, depth);
+                if (world.isAirBlock(pos[0], pos[1], pos[2])
+                        && world.getBlock(pos[0], pos[1] - 1, pos[2]).getMaterial().isSolid()) return pos;
+            }
+        }
+        if (familySupplies(plot.family)) return null;
+        int[] pos = plot.point(1, 1, 1);
+        return world.isAirBlock(pos[0], pos[1], pos[2]) ? pos : null;
     }
 
     private static boolean familySupplies(Family family) {

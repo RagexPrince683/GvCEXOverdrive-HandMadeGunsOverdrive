@@ -38,6 +38,16 @@ public final class ModularSettlements extends WorldSavedData {
     private static final int[][] DISTRICTS = {{0,0},{0,1},{1,0},{0,-1},{-1,0},{1,1},{1,-1},{-1,-1},{-1,1},
             {0,2},{2,0},{0,-2},{-2,0},{1,2},{2,1},{2,-1},{1,-2},{-1,-2},{-2,-1},{-2,1},{-1,2},
             {2,2},{2,-2},{-2,-2},{-2,2}};
+    private static final int[][] STREET_DISTRICTS = {
+            {0,0},{1,0},{-1,0},{0,1},{0,-1},{1,1},{-1,1},{-1,-1},{1,-1},{2,0},{-2,0},
+            {0,2},{0,-2},{2,1},{-2,1},{1,2},{-1,2},{1,-2},{-1,-2},{2,-1},{-2,-1},
+            {2,2},{-2,2},{2,-2},{-2,-2}
+    };
+    private static final int[][] COAST_DISTRICTS = {
+            {0,0},{0,1},{1,0},{-1,0},{1,1},{0,2},{-1,1},{-1,2},{0,-1},{1,-1},{-1,-1},
+            {2,0},{2,1},{2,2},{-2,0},{-2,1},{-2,2},{0,-2},{1,2},{1,-2},{-1,-2},{2,-1},
+            {-2,-1},{2,-2},{-2,-2}
+    };
     private static final int[][] AIRFIELD_DISTRICTS = {{0,0},{0,1},{0,-1},{-1,0},{-1,1},{-1,-1},{0,2},{0,-2},
             {-1,2},{-1,-2},{-2,0},{1,0},{1,1},{1,-1},{1,2},{1,-2}};
     private final Map<Long, Site> sites = new LinkedHashMap<>();
@@ -132,7 +142,7 @@ public final class ModularSettlements extends WorldSavedData {
             for (int range : new int[]{12, 24, 38, 52}) for (int offset : new int[]{-8, 0, 8}) {
                 int sx = x + ax * range + az * offset, sz = z + az * range + ax * offset;
                 if ("ocean".equals(kind) ? kind.equals(MilitarySites.biome(world, sx, sz))
-                        : world.getWorldChunkManager().getBiomeGenAt(sx, sz).biomeName.toLowerCase(java.util.Locale.ROOT).contains("river")) hits++;
+                        : "river".equals(MilitarySites.biome(world, sx, sz))) hits++;
             }
             if (hits >= ("ocean".equals(kind) ? 5 : 4)) return dir;
         }
@@ -228,7 +238,7 @@ public final class ModularSettlements extends WorldSavedData {
                 if (family.runway()) west = false;
                 int floor = family.runway() ? site.runwayGrade : grade(plot.survey, family, west, site.adaptation, world.getActualHeight());
                 if (floor < 0) continue;
-                Placement building = placement(plot.cx, plot.cz, site.rotation, floor, family, plot.variant, west);
+                Placement building = placement(plot.cx, plot.cz, site.rotation, floor, family, plot.variant, west, site.revisedArchitecture);
                 int required = root ? 0 : 1 << parentDirection;
                 for (int mask : new int[]{15, 7, 11, 13, 14, 3, 5, 6, 9, 10, 12, 1, 2, 4, 8, 0}) {
                     if ((mask & ~(branches | required)) != 0 || (mask & required) != required) continue;
@@ -271,7 +281,7 @@ public final class ModularSettlements extends WorldSavedData {
     }
 
     private void build(World world, Site site, Plot plot, Chunk chunk, MilitarySites.Definition definition) {
-        Placement building = plot.building(site.rotation);
+        Placement building = plot.building(site.rotation, site.revisedArchitecture);
         int[] terrain = ModularSiteLayout.sample(world, chunk, site.rotation);
         boolean root = plot.parent < 0;
         if (!compatible(terrain, building, plot.cx, plot.cz, site.rotation, plot.routes, plot.lengths,
@@ -281,7 +291,7 @@ public final class ModularSettlements extends WorldSavedData {
             Plot parent = root ? null : site.plots.get(plot.parent);
             plan(world, site, plot, parent, definition, false);
             if (plot.status != PLANNED) return;
-            building = plot.building(site.rotation);
+            building = plot.building(site.rotation, site.revisedArchitecture);
             if (!compatible(terrain, building, plot.cx, plot.cz, site.rotation, plot.routes, plot.lengths,
                     site.adaptation, site.roads, root)) {
                 reject(site, plot, "Terrain changed after survey");
@@ -292,10 +302,10 @@ public final class ModularSettlements extends WorldSavedData {
         // Foundations use the live rock or soil level even when ordinary decoration changed the surface slightly.
         ModularSiteLayout.prepare(world, chunk, site.rotation, terrain, building, site.style);
         if (site.stock == null) site.stock = new MilitaryLoot.SiteStock(definition, site.faction);
-        ModularBuildings.build(world, building, site.style, site.stock, root);
+        ModularBuildings.build(world, building, site.style, site.stock, root, site.revisedArchitecture ? site.faction : null);
         Block paving = site.paving(definition.category());
         ModularSiteLayout.road(world, chunk, site.rotation, terrain, plot.routes, plot.lengths, building,
-                site.roads, paving, site.military(definition.category()), site.walls, root);
+                site.roads, paving, site.military(definition.category()), site.walls, root, site.revisedArchitecture);
         plot.status = BUILT;
         plot.survey = new int[0];
         site.changed = true;
@@ -342,7 +352,12 @@ public final class ModularSettlements extends WorldSavedData {
                     post.hasBeaconService() ? 0 : GVCBlockFlag.SITE_MARKER, 2);
             TileEntity tile = world.getTileEntity(anchor[0], anchor[1], anchor[2]);
             if (tile instanceof TileEntityFlag) ((TileEntityFlag) tile).designate(post);
-            FactionStandard.place(world, post, site.rotation, point(root.cx, root.cz, site.rotation, 2, anchor[1], 1));
+            FactionStandard.place(world, post, site.rotation, point(root.cx, root.cz, site.rotation, 2, anchor[1], 1),
+                    point(root.cx, root.cz, site.rotation, 1, anchor[1], 2));
+            if (post.classification() == Occupation.Classification.SETTLEMENT) {
+                FactionStandard.placeBanner(world, post, site.rotation, point(root.cx, root.cz, site.rotation, -2, anchor[1], 1),
+                        point(root.cx, root.cz, site.rotation, -1, anchor[1], 2));
+            }
             if (MilitaryConfig.diagnostics) FMLLog.info("[GVCO generation] Registered modular %s / %s at %d %d %d (%s)",
                     site.type, site.archetype.id(), anchor[0], anchor[1], anchor[2], post.id);
         } else if (site.changed) {
@@ -367,7 +382,7 @@ public final class ModularSettlements extends WorldSavedData {
             if (plot.status != BUILT || !plot.family.parking()) continue;
             if (++slots > site.vehicles || plot.vehiclePlaced || MilitarySites.loadedChunk(world, plot.cx, plot.cz) == null
                     || post.attacked) continue;
-            MilitaryVehicles.placeModular(world, post, plot.building(site.rotation));
+            MilitaryVehicles.placeModular(world, post, plot.building(site.rotation, site.revisedArchitecture));
             plot.vehiclePlaced = true;
             markDirty();
         }
@@ -483,7 +498,7 @@ public final class ModularSettlements extends WorldSavedData {
         final String type, faction, climate;
         final SettlementArchetype archetype;
         final ModularBuildings.Style style;
-        final boolean roads, walls;
+        final boolean roads, walls, revisedArchitecture;
         final Set<String> disabled;
         final List<Plot> plots = new ArrayList<>();
         UUID settlement;
@@ -495,13 +510,21 @@ public final class ModularSettlements extends WorldSavedData {
              SettlementArchetype archetype, Random random) {
             this.cx = cx; this.cz = cz; this.rotation = rotation; this.type = definition.id; this.faction = faction;
             this.climate = climate; this.archetype = archetype;
-            style = ModularBuildings.Style.choose(faction, climate);
+            revisedArchitecture = true;
+            style = ModularBuildings.Style.design(faction, climate);
             roads = MilitaryConfig.modularRoads; walls = MilitaryConfig.modularDefenses;
             adaptation = MilitaryConfig.modularGrade; personnel = MilitaryConfig.modularPersonnel; vehicles = MilitaryConfig.modularVehicles;
             disabled = new LinkedHashSet<>(MilitaryConfig.modularDisabledFamilies);
             int count = plotLimit(definition, random);
             List<Family> modules = archetype.buildings(count, MilitaryConfig.modularVariation, random);
-            int[][] districts = DISTRICTS;
+            int[][] districts;
+            switch (archetype) {
+                case COMMERCIAL_CITY: case INDUSTRIAL_CITY: case GARRISON_CITY: case MARKET_TOWN:
+                    districts = STREET_DISTRICTS; break;
+                case COASTAL_CITY: case FISHING_VILLAGE: case NAVAL_BASE:
+                    districts = COAST_DISTRICTS; break;
+                default: districts = DISTRICTS; break;
+            }
             if (archetype == SettlementArchetype.AIRFIELD && count >= 6) {
                 districts = AIRFIELD_DISTRICTS;
                 Family strip = climate.equals("plains") && random.nextBoolean() ? Family.RUNWAY : Family.DIRT_STRIP;
@@ -527,7 +550,7 @@ public final class ModularSettlements extends WorldSavedData {
             int low = 1, high = 245;
             for (Plot plot : plots) if (plot.requested.runway()) {
                 if (plot.survey.length == 0) return false;
-                int[] range = runwayRange(plot.survey, plot.requested);
+                int[] range = runwayRange(plot.survey, plot.requested, revisedArchitecture);
                 low = Math.max(low, range[0]);
                 high = Math.min(high, range[1]);
             }
@@ -589,6 +612,9 @@ public final class ModularSettlements extends WorldSavedData {
         Block paving(SettlementCategory category) {
             if (!roads) return Blocks.gravel;
             if (archetype == SettlementArchetype.FARM_TOWN) return Blocks.dirt;
+            if (revisedArchitecture && (category == SettlementCategory.CITY || archetype == SettlementArchetype.MARKET_TOWN
+                    || archetype == SettlementArchetype.AIRFIELD || archetype == SettlementArchetype.ARMORED_BASE
+                    || archetype == SettlementArchetype.LOGISTICS_DEPOT)) return ArchitectureMaterials.ASPHALT;
             if (category == SettlementCategory.CITY) return Blocks.stonebrick;
             if (archetype == SettlementArchetype.FISHING_VILLAGE) return Blocks.planks;
             if (archetype == SettlementArchetype.AIRFIELD || archetype == SettlementArchetype.ARMORED_BASE
@@ -599,7 +625,7 @@ public final class ModularSettlements extends WorldSavedData {
         List<SettlementFootprint> footprints() {
             List<SettlementFootprint> footprints = new ArrayList<>();
             for (Plot plot : plots) if (plot.status == BUILT) {
-                footprints.add(plot.building(rotation).bounds(adaptation));
+                footprints.add(plot.building(rotation, revisedArchitecture).bounds(adaptation));
                 footprints.addAll(roadBounds(plot.cx, plot.cz, rotation, plot.routes, plot.lengths, roads));
             }
             int[] a = point(cx, cz, rotation, 1, plots.get(0).routes[0], 1), b = point(cx, cz, rotation, 3, 0, 3);
@@ -618,7 +644,7 @@ public final class ModularSettlements extends WorldSavedData {
                 if (plot.status != BUILT) continue;
                 if (vehicles > 0 && plot.family.parking()) post.modularParking = true;
                 size = Math.max(size, 15 + 16 * Math.max(Math.abs(plot.cx - cx), Math.abs(plot.cz - cz)));
-                Placement building = plot.building(rotation);
+                Placement building = plot.building(rotation, revisedArchitecture);
                 if (plot.family.guard()) {
                     if (plot.family == Family.TRENCH || plot.family == Family.COVERED_TRENCH) {
                         post.initialDefensivePosts.add(building.point((building.width - 1) / 2 + 1, -1, building.depth - 3));
@@ -659,6 +685,7 @@ public final class ModularSettlements extends WorldSavedData {
             style = ModularBuildings.Style.valueOf(row.getString("Style"));
             archetype = SettlementArchetype.valueOf(row.getString("Archetype"));
             roads = row.getBoolean("Roads"); walls = row.getBoolean("Walls");
+            revisedArchitecture = row.getBoolean("RevisedArchitecture");
             adaptation = row.getInteger("Grade"); personnel = row.getInteger("Personnel"); vehicles = row.getInteger("Vehicles");
             disabled = new LinkedHashSet<>(Arrays.asList(row.getString("Disabled").split(",")));
             settlement = MilitaryEconomy.parseUuid(row.getString("Settlement"));
@@ -681,6 +708,7 @@ public final class ModularSettlements extends WorldSavedData {
             row.setIntArray("Origin", new int[]{cx, cz, rotation});
             row.setString("Type", type); row.setString("Faction", faction); row.setString("Climate", climate);
             row.setString("Style", style.name()); row.setString("Archetype", archetype.name());
+            row.setBoolean("RevisedArchitecture", revisedArchitecture);
             row.setBoolean("Roads", roads); row.setBoolean("Walls", walls); row.setInteger("Grade", adaptation);
             row.setInteger("Personnel", personnel); row.setInteger("Vehicles", vehicles);
             row.setString("Disabled", String.join(",", disabled));
@@ -709,7 +737,7 @@ public final class ModularSettlements extends WorldSavedData {
             this.variant = variant; this.requested = requested; this.family = requested;
         }
 
-        Placement building(int rotation) { return placement(cx, cz, rotation, floor, family, variant, west); }
+        Placement building(int rotation, boolean revised) { return placement(cx, cz, rotation, floor, family, variant, west, revised); }
 
         Plot(NBTTagCompound tag) {
             int[] data = tag.getIntArray("Location");

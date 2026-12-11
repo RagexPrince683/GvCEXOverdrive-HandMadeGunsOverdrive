@@ -227,7 +227,10 @@ public final class MilitaryConfig {
         crewDecisionInterval = config.getInt("decisionInterval", "Military.GroundVehicles", 24, 10, 100, "Ticks between local vehicle crew decisions.");
         crewReplacementTicks = config.getInt("seatReplacementTicks", "Military.GroundVehicles", 60, 20, 600, "Minimum ticks between automatic seat changes.");
         abandonedSites = config.getBoolean("abandonedSites", regions, true, "Include unoccupied ruins and abandoned industrial sites.");
-        regionSize = config.getInt("regionSizeChunks", regions, 48, 12, 512, "Width of a deterministic faction influence region.");
+        int legacyWidth = config.hasKey(regions, "regionSizeChunks") ? config.getInt("regionSizeChunks", regions, 48, 12, 512,
+                "Legacy homeland size setting. homelandSizeChunks controls new assignments.") : 48;
+        regionSize = config.getInt("homelandSizeChunks", regions, legacyWidth == 48 ? 36 : legacyWidth,
+                12, 512, "Width of newly assigned homelands in chunks. Established homelands retain their boundaries.");
         siteSpacing = config.getInt("siteGridChunks", regions, 8, 5, 48, "Grid spacing in chunks for functional installations.");
         siteDensity = config.getInt("candidatePercent", regions, 92, 0, 100, "Percentage of installation cells considered before terrain checks.");
         minorSiteSpacing = config.getInt("minorSiteGridChunks", regions, 4, 3, 16, "Grid spacing in chunks for small regional features.");

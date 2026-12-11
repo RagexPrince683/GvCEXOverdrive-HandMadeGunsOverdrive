@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="155" viewBox="0 0 640 155">
+  <title>Free Company — Arms and depot helmet</title>
+  <svg id="insignia" x="0" y="0" width="128" height="128" viewBox="0 0 100 100">
+    <title>Primary emblem</title>
+    <path d="M20 13h60l16 22v31L80 87H20L4 66V35Z" fill="#2c3039" stroke="#f4be46" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="translate(100 0) scale(-1 1)">
+    <path d="M12 78l13-13 7 7 34-42 17-8-4 20-42 35 7 7-6 7-14-12-6 8Z" fill="#d8dfe0" stroke="#151820" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <path d="M12 78l13-13 7 7 34-42 17-8-4 20-42 35 7 7-6 7-14-12-6 8Z" fill="#d8dfe0" stroke="#151820" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="translate(14 12) scale(0.72)">
+    <path d="M20 28l12-10h36l12 10 5 30-8 14H64l-4-10H40l-4 10H23l-8-14Z" fill="#9ca7ac" stroke="#151820" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M32 22h35l11 9H25zM23 36h54v17H23z" fill="#e2ebea"/>
+    <path d="M23 45h54v12H59l-3 7H44l-3-7H23z" fill="#151820"/>
+    <path d="M34 54h9v4h-9zM57 54h9v4h-9z" fill="#f4be46"/>
+    </g>
+    <g transform="translate(37 59) scale(0.26)">
+    <path d="M13 64V47h13v-9h14V27h20v11h14v9h13v17H72V55H28v9z" fill="#f4be46"/>
+    </g>
+    <circle cx="12" cy="50" r="3" fill="#fff8ea"/>
+    <circle cx="88" cy="50" r="3" fill="#fff8ea"/>
+  </svg>
+  <text x="0" y="145" font-family="sans-serif" font-size="10">Primary emblem</text>
+  <svg id="military" x="150" y="5" width="64" height="64" viewBox="0 0 100 100">
+    <title>Military badge</title>
+    <path d="M20 13h60l16 22v31L80 87H20L4 66V35Z" fill="#2c3039" stroke="#f4be46" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="translate(3 6) scale(0.94)">
+    <path d="M20 28l12-10h36l12 10 5 30-8 14H64l-4-10H40l-4 10H23l-8-14Z" fill="#9ca7ac" stroke="#151820" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M32 22h35l11 9H25zM23 36h54v17H23z" fill="#e2ebea"/>
+    <path d="M23 45h54v12H59l-3 7H44l-3-7H23z" fill="#151820"/>
+    <path d="M34 54h9v4h-9zM57 54h9v4h-9z" fill="#f4be46"/>
+    </g>
+    <g transform="translate(37 58) scale(0.26)">
+    <path d="M13 64V47h13v-9h14V27h20v11h14v9h13v17H72V55H28v9z" fill="#f4be46"/>
+    </g>
+  </svg>
+  <text x="150" y="85" font-family="sans-serif" font-size="10">Military badge</text>
+  <svg id="icon" x="240" y="5" width="32" height="32" viewBox="0 0 100 100">
+    <title>GUI icon</title>
+    <path d="M20 9h60l17 23v38L80 92H20L3 70V32Z" fill="#343842" stroke="#f4be46" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="translate(5 3) scale(0.9)">
+    <path d="M9 32 25 17h50l16 15v40H72V60H28v12H9Z" fill="#e4e9e6"/>
+    <rect x="26" y="43" width="48" height="10" rx="0" fill="#1c1923"/>
+    <rect x="43" y="66" width="14" height="12" rx="0" fill="#f4be46"/>
+    </g>
+  </svg>
+  <text x="240" y="53" font-family="sans-serif" font-size="10">GUI icon</text>
+  <svg id="map" x="287" y="5" width="16" height="16" viewBox="0 0 100 100">
+    <title>Map icon</title>
+    <path d="M20 10h60l16 21v42L80 89H20L4 73V31Z" fill="#34383f" stroke="#111821" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="translate(10 2) scale(0.8)">
+    <path d="M13 36 28 25h44l15 11v39H68V63H32v12H13Z" fill="#fff6d9"/>
+    <rect x="30" y="48" width="40" height="8" rx="0" fill="#1c1923"/>
+    </g>
+  </svg>
+  <text x="287" y="37" font-family="sans-serif" font-size="10">Map icon</text>
+  <svg id="flag" x="329" y="0" width="120" height="72" viewBox="0 0 150 90">
+    <title>Flag</title>
+    <rect x="0" y="0" width="150" height="90" rx="0" fill="#272a32"/>
+    <path d="M0 0h34l30 45-30 45H0Z" fill="#f4be46"/>
+    <path d="M0 0h18l30 45-30 45H0Z" fill="#737a7c"/>
+    <g transform="translate(76 21) scale(0.45)">
+    <path d="M9 32 25 17h50l16 15v40H72V60H28v12H9Z" fill="#e4e9e6"/>
+    <rect x="26" y="43" width="48" height="10" rx="0" fill="#1c1923"/>
+    <rect x="43" y="66" width="14" height="12" rx="0" fill="#f4be46"/>
+    </g>
+  </svg>
+  <text x="329" y="88" font-family="sans-serif" font-size="10">Flag</text>
+  <svg id="banner" x="476" y="0" width="60" height="100" viewBox="0 0 60 100">
+    <title>Vertical banner</title>
+    <path d="M0 0h60v92l-18 8-12-8-12 8L0 92Z" fill="#292d34"/>
+    <rect x="0" y="0" width="7" height="94" rx="0" fill="#f4be46"/>
+    <rect x="53" y="0" width="7" height="94" rx="0" fill="#f4be46"/>
+    <g transform="translate(10 23) scale(0.4)">
+    <path d="M9 32 25 17h50l16 15v40H72V60H28v12H9Z" fill="#e4e9e6"/>
+    <rect x="26" y="43" width="48" height="10" rx="0" fill="#1c1923"/>
+    <rect x="43" y="66" width="14" height="12" rx="0" fill="#f4be46"/>
+    </g>
+    <g transform="translate(12 63) scale(0.36)">
+    <path d="M13 64V47h13v-9h14V27h20v11h14v9h13v17H72V55H28v9z" fill="#f4be46"/>
+    </g>
+  </svg>
+  <text x="476" y="116" font-family="sans-serif" font-size="10">Vertical banner</text>
+  <svg id="subdued" x="566" y="5" width="64" height="64" viewBox="0 0 100 100">
+    <title>Subdued badge</title>
+    <path d="M20 13h60l16 22v31L80 87H20L4 66V35Z" fill="#2c3039" stroke="#8f9885" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="translate(3 6) scale(0.94)">
+    <path d="M20 28l12-10h36l12 10 5 30-8 14H64l-4-10H40l-4 10H23l-8-14Z" fill="#9ca7ac" stroke="#151820" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M32 22h35l11 9H25zM23 36h54v17H23z" fill="#bbc4b3"/>
+    <path d="M23 45h54v12H59l-3 7H44l-3-7H23z" fill="#151820"/>
+    <path d="M34 54h9v4h-9zM57 54h9v4h-9z" fill="#919d84"/>
+    </g>
+  </svg>
+  <text x="566" y="85" font-family="sans-serif" font-size="10">Subdued badge</text>
+</svg>

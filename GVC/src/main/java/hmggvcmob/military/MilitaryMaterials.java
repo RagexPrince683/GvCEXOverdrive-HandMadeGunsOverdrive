@@ -49,6 +49,7 @@ final class MilitaryMaterials {
         GameRegistry.registerBlock(COUNTER, "work_counter");
         GameRegistry.registerBlock(SCREEN, "privacy_screen");
         LootStorage.register();
+        ArchitectureMaterials.register();
         CONCRETE.setHarvestLevel("pickaxe", 1);
         CORRUGATED.setHarvestLevel("pickaxe", 0);
         BLAST_WALL.setHarvestLevel("pickaxe", 1);

@@ -273,24 +273,35 @@ public final class MilitarySites implements IWorldGenerator {
         RegionOverride authored = regionOverride(world, x, z);
         if (authored != null && !authored.procedural) return null;
         String biome = biome(world, x, z);
-        MilitaryRegions.Region region = regions.original(world, regions.key(world, x, z));
-        String faction = authored != null && authored.faction != null ? authored.faction : region.civilization;
+        long regionKey = regions.key(world, x, z);
+        MilitaryRegions.Region region = regions.original(world, regionKey);
+        boolean assigned = authored != null && authored.faction != null;
+        String faction = assigned ? authored.faction : region.civilization;
+        if (!assigned && "ocean".equals(biome) && plan.tier == Tier.INSTALLATION && nearCoast(world, x, z)) {
+            // Legacy offshore rigs are installations, separate from coastal land homelands.
+            faction = MilitaryRelations.available("free_company") ? "free_company" : "";
+            Definition rig = chooseSite(faction, biome, plan.random, plan.tier, false, false);
+            return rig == null ? null : new Candidate(x, z, plan.random.nextInt(4), rig, faction);
+        }
+        if (!assigned && excludedHomeland(biome)) return null;
+        boolean local = assigned || faction.isEmpty() || homelandAffinity(MilitaryRelations.definition(faction), biome) > 0;
         Random random = plan.random;
         if (plan.tier == Tier.INSTALLATION && MilitaryConfig.abandonedSites && random.nextInt(100) < 8 && authored == null
                 && !MilitaryRelations.permanentlyHostile(faction)) faction = "";
         if (faction.isEmpty() && !MilitaryConfig.abandonedSites) return null;
         if (MilitaryRelations.permanentlyHostile(faction) && protectedStartingArea(world, x, z)) return null;
-        boolean frontier = NoMansLand.hostileEdge(world, regions, x, z, Math.min(72, regions.width() / 8));
+        boolean frontier = NoMansLand.hostileEdge(world, regions, x, z, Math.min(72, regions.width(regionKey) / 8));
         if (plan.tier == Tier.FRONTIER) {
-            if (!frontier || !MilitaryRelations.available(faction) || "ocean".equals(biome)
+            if (!local || !frontier || !MilitaryRelations.available(faction) || "ocean".equals(biome)
                     || protectedStartingArea(world, x, z) || !NoMansLand.contestedAt(world, x, z)) return null;
             Definition works = frontierSite(faction);
             if (works != null && MilitaryConfig.modularCategoryWeights[works.category().ordinal()] == 0) return null;
             return works == null ? null : new Candidate(x, z, random.nextInt(4), works, faction);
         }
-        Definition site = chooseSite(faction, biome, random, plan.tier, frontier, developed);
-        if (site == null && plan.tier == Tier.INSTALLATION && !region.neighbour.equals(faction) && authored == null
-                && !faction.isEmpty() && !MilitaryRelations.permanentlyHostile(faction) && !MilitaryRelations.permanentlyHostile(region.neighbour)) {
+        Definition site = local || faction.isEmpty() ? chooseSite(faction, biome, random, plan.tier, frontier, developed) : null;
+        if (site == null && (plan.tier == Tier.INSTALLATION || !local) && !region.neighbour.equals(faction) && authored == null
+                && !faction.isEmpty() && !MilitaryRelations.permanentlyHostile(faction) && !MilitaryRelations.permanentlyHostile(region.neighbour)
+                && homelandAffinity(MilitaryRelations.definition(region.neighbour), biome) > 0) {
             faction = region.neighbour;
             site = chooseSite(faction, biome, random, plan.tier, frontier, developed);
         }
@@ -462,11 +473,32 @@ public final class MilitarySites implements IWorldGenerator {
                 z - world.getWorldInfo().getSpawnZ());
     }
 
-    static boolean eligible(String faction, String biome) {
+    static int homelandAffinity(MilitaryRelations.Faction profile, String biome) {
+        if (profile == null || !profile.enabled || excludedHomeland(biome)) return 0;
+        if (Arrays.asList(profile.biomes).contains(biome)) return 12;
+        if (Arrays.asList(profile.secondaryBiomes).contains(biome)) return 5;
+        // Config-added Phase 5 factions may still rely on their configured site pool.
+        if (profile.biomes.length != 0 || profile.secondaryBiomes.length != 0) return 0;
+        return hasSiteInBiome(profile.id, biome) ? 5 : 0;
+    }
+
+    static boolean hasSiteInBiome(String faction, String biome) {
         if (!MilitaryRelations.available(faction)) return false;
         List<Definition> candidates = POOLS.get(faction);
-        if (candidates == null) return false;
-        for (Definition site : candidates) if (matches(site, biome, faction)) return true;
+        if (candidates != null) for (Definition site : candidates) if (matches(site, biome, faction)) return true;
+        return false;
+    }
+
+    private static boolean excludedHomeland(String biome) {
+        return "ocean".equals(biome) || "river".equals(biome) || "wilderness".equals(biome) || "other_dimension".equals(biome);
+    }
+
+    private static boolean nearCoast(World world, int x, int z) {
+        for (int direction = 0; direction < 4; direction++) {
+            int dx = direction % 2 == 0 ? 0 : direction == 1 ? 96 : -96;
+            int dz = direction % 2 != 0 ? 0 : direction == 0 ? -96 : 96;
+            if (!excludedHomeland(biome(world, x + dx, z + dz))) return true;
+        }
         return false;
     }
 
@@ -513,17 +545,23 @@ public final class MilitarySites implements IWorldGenerator {
     static String classify(BiomeGenBase at) {
         if (at == null) return "plains";
         if (!registeredBiome(at)) return climateFallback(at);
+        if (BiomeDictionary.isBiomeOfType(at, Type.NETHER) || BiomeDictionary.isBiomeOfType(at, Type.END)) return "other_dimension";
         if (BiomeDictionary.isBiomeOfType(at, Type.OCEAN)) return "ocean";
+        if (BiomeDictionary.isBiomeOfType(at, Type.RIVER)) return "river";
+        if (BiomeDictionary.isBiomeOfType(at, Type.MUSHROOM)) return "wilderness";
         if (BiomeDictionary.isBiomeOfType(at, Type.BEACH)) return "coast";
         if (BiomeDictionary.isBiomeOfType(at, Type.SNOWY)) return "snow";
         if (BiomeDictionary.isBiomeOfType(at, Type.JUNGLE)) return "jungle";
         if (BiomeDictionary.isBiomeOfType(at, Type.SAVANNA)) return "savanna";
         if (BiomeDictionary.isBiomeOfType(at, Type.MESA)) return "mesa";
         if (BiomeDictionary.isBiomeOfType(at, Type.CONIFEROUS)) return "taiga";
-        if (BiomeDictionary.isBiomeOfType(at, Type.SANDY) && BiomeDictionary.isBiomeOfType(at, Type.DRY)) return "desert";
+        if (BiomeDictionary.isBiomeOfType(at, Type.DESERT)
+                || BiomeDictionary.isBiomeOfType(at, Type.SANDY) && BiomeDictionary.isBiomeOfType(at, Type.DRY)) return "desert";
         if (BiomeDictionary.isBiomeOfType(at, Type.SWAMP)) return "swamp";
         if (BiomeDictionary.isBiomeOfType(at, Type.MOUNTAIN) || BiomeDictionary.isBiomeOfType(at, Type.HILLS)) return "hills";
         if (BiomeDictionary.isBiomeOfType(at, Type.FOREST)) return "forest";
+        if (BiomeDictionary.isBiomeOfType(at, Type.WATER)) return "river";
+        if (BiomeDictionary.isBiomeOfType(at, Type.WASTELAND)) return "wilderness";
         return BiomeDictionary.isBiomeOfType(at, Type.PLAINS) ? "plains" : climateFallback(at);
     }
 
