@@ -56,6 +56,8 @@ public final class Occupation extends CampObjAndPos {
     int footprint;
     boolean underground;
     int[] civilianActivities = {}, civilianShelters = {};
+    int modularHousing;
+    boolean modularParking;
     final Map<Integer, CivilianSlot> civilians = new LinkedHashMap<>();
     long nextCivilianArrival;
 
@@ -70,8 +72,12 @@ public final class Occupation extends CampObjAndPos {
     }
 
     static Occupation generated(UUID id, int x, int y, int z, String faction, MilitarySites.Definition site, long time) {
+        return generated(id, x, y, z, faction, site, time, site.radius);
+    }
+
+    static Occupation generated(UUID id, int x, int y, int z, String faction, MilitarySites.Definition site, long time, int radius) {
         Occupation post = new Occupation(id, x, y, z, MilitaryRelations.camp(faction), site.id,
-                site.radius, site.patrolRadius);
+                radius, site.patrolRadius);
         post.setFaction(faction);
         post.civilization = site.faction.isEmpty() ? faction : site.faction;
         post.classification = site.classification;
@@ -91,6 +97,13 @@ public final class Occupation extends CampObjAndPos {
         post.archetype = site.layout;
         post.category = site.category();
         return post;
+    }
+
+    void modular(String subtype, int garrison, int patrol, String homeland) {
+        archetype = subtype;
+        garrisonLimit = garrison;
+        patrolLimit = patrol;
+        civilization = homeland;
     }
 
     private Occupation(UUID id, int x, int y, int z, CampObj camp, String type, int radius, int patrolRadius) {
@@ -121,7 +134,7 @@ public final class Occupation extends CampObjAndPos {
 
     public void attachDimension(int dimension) { this.dimension = dimension; }
 
-    void setGeography(String source, List<SettlementFootprint> footprints) {
+    public void setGeography(String source, List<SettlementFootprint> footprints) {
         registrationSource = source;
         bounds = Collections.unmodifiableList(new ArrayList<>(footprints));
     }
@@ -310,6 +323,8 @@ public final class Occupation extends CampObjAndPos {
         tag.setLong("NextSpoils", nextSpoils);
         if (civilianActivities.length > 0) tag.setIntArray("CivilianActivities", civilianActivities);
         if (civilianShelters.length > 0) tag.setIntArray("CivilianShelters", civilianShelters);
+        if (modularHousing > 0) tag.setInteger("ModularHousing", modularHousing);
+        if (modularParking) tag.setBoolean("ModularParking", true);
         if (!civilians.isEmpty()) {
             NBTTagList residents = new NBTTagList();
             for (Map.Entry<Integer, CivilianSlot> entry : civilians.entrySet()) {
@@ -388,7 +403,8 @@ public final class Occupation extends CampObjAndPos {
         result.patrolPoint = readPoint(tag, "RoadPatrolPoint");
         result.guardPoint = readPoint(tag, "GuardPoint");
         result.standard = readPoint(tag, "Standard");
-        result.footprint = MathHelper.clamp_int(tag.getInteger("Footprint"), 0, MilitarySiteLayout.MAX_WIDTH / 2);
+        result.footprint = MathHelper.clamp_int(tag.getInteger("Footprint"), 0,
+                "modular".equals(tag.getString("RegistrationSource")) ? 48 : MilitarySiteLayout.MAX_WIDTH / 2);
         result.underground = tag.getBoolean("Underground");
         result.archetype = tag.getString("Archetype");
         try { result.category = SettlementCategory.valueOf(tag.getString("Category")); }
@@ -412,6 +428,8 @@ public final class Occupation extends CampObjAndPos {
         result.nextSpoils = tag.getLong("NextSpoils");
         result.civilianActivities = readCivilianPoints(tag, "CivilianActivities");
         result.civilianShelters = readCivilianPoints(tag, "CivilianShelters");
+        result.modularHousing = MathHelper.clamp_int(tag.getInteger("ModularHousing"), 0, CivilianPopulation.MAX_RESIDENTS);
+        result.modularParking = tag.getBoolean("ModularParking");
         result.nextCivilianArrival = tag.getLong("NextCivilianArrival");
         NBTTagList residents = tag.getTagList("Civilians", 10);
         for (int i = 0; i < Math.min(CivilianPopulation.MAX_RESIDENTS, residents.tagCount()); i++) {

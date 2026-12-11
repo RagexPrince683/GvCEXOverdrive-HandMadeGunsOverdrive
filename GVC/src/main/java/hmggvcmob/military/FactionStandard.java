@@ -115,14 +115,18 @@ public final class FactionStandard extends BlockContainer {
     }
 
     static void place(MilitarySiteLayout layout, Occupation post) {
+        place(layout.world, post, layout.turn, layout.point(2, 1, 1), layout.point(-2, 1, -1));
+    }
+
+    static void place(World world, Occupation post, int rotation, int[]... candidates) {
         if (post.faction().isEmpty()) return;
-        for (int[] candidate : new int[][]{layout.point(2, 1, 1), layout.point(-2, 1, -1)}) {
+        for (int[] candidate : candidates) {
             int x = candidate[0], y = candidate[1], z = candidate[2];
-            if (!layout.world.isAirBlock(x, y, z) || !layout.world.getBlock(x, y - 1, z).getMaterial().isSolid()) continue;
-            if (!layout.world.setBlock(x, y, z, BLOCK, 0, 2)) continue;
-            StandardTile tile = at(layout.world, x, y, z);
+            if (!world.isAirBlock(x, y, z) || !world.getBlock(x, y - 1, z).getMaterial().isSolid()) continue;
+            if (!world.setBlock(x, y, z, BLOCK, 0, 2)) continue;
+            StandardTile tile = at(world, x, y, z);
             if (tile == null) continue;
-            tile.paint(post.faction(), post.owner, 0, layout.turn);
+            tile.paint(post.faction(), post.owner, 0, rotation);
             post.standard = candidate;
             return;
         }

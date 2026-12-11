@@ -54,6 +54,7 @@ public final class MilitaryRoads extends WorldSavedData {
 
     static NBTTagList chart(World world, List<Occupation> visible) {
         NBTTagList roads = new NBTTagList();
+        ModularSettlements.chart(world, visible, roads);
         if (!enabled(world)) return roads;
         MilitaryRoads network = data(world);
         Map<UUID, Occupation> posts = new HashMap<>();

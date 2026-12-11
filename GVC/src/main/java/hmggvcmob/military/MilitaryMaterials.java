@@ -24,6 +24,9 @@ final class MilitaryMaterials {
     static final Block TREADWAY = stone(1.5F, 7F);
     static final Block BATTLE_RUBBLE = stone(.9F, 4F);
     static final Block BARBED_WIRE = new BlockMilitaryWire().setHardness(1.3F).setResistance(4F).setStepSound(Block.soundTypeMetal);
+    static final Block LOCKER = new BlockInteriorFixture("field_locker", Material.iron, .75F, 1F, Block.soundTypeMetal);
+    static final Block COUNTER = new BlockInteriorFixture("work_counter", Material.wood, .875F, .8125F, Block.soundTypeWood);
+    static final Block SCREEN = new BlockInteriorFixture("privacy_screen", Material.cloth, .25F, 1F, Block.soundTypeCloth);
 
     private MilitaryMaterials() {}
 
@@ -42,6 +45,9 @@ final class MilitaryMaterials {
         register(TREADWAY, "military_treadway");
         register(BATTLE_RUBBLE, "battle_rubble");
         register(BARBED_WIRE, "barbed_wire");
+        GameRegistry.registerBlock(LOCKER, "field_locker");
+        GameRegistry.registerBlock(COUNTER, "work_counter");
+        GameRegistry.registerBlock(SCREEN, "privacy_screen");
         LootStorage.register();
         CONCRETE.setHarvestLevel("pickaxe", 1);
         CORRUGATED.setHarvestLevel("pickaxe", 0);
@@ -55,6 +61,9 @@ final class MilitaryMaterials {
         GameRegistry.addShapelessRecipe(new ItemStack(CAMOUFLAGE, 3), Blocks.wool, Blocks.leaves, Items.string);
         GameRegistry.addShapelessRecipe(new ItemStack(REVETMENT, 4), Blocks.log, Blocks.planks, Items.iron_ingot);
         GameRegistry.addShapelessRecipe(new ItemStack(TREADWAY, 3), CONCRETE, Blocks.gravel, Blocks.gravel);
+        GameRegistry.addRecipe(new ItemStack(LOCKER, 2), "III", "I I", "III", 'I', Items.iron_ingot);
+        GameRegistry.addRecipe(new ItemStack(COUNTER, 2), "SSS", "P P", 'S', Blocks.wooden_slab, 'P', Blocks.planks);
+        GameRegistry.addRecipe(new ItemStack(SCREEN, 2), "SWS", "SWS", 'S', Items.stick, 'W', Blocks.wool);
         GameRegistry.addShapelessRecipe(new ItemStack(BATTLE_RUBBLE, 2), Blocks.cobblestone, Blocks.gravel);
         GameRegistry.addRecipe(new ItemStack(BARBED_WIRE, 6), "ISI", "SIS", 'I', Items.iron_ingot, 'S', Items.string);
     }

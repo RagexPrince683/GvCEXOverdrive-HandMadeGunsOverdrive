@@ -1504,3 +1504,7 @@ gvc.military.result.faction_founder=Founders retain their faction membership.
 gvc.military.result.crew_source=That recruitment source is unavailable here.
 gvc.atlas.claim_personal=This capture creates a personal holding.
 gvc.atlas.claim_faction=This capture transfers the settlement to %s.
+
+tile.gvc.field_locker.name=Field Locker
+tile.gvc.work_counter.name=Work Counter
+tile.gvc.privacy_screen.name=Privacy Screen

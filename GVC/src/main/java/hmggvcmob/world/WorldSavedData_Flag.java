@@ -137,6 +137,15 @@ public class WorldSavedData_Flag extends WorldSavedData {
         return true;
     }
 
+    public void updateGeography(Occupation post, String source, List<SettlementFootprint> bounds) {
+        if (settlements.get(post.id) != post) return;
+        updateFootprints(post, false);
+        post.setGeography(source, bounds);
+        updateFootprints(post, true);
+        territorialRevision++;
+        markDirty();
+    }
+
     public Occupation atSettlement(double x, double y, double z) {
         List<Coverage> local = footprints.get(ChunkCoordIntPair.chunkXZ2Int(
                 MathHelper.floor_double(x) >> 4, MathHelper.floor_double(z) >> 4));

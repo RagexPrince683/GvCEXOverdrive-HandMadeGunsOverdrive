@@ -171,3 +171,7 @@ gvc.military.gui.trade_category.armor=防具
 gvc.military.gui.trade_category.vehicles=車両
 gvc.military.gui.trade_category.misc=その他
 gvc.military.gui.trade_go=移動
+
+tile.gvc.field_locker.name=??????
+tile.gvc.work_counter.name=???????
+tile.gvc.privacy_screen.name=?????????

@@ -32,7 +32,7 @@ final class MilitaryAdministration {
     private static final String[][] ACTIONS = {
             {}, {"list", "info", "create", "rename", "relation", "policy", "member"},
             {"info", "alignment", "pledge", "unpledge"},
-            {"list", "locate", "info", "debug", "owner", "teleport", "showcase", "preview", "live"},
+            {"list", "locate", "info", "debug", "owner", "teleport", "showcase", "preview", "live", "plan", "modularpreview"},
             {"info", "inspect", "start", "cancel", "reserves", "recover", "dispatch"},
             {"list", "spawn"}, {"list", "info"}
     };
@@ -40,7 +40,7 @@ final class MilitaryAdministration {
             "/militaryadmin help [group]",
             "faction list | info <faction> | create <founder> <name_with_underscores> [doctrine] | rename <faction> <name> | relation <faction> <faction> <-100..100> confirm | policy <faction> <disallowed|allowed|encouraged> | member <add|remove> <faction> <player>",
             "player info <player> | alignment <player> <faction> <value> | pledge <player> <faction> | unpledge <player>",
-            "structure list [filter] [page] | locate <id|category|faction> | info <id|nearest> | debug [id|nearest] | owner <id|nearest> <faction> confirm | teleport <id|nearest>",
+            "structure list [filter] [page] | locate <id|category|faction|archetype|building> | info <id|nearest> | plan [x z] | owner <id|nearest> <faction> confirm | teleport <id|nearest>",
             "siege info [id|nearest] [player <online player>|npc <faction>] | start <id|nearest> <player <online player>|npc <faction>> confirm | cancel <id|nearest> confirm | reserves <id|nearest> <amount> confirm | recover <id|nearest> confirm",
             "personnel list [faction|player] [page] | spawn <faction> <role> [amount confirm]",
             "squad list [faction|player] [page] | info <id>",
@@ -193,12 +193,32 @@ final class MilitaryAdministration {
     private static void settlements(ICommandSender sender, String[] args) {
         String action = args[1];
         World world = sender.getEntityWorld();
+        if ("modularpreview".equals(action)) {
+            need(args.length == 7 && "confirm".equals(args[6]), args);
+            if (!MilitarySites.isShowcase(world)) throw new CommandException("Modular previews require a development world with gvcoShowcase enabled.");
+            SettlementArchetype archetype;
+            try { archetype = SettlementArchetype.valueOf(args[3].toUpperCase(Locale.ROOT)); }
+            catch (IllegalArgumentException unknown) { throw new CommandException("Unknown modular archetype " + args[3]); }
+            int x = parseIntBounded(sender, args[4], -29999872, 29999872);
+            int z = parseIntBounded(sender, args[5], -29999872, 29999872);
+            ModularSettlements.preview(world, args[2], archetype, x, z).forEach(line -> say(sender, line));
+            return;
+        }
+        if ("plan".equals(action)) {
+            need(args.length == 2 || args.length == 4, args);
+            ChunkCoordinates here = sender.getPlayerCoordinates();
+            int x = args.length == 2 ? here.posX : parseIntBounded(sender, args[2], -29999984, 29999984);
+            int z = args.length == 2 ? here.posZ : parseIntBounded(sender, args[3], -29999984, 29999984);
+            ModularSettlements.describe(world, x, z).forEach(line -> say(sender, line));
+            return;
+        }
         if ("list".equals(action) || "locate".equals(action)) {
             need(args.length >= ("locate".equals(action) ? 3 : 2) && args.length <= 4, args);
             String filter = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "";
             List<Occupation> entries = WorldSavedData_Flag.get(world).settlements();
             entries.removeIf(site -> !filter.isEmpty() && !filter.equals(site.id.toString()) && !filter.equals(site.faction())
-                    && !filter.equals(site.category().name().toLowerCase(Locale.ROOT)) && !filter.equals(site.type));
+                    && !filter.equals(site.category().name().toLowerCase(Locale.ROOT)) && !filter.equals(site.type)
+                    && !ModularSettlements.matches(world, site, filter));
             ChunkCoordinates point = sender.getPlayerCoordinates();
             entries.sort(Comparator.comparingDouble((Occupation post) -> distance(point, post)).thenComparing(post -> post.id));
             page(sender, entries.stream().map(MilitaryAdministration::location).collect(Collectors.toList()), args, 3);

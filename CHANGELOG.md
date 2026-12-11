@@ -278,3 +278,9 @@ Reserve right-click for the held HMG gun so NPC interactions, crafting tables, a
 2026-12-10 20:54 — Fix player faction standing and Field Atlas labels
 
 Give founders and members maximum standing with their own faction while preserving each player's score from before membership. Let founders set nonmember reputation with their faction through `/military relation <player> <score>`. Add missing vehicle and diplomacy labels to the Field Atlas faction dossier.
+
+2026-12-10 21:53 ? Plan and build modular settlements on natural terrain
+
+Generate regional land settlements as connected districts. Grade each building and approach independently, persist surveyed plots and construction progress, and resume unfinished districts as chunks become available. Use resident Forge chunks during population, including pregenerator-managed chunks. Preserve existing settlement records and their buildings.
+
+Add military, civilian, agricultural and waterfront building programs, rebuilt fieldworks, local streets, airside and vehicle facilities, and placeable furnishings. Update settlement bounds, services, population, Atlas roads and military administration as districts complete. Existing factions, capture, occupation and reinforcements continue to use the settlement registry.

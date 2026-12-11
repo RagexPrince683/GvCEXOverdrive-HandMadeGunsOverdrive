@@ -55,6 +55,50 @@ The command wheel follows the press-and-hold selection pattern used in Battlefie
 
 ## Settlements and respawns
 
+### Regional settlement generation
+
+GVCO 1.4 generates new land settlements as connected building plots. The existing five settlement categories still control conquest, influence and travel. The settlement's subtype describes its physical layout. The Field Atlas shows built streets when its Infrastructure layer is enabled. JourneyMap uses the existing settlement markers.
+
+The window of reserved plots comes from the world seed, generator settings, the founding region and the selected archetype. Districts survey their own terrain and can finish as their chunks populate or are visited again. Small buildings can use separate grades. Roads connect those grades with bounded cuts, foundations, retaining sides and short crossings. Optional facilities can be substituted or omitted when their foundation or access fails. The command core, its approach and the control point must be built before the settlement is registered.
+
+Save a normal backup before updating any modpack. Existing populated chunks, structures, settlements, factions, reserve stocks, ownership and siege records retain their original data. The new generator handles newly populated land. Explicitly authored legacy templates and offshore rigs still use their existing routines. A work-in-progress district can need a later visit if a pregenerator saves and unloads its chunk before the preceding district finishes.
+
+| Environment | Planning and building choices |
+| --- | --- |
+| Open coast | Fishing villages, waterfront districts and naval installations are eligible. Individual docks require a landward entrance and actual water under the deck. |
+| Rivers | Small fishing and waterfront facilities are eligible. Streets cross only short stretches of shallow water. |
+| Hills | Compact modules, retaining foundations and routes between local elevations. Elongated airfield programs favor easier terrain. |
+| Agricultural land | Farm towns can include fields, farmhouses, barns, silos, greenhouses and market access. |
+| Forest and jungle | Building and road clearances are local. Woods between plots remain part of the landscape. |
+| Arid regions | Sandstone and compact flat-roofed architecture complement dry regions. |
+| Frontier | Smaller strongpoints and connected trenches remain available along eligible regional borders. |
+
+Maritime settlements use brick and stone street fronts. Boreal buildings use timber and masonry with steep roofs. Dunewatch favors sandstone and flat roofs. Orkhon uses plastered masonry, taller civic blocks and dark pitched roofs on smaller buildings. Other homelands use the applicable local timber, standardized military or cinder palettes. Capture changes the flag, personnel and services through the existing occupation system. The buildings keep their founding style.
+
+Outposts, field encampments, forward operating bases, permanent bases, armored bases, logistics depots, helicopter bases, airfields, naval bases and fortified complexes have separate building programs. Airfields reserve a straight five-chunk strip away from their support buildings. Each runway section must fit a single surveyed grade. Helicopter, aircraft and naval stock from compatible MCHeli doctrines requires the corresponding completed facility. Air and boat operations are player-operated. Ground vehicle pads use MCHeli's native footprint and collision checks against the actual bay before deploying compatible roster vehicles.
+
+Hamlets, farm towns, fishing villages, frontier settlements and market towns use smaller programs. Commercial, industrial, waterfront and garrison cities combine residential and civic buildings with different combinations of offices, apartments, high-rises, parks, factories, warehouses, markets and military facilities. Barracks, clinics, schoolrooms, command buildings, homes and workshops use purpose-specific furnishings. Field lockers, work counters and privacy screens are craftable decorative blocks.
+
+#### Generation settings and diagnostics
+
+`Military.Regions` still controls `proceduralSites`, dimension eligibility, grid sizes, candidate percentages and regional rules. The `Military.SettlementGeneration` category in `GVCMob.cfg` controls new modular plans.
+
+| Setting | Effect |
+| --- | --- |
+| `minimumClearanceBlocks` | Adds clear space between planning areas. |
+| `cityMinPlots`, `cityMaxPlots` | Set the planned range before density and terrain checks. |
+| `buildingDensityPercent` | Reduces planned optional plots. Zero keeps the core only. |
+| `localGradeLimitBlocks` | Caps foundation or road grading. Airside and parking modules use a stricter bound. |
+| `personnelPerFormation`, `groundDeploymentSlots` | Cap the site's original personnel allocation and vehicle deployment pads. Zero disables the corresponding allocation. Existing regional staffing rules still apply. |
+| `specialInstallationPercent`, `waterfrontPercent` | Weight specialized military and waterfront layouts. Zero disables the corresponding selection. |
+| `cityWeight`, `townWeight`, `military_installationWeight`, `large_fortified_positionWeight`, `small_fortified_positionWeight` | Set the relative template selection weight by category. Zero disables that category for new plans. |
+| `architecturalVariation`, `streets`, `defensiveBarriers` | Control optional variants, surfaced streets and barriers. Turning off streets keeps narrow access paths. |
+| `disabledOptionalFamilies` | List optional building IDs, such as `tower_block`, `helipad` or `naval_dock`, to skip in new plans. |
+
+Use `/militaryadmin structure locate <category|definition|archetype|building>` to find completed facilities and `/militaryadmin structure plan [x z]` to see the plan in a chunk, its founding faction, individual building choices and the reason a plot was omitted. `Military.Diagnostics.debugLogging` adds logs for registered sites and declined core plots.
+
+In a disposable development world, enable `gvcoShowcase` and run `/militaryadmin structure modularpreview <definition> <archetype> <x> <z> confirm`. The tool uses loaded and populated terrain and writes real blocks without activating a capture point or spawning a population. Reissue the command after loading additional preview chunks. Preview generation changes the blocks in that development world.
+
 A generated site registers once per dimension in the existing settlement save. The record keeps the settlement ID, founding affiliation, current controller, geographic components, trader stations, military roster and recovery state. The Field Atlas uses this information even when the objective and its occupants are unloaded. The settlement registry also supplies the operational influence query. Raid supply beacons retain their existing gameplay rules.
 
 ## Assaults and occupation

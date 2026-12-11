@@ -42,6 +42,11 @@ public final class MilitaryConfig {
     public static int regionSize, siteSpacing, siteDensity, influenceStrength, spawnBuffer, reinforcementPercent;
     public static boolean fieldworks, borderWorks, factionRoads;
     public static int minorSiteSpacing, minorSitePercent, townSpacing, townPercent, developmentBonus;
+    static int modularSpacing, modularCityMin, modularCityMax, modularDensity, modularGrade, modularPersonnel,
+            modularVehicles, modularSpecialChance, modularCoastalChance;
+    static boolean modularVariation, modularRoads, modularDefenses;
+    static final int[] modularCategoryWeights = new int[SettlementCategory.values().length];
+    static java.util.Set<String> modularDisabledFamilies = java.util.Collections.emptySet();
     static boolean crewNuclearWeapons;
     static int crewReserveDelay;
     public static boolean groundVehicles, autoCrewAtSites, operateGroundVehicles, captureGroundVehicles, infantryTransport;
@@ -166,6 +171,26 @@ public final class MilitaryConfig {
         occupation = config.getBoolean("enabled", OCCUPATION, true, "Enable faction occupation and preset-based garrisons and patrols.");
         String regions = "Military.Regions";
         regionalSites = config.getBoolean("proceduralSites", regions, true, "Generate regional sites in newly populated Overworld chunks.");
+        String generation = "Military.SettlementGeneration";
+        modularSpacing = config.getInt("minimumClearanceBlocks", generation, 8, 0, 128,
+                "Minimum additional separation between settlement planning areas.");
+        modularCityMin = config.getInt("cityMinPlots", generation, 12, 5, 21, "Minimum planned plots in a city before density and terrain checks.");
+        modularCityMax = config.getInt("cityMaxPlots", generation, 21, modularCityMin, 21, "Maximum planned plots in a city before density and terrain checks.");
+        modularDensity = config.getInt("buildingDensityPercent", generation, 100, 0, 100, "Percentage of eligible district plots. Zero keeps only the core.");
+        modularGrade = config.getInt("localGradeLimitBlocks", generation, 5, 1, 8, "Maximum cut or fill around an ordinary building or street.");
+        modularPersonnel = config.getInt("personnelPerFormation", generation, 24, 0, 24, "Maximum generated standing personnel per garrison or patrol, before regional modifiers.");
+        modularVehicles = config.getInt("groundDeploymentSlots", generation, 1, 0, 4, "Maximum ground vehicles deployed in constructed motor facilities at a settlement.");
+        modularSpecialChance = config.getInt("specialInstallationPercent", generation, 12, 0, 100, "Chance of a specialized air or naval program at an eligible installation.");
+        modularCoastalChance = config.getInt("waterfrontPercent", generation, 65, 0, 100, "Chance of a waterfront program near verified coast or river geography.");
+        modularVariation = config.getBoolean("architecturalVariation", generation, true, "Allow alternate layouts, orientations, building families and heights within a district program.");
+        modularRoads = config.getBoolean("streets", generation, true, "Build surfaced streets with shoulders. Turning this off keeps narrow access paths.");
+        modularDefenses = config.getBoolean("defensiveBarriers", generation, true, "Generate barriers along defensible plots and fences in applicable civilian facilities.");
+        for (SettlementCategory category : SettlementCategory.values()) {
+            String key = category.name().toLowerCase(java.util.Locale.ROOT);
+            modularCategoryWeights[category.ordinal()] = config.getInt(key + "Weight", generation, 100, 0, 300, "Relative selection weight. Zero disables this category for new plans.");
+        }
+        modularDisabledFamilies = new java.util.LinkedHashSet<>(Arrays.asList(config.getStringList("disabledOptionalFamilies", generation,
+                new String[0], "Optional building IDs to skip in new settlement plans.")));
         groundVehicles = config.getBoolean("enabled", "Military.GroundVehicles", true, "Enable the optional MCHeli Overdrive ground vehicle integration.");
         autoCrewAtSites = config.getBoolean("siteCrews", "Military.GroundVehicles", true, "Staff eligible new faction site vehicles with real faction personnel.");
         operateGroundVehicles = config.getBoolean("crewControls", "Military.GroundVehicles", true, "Allow autonomous operation of native MCHeli ground vehicles.");

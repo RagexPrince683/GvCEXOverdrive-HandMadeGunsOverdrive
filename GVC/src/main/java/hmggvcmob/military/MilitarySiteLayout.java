@@ -1880,8 +1880,8 @@ final class MilitarySiteLayout {
         return world.getBlock(x + rotateX(px, pz, turn), floor + py, z + rotateZ(px, pz, turn));
     }
 
-    private static int rotateX(int x, int z, int turn) { return turn == 1 ? -z : turn == 2 ? -x : turn == 3 ? z : x; }
-    private static int rotateZ(int x, int z, int turn) { return turn == 1 ? x : turn == 2 ? -z : turn == 3 ? -x : z; }
+    static int rotateX(int x, int z, int turn) { return turn == 1 ? -z : turn == 2 ? -x : turn == 3 ? z : x; }
+    static int rotateZ(int x, int z, int turn) { return turn == 1 ? x : turn == 2 ? -z : turn == 3 ? -x : z; }
 
     static boolean vegetation(World world, int x, int y, int z) {
         Block block = world.getBlock(x, y, z);

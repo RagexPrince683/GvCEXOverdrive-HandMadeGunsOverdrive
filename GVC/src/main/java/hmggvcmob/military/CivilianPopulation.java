@@ -22,7 +22,8 @@ final class CivilianPopulation {
                 || !MilitaryRelations.available(post.civilization())
                 || MilitaryRelations.permanentlyHostile(post.civilization())) return 0;
         int count;
-        switch (layout(post)) {
+        if ("modular".equals(post.registrationSource())) count = post.modularHousing;
+        else switch (layout(post)) {
             case "URBAN_DISTRICT": count = post.footprint >= 36 ? MAX_RESIDENTS : 12; break;
             case "REGIONAL_TOWN": count = 16; break;
             case "MARKET": case "SUPPLY_TOWN": count = 6; break;

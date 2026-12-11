@@ -196,6 +196,7 @@ public final class MilitarySystem implements IGuiHandler {
     @SubscribeEvent
     public void worldTick(TickEvent.WorldTickEvent event) {
         if (event.phase == TickEvent.Phase.END && Thread.currentThread() == serverThread) {
+            ModularSettlements.tick(event.world);
             MilitaryRoads.tick(event.world);
             TerritoryCapture.tick(event.world);
             RegionalForces.tick(event.world);
@@ -206,6 +207,7 @@ public final class MilitarySystem implements IGuiHandler {
     @SubscribeEvent
     public void load(ChunkEvent.Load event) {
         if (event.world.isRemote || Thread.currentThread() != serverThread) return;
+        ModularSettlements.chunkLoaded(event.world, event.getChunk());
         for (Object tile : event.getChunk().chunkTileEntityMap.values()) {
             if (tile instanceof hmggvcmob.tile.TileEntityFlag) ((hmggvcmob.tile.TileEntityFlag)tile).setFlagData();
         }
@@ -218,6 +220,13 @@ public final class MilitarySystem implements IGuiHandler {
                     unit.recordSettlementDefense();
                 }
             }
+        }
+    }
+
+    @SubscribeEvent
+    public void beforePopulation(net.minecraftforge.event.terraingen.PopulateChunkEvent.Pre event) {
+        if (!event.world.isRemote && Thread.currentThread() == serverThread) {
+            ModularSettlements.beforePopulation(event.world, event.chunkX, event.chunkZ);
         }
     }
 

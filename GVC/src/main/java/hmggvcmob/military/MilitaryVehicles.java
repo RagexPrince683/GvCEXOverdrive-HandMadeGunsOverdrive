@@ -252,8 +252,10 @@ public final class MilitaryVehicles {
         long seed = post.id.getMostSignificantBits() ^ post.id.getLeastSignificantBits() ^ (epoch * 0x9E3779B97F4A7C15L);
         Random random = new Random(seed ^ trader.location().key.hashCode());
         List<Entry> result = new ArrayList<>();
-        if (command) result.addAll(support);
-        if (roster != null) for (List<Entry> entries : roster.categories.values()) {
+        Set<String> facilities = "modular".equals(post.registrationSource())
+                ? ModularSettlements.vehicleCapabilities(trader.worldObj, post) : null;
+        if (command) for (Entry entry : support) if (facilities == null || facilities.contains(entry.category)) result.add(entry);
+        if (roster != null && (facilities == null || facilities.contains("ground"))) for (List<Entry> entries : roster.categories.values()) {
             List<Entry> available = new ArrayList<>(entries);
             available.removeIf(entry -> !entry.tier.available(command));
             for (int i = 0; i < (command ? 3 : 2) && !available.isEmpty(); i++) {
@@ -425,6 +427,33 @@ public final class MilitaryVehicles {
         place(layout, post, bay, false);
         if (MilitaryRelations.CINDER.equals(faction) && "CINDER_CITADEL".equals(layout.site.layout)) {
             place(layout, post, bay, true);
+        }
+    }
+
+    static void placeModular(World world, Occupation post, ModularBuildings.Placement pad) {
+        if (bridge == null || !MilitaryRelations.available(post.faction())) return;
+        GroundVehicleRoster roster = roster(post.faction());
+        if (roster == null) return;
+        int[] spot = pad.point(pad.width / 2, 0, pad.depth / 2);
+        SettlementFootprint area = pad.bounds(0);
+        int height = pad.family == ModularBuildings.Family.MOTOR_POOL || pad.family == ModularBuildings.Family.TRANSPORT_DEPOT ? 6 : 4;
+        AxisAlignedBB bounds = AxisAlignedBB.getBoundingBox(area.minX + 1, pad.y, area.minZ + 1, area.maxX, pad.y + height, area.maxZ);
+        List<Entry> eligible = new ArrayList<>();
+        for (String category : PATROL_COMBAT) eligible.addAll(roster.entries(category));
+        boolean command = "command".equals(post.hierarchy);
+        eligible.removeIf(entry -> !entry.tier.available(command));
+        Random selection = MilitarySites.random(world, pad.x, pad.z, 0xCAF31C5563BC0679L);
+        for (int attempt = 0; attempt < 6 && !eligible.isEmpty(); attempt++) {
+            Entry entry = GroundVehicleRoster.choose(eligible, selection);
+            if (entry == null) break;
+            eligible.remove(entry);
+            Entity parked = call(bridge.place, null, world, entry.id, spot[0], spot[1], spot[2], pad.rotation * 90F + 180F, bounds);
+            if (parked == null) continue;
+            parked.getEntityData().setString(SITE_FACTION, post.faction());
+            parked.getEntityData().setString(SITE_POST, post.id.toString());
+            applyCamouflage(parked, entry.id, MilitarySites.biome(world, spot[0], spot[2]));
+            if (MilitaryConfig.autoCrewAtSites) staffRegional(parked, post, true);
+            return;
         }
     }
 
@@ -657,13 +686,17 @@ public final class MilitaryVehicles {
     }
 
     static boolean hasSiegeCrew(Occupation site) {
-        return bridge != null && bays.containsKey(site.type) && MilitaryConfig.regionalVehicleChance > 0
+        return bridge != null && siteParking(site) && MilitaryConfig.regionalVehicleChance > 0
                 && (site.category() == SettlementCategory.MILITARY_INSTALLATION || site.category() == SettlementCategory.CITY
                 || site.category() == SettlementCategory.LARGE_FORTIFIED_POSITION);
     }
 
+    private static boolean siteParking(Occupation site) {
+        return "modular".equals(site.registrationSource()) ? site.modularParking : bays.containsKey(site.type);
+    }
+
     static int replenish(World world, Occupation site, boolean wave) {
-        if (bridge == null || !bays.containsKey(site.type) || wave && !hasSiegeCrew(site)) return 0;
+        if (bridge == null || !siteParking(site) || wave && !hasSiegeCrew(site)) return 0;
         int chance = MilitaryConfig.regionalVehicleChance * (MilitaryRelations.permanentlyHostile(site.faction()) ? 3 : 1);
         if (chance == 0 || !wave && world.rand.nextInt(100) >= chance) return 0;
         int[] p = site.flagPos;

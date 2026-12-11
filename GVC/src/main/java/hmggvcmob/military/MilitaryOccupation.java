@@ -94,11 +94,12 @@ public final class MilitaryOccupation {
         }
 
         int spawned = 0, sentries = 0, posted = 0;
-        int sentryLimit = (count + 2) / 3;
+        boolean modular = "modular".equals(post.registrationSource());
+        int sentryLimit = modular ? (count + 1) / 2 : (count + 2) / 3;
         for (int i = 0; i < count; i++) {
             EntityMilitaryUnit unit = new EntityMilitaryUnit(world);
             ChunkCoordinates spot = null;
-            while (!patrol && initial && posted < sentryLimit && sentries < post.initialDefensivePosts.size() && spot == null) {
+            while (!patrol && (initial || modular && !wave) && posted < sentryLimit && sentries < post.initialDefensivePosts.size() && spot == null) {
                 spot = standingSpace(world, post.initialDefensivePosts.get(sentries++), unit);
             }
             boolean sentry = spot != null;
