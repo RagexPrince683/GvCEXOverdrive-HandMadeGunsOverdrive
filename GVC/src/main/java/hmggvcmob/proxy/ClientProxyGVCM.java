@@ -69,8 +69,16 @@ public class ClientProxyGVCM extends CommonSideProxyGVCM {
         }
         scheduleClientPacket(world -> {
             Minecraft client = Minecraft.getMinecraft();
+            if (window == MilitaryNetwork.SIEGE_WINDOW) {
+                hmggvcmob.military.client.MilitaryReputationHud.acceptSiege(world, snapshot);
+                return;
+            }
             if (window == MilitaryNetwork.QUEST_MARKERS_WINDOW) {
                 hmggvcmob.military.client.QuestMarkers.accept(world, snapshot);
+                return;
+            }
+            if (window == MilitaryNetwork.FACTION_WINDOW) {
+                hmggvcmob.military.client.FactionOfficeScreen.receive(client, snapshot);
                 return;
             }
             if (window == MilitaryNetwork.ATLAS_WINDOW) {

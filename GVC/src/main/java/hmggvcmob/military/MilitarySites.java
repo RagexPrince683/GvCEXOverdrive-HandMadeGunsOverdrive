@@ -27,12 +27,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 public final class MilitarySites implements IWorldGenerator {
     private static final Map<String, Definition> DEFINITIONS = new LinkedHashMap<>();
     private static final Map<String, List<Definition>> POOLS = new LinkedHashMap<>();
     private static final Map<Integer, Map<Long, List<FixedSite>>> FIXED = new LinkedHashMap<>();
     private static Overrides overrides = new Overrides();
+    private static final ConcurrentLinkedQueue<Population> DEFERRED = new ConcurrentLinkedQueue<>();
     private static final long SITE_SALT = 0x456D67B883C30A41L;
     private static final long REGION_SALT = 0xD8933B2EF804615DL;
     private static final int SITE_GAP = 12;
@@ -54,7 +56,9 @@ public final class MilitarySites implements IWorldGenerator {
         addDefinitions(fieldworks);
         addDefinitions(read(directory, "supply-sites.json", Definition[].class, new Definition[0], true));
         addDefinitions(read(directory, "civilization-sites.json", Definition[].class, new Definition[0], true));
-        addDefinitions(read(directory, "regional-development.json", Definition[].class, new Definition[0], true));
+        Definition[] development = read(directory, "regional-development.json", Definition[].class, new Definition[0], true);
+        upgradeRegionalCapture(development);
+        addDefinitions(development);
         addDefinitions(read(directory, "urban-sites.json", Definition[].class, new Definition[0], true));
         overrides = read(directory, "regions.json", Overrides.class, new Overrides(), true);
         if (overrides.regions == null) overrides.regions = new RegionOverride[0];
@@ -74,6 +78,28 @@ public final class MilitarySites implements IWorldGenerator {
         }
         FMLLog.info("[GVC military] Loaded %d regional site definitions, %d authored regions and %d fixed sites",
                 DEFINITIONS.size(), overrides.regions.length, overrides.sites.length);
+    }
+
+    private static void upgradeRegionalCapture(Definition[] configured) {
+        // Old copied defaults disabled siege objectives on standing road watches and local works.
+        // The versioned bundled entries identify the templates whose saved capture flags need updating.
+        try (InputStream defaults = MilitarySites.class.getResourceAsStream("/assets/gvcmob/military/regional-development.json")) {
+            if (defaults == null) return;
+            Definition[] rules = new Gson().fromJson(new InputStreamReader(defaults, StandardCharsets.UTF_8), Definition[].class);
+            for (Definition site : configured) {
+                if (site == null || site.captureVersion != 0) continue;
+                for (Definition rule : rules) {
+                    if (rule.captureVersion != 0 && rule.id.equals(site.id) && rule.layout.equals(site.layout)
+                            && rule.faction.equals(site.faction) && rule.classification == site.classification) {
+                        site.capture = rule.capture;
+                        site.captureVersion = rule.captureVersion;
+                        break;
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException failure) {
+            FMLLog.warning("[GVC military] Cannot upgrade legacy regional siege defaults: %s", failure.getMessage());
+        }
     }
 
     private static void addDefinitions(Definition[] entries) {
@@ -121,7 +147,40 @@ public final class MilitarySites implements IWorldGenerator {
 
     @Override
     public void generate(Random ignored, int chunkX, int chunkZ, World world, IChunkProvider generator, IChunkProvider loaded) {
-        if (world.isRemote || !MilitarySystem.onGenerationThread() || isShowcase(world)) return;
+        if (world.isRemote) return;
+        if (!MilitarySystem.onServerThread()) {
+            DEFERRED.add(new Population(world, generator, chunkX, chunkZ));
+            return;
+        }
+        generate(world, generator, chunkX, chunkZ);
+    }
+
+    private static final class Population {
+        final World world;
+        final IChunkProvider generator;
+        final int x, z;
+
+        Population(World world, IChunkProvider generator, int x, int z) {
+            this.world = world;
+            this.generator = generator;
+            this.x = x;
+            this.z = z;
+        }
+    }
+
+    static void drainGeneration() {
+        for (int i = 0; i < 32; i++) {
+            Population work = DEFERRED.poll();
+            if (work == null) return;
+            if (net.minecraftforge.common.DimensionManager.getWorld(work.world.provider.dimensionId) == work.world
+                    && loadedChunk(work.world, work.x, work.z) != null) generate(work.world, work.generator, work.x, work.z);
+        }
+    }
+
+    static void clearGeneration() { DEFERRED.clear(); }
+
+    private static void generate(World world, IChunkProvider generator, int chunkX, int chunkZ) {
+        if (isShowcase(world)) return;
         boolean regional = MilitaryRegions.enabled(world);
         if (regional) {
             MilitaryRegions regions = MilitaryRegions.get(world);
@@ -135,7 +194,8 @@ public final class MilitarySites implements IWorldGenerator {
         if (fixedSites != null) for (FixedSite fixed : fixedSites) {
             Definition site = DEFINITIONS.get(fixed.site);
             if (footprintReady(world, fixed.x, fixed.z, site.width / 2)) {
-                place(world, fixed.x, fixed.z, fixed.rotation, site, fixed.faction == null ? site.faction : fixed.faction);
+                place(world, fixed.x, fixed.z, fixed.rotation, site, fixed.faction == null ? site.faction : fixed.faction,
+                        false, "fixed");
             }
         }
         if (!regional || !MilitaryConfig.regionalSites) return;
@@ -373,7 +433,7 @@ public final class MilitarySites implements IWorldGenerator {
         for (int cx = ((x - half) >> 4) - 1; cx <= ((x + half) >> 4) + 1; cx++) {
             for (int cz = ((z - half) >> 4) - 1; cz <= ((z + half) >> 4) + 1; cz++) chunks.loadChunk(cx, cz);
         }
-        if (!preview) return place(world, x, z, turn, site, site.faction, false, true) != null;
+        if (!preview) return place(world, x, z, turn, site, site.faction, false, "structure_plan") != null;
         if (!populated(world, x - half, z - half, x + half, z + half)
                 || overlaps(world, x, z, half, 1)) return false;
         MilitarySiteLayout plan = MilitarySiteLayout.survey(world, site, x, z, turn, biome(world, x, z), true);
@@ -515,34 +575,26 @@ public final class MilitarySites implements IWorldGenerator {
         MilitarySystem.requireServerThread();
         Definition definition = DEFINITIONS.get(site);
         if (definition == null || world.isRemote || isShowcase(world) || rotation < 0 || rotation > 3) return null;
-        Occupation siteRecord = place(world, x, z, rotation, definition, faction == null ? definition.faction : faction);
-        if (siteRecord != null) siteRecord.captureRewardSpent = true;
-        return siteRecord;
-    }
-
-    private static Occupation place(World world, int x, int z, int rotation, Definition site, String faction) {
-        return place(world, x, z, rotation, site, faction, false);
+        return place(world, x, z, rotation, definition, faction == null ? definition.faction : faction, false, "authored");
     }
 
     private static Occupation place(World world, int x, int z, int rotation, Definition site, String faction, boolean tryOtherEntrances) {
-        return place(world, x, z, rotation, site, faction, tryOtherEntrances, false);
+        return place(world, x, z, rotation, site, faction, tryOtherEntrances, "regional");
     }
 
     private static Occupation place(World world, int x, int z, int rotation, Definition site, String faction,
-                                    boolean tryOtherEntrances, boolean test) {
+                                    boolean tryOtherEntrances, String source) {
         if (site == null || !faction.isEmpty() && !MilitaryRelations.available(faction)) return null;
         if (MilitaryRelations.permanentlyHostile(faction) && site.classification == Occupation.Classification.SETTLEMENT) return null;
         int half = site.width / 2;
         if (!populated(world, x - half, z - half, x + half, z + half)) return null;
-        if (overlaps(world, x, z, half, test ? 1 : SITE_GAP)) return null;
+        if (overlaps(world, x, z, half, "structure_plan".equals(source) ? 1 : SITE_GAP)) return null;
         MilitarySiteLayout layout = survey(world, x, z, rotation, site, tryOtherEntrances);
         for (int retry = 1; tryOtherEntrances && !site.urban() && layout == null && retry < 4; retry++) {
             layout = survey(world, x, z, (rotation + retry) & 3, site);
         }
         if (layout == null) return null;
-        Occupation post = complete(layout, faction);
-        if (test) post.captureRewardSpent = true;
-        return post;
+        return complete(layout, faction, source);
     }
 
     private static boolean overlaps(World world, int x, int z, int half, int gap) {
@@ -580,15 +632,24 @@ public final class MilitarySites implements IWorldGenerator {
         return layout;
     }
 
-    static Occupation complete(MilitarySiteLayout layout, String faction) {
+    private static Occupation complete(MilitarySiteLayout layout, String faction, String source) {
         World world = layout.world;
         int x = layout.x, z = layout.z;
         Definition site = layout.site;
-        Occupation post = Occupation.generated(x, layout.anchorY(), z, faction, site, world.getTotalWorldTime());
+        int y = layout.anchorY();
+        WorldSavedData_Flag records = WorldSavedData_Flag.get(world);
+        java.util.UUID id = WorldSavedData_Flag.anchorId(world, x, y, z);
+        if (records.atBeacon(x, y, z) != null || records.byId(id) != null) return null;
+        Occupation post = Occupation.generated(id, x, y, z, faction, site, world.getTotalWorldTime());
+        post.captureRewardSpent = "authored".equals(source) || "structure_plan".equals(source);
         RegionOverride region = regionOverride(world, x, z);
         if (region != null) post.configureRegion(region.pricePercent, region.garrisonPercent, region.equipment, region.quests);
         layout.build(post, random(world, x, z, SITE_SALT ^ REGION_SALT));
-        WorldSavedData_Flag.get(world).register(post);
+        post.setGeography(source, layout.geography());
+        if (!records.register(post)) {
+            throw new IllegalStateException("Settlement anchor was registered during placement: " + x + "," + y + "," + z);
+        }
+        layout.placeAnchor(post);
         MilitaryOccupation.populate(world, post);
         MilitaryVehicles.place(layout, post);
         MilitaryRoads.siteRegistered(world, post);
@@ -601,6 +662,7 @@ public final class MilitarySites implements IWorldGenerator {
         String id, faction = "", layout, palette = "adaptive";
         String displayName;
         SiteSignificance strategicClass;
+        SettlementCategory category;
         Boolean fastTravel;
         String hierarchy = "local";
         String generationTier = "";
@@ -612,9 +674,14 @@ public final class MilitarySites implements IWorldGenerator {
         int width = 13, weight = 10, slope = 5, radius = 24, patrolRadius = 12, garrison = 2, patrol = 0, scavengers;
         int pricePercent = 100;
         boolean capture = true, beacon = false;
+        int captureVersion;
         boolean fieldwork, borderOnly;
 
         boolean urban() { return "URBAN_DISTRICT".equals(layout); }
+
+        SettlementCategory category() {
+            return category == null ? SettlementCategory.of(id, layout, width, classification) : category;
+        }
 
         private Tier tier() {
             if ("town".equals(generationTier)) return Tier.TOWN;

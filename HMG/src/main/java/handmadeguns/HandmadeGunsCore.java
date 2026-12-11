@@ -269,7 +269,7 @@ public class HandmadeGunsCore {
 		cfg_Flash	= lconf.get("Render", "cfg_Flash", true).getBoolean(true);
 		cfg_defaultknockback = lconf.get("Gun", "cfg_KnockBack", 0.05).getDouble(0.05);
 		cfg_defaultknockbacky = lconf.get("Gun", "cfg_KnockBackY", 0.01).getDouble(0.01);
-		enableManualGunPickup = lconf.get("ManualGunPickup", "enableManualGunPickup", true, "When true, dropped HMG gun items are not picked up by walking over them; players must use the pickup key or right click.").getBoolean(true);
+		enableManualGunPickup = lconf.get("ManualGunPickup", "enableManualGunPickup", true, "When true, use the pickup key or right click with no gun held to collect dropped HMG guns.").getBoolean(true);
 		manualGunPickupRange = lconf.get("ManualGunPickup", "manualGunPickupRange", 3.0D, "Maximum distance, in blocks, for the manual dropped-gun pickup request.", 0.1D, 8.0D).getDouble(3.0D);
 		manualGunPickupRequiresLineOfSight = lconf.get("ManualGunPickup", "manualGunPickupRequiresLineOfSight", true, "When true, the server requires the player to be looking at the dropped gun with no block in the way.").getBoolean(true);
 		manualGunPickupOnlyGuns = lconf.get("ManualGunPickup", "manualGunPickupOnlyGuns", true, "When true, only HMG gun items use manual pickup. If false, other HandmadeGuns items may also use it; non-HMG items are never affected.").getBoolean(true);
@@ -804,6 +804,7 @@ public class HandmadeGunsCore {
 		WhizEventHandler whizHandler = new WhizEventHandler();
 		FMLCommonHandler.instance().bus().register(whizHandler);
 		MinecraftForge.EVENT_BUS.register(whizHandler);
+		MinecraftForge.EVENT_BUS.register(new HMGGunInteractionHandler());
 		MinecraftForge.EVENT_BUS.register(new HMGManualGunPickupEventHandler());
 
 

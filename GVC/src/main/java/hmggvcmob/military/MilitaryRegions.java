@@ -10,7 +10,6 @@ import net.minecraft.world.WorldSavedData;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.UUID;
 
 /** Persistent original civilizations and encounter budgets. Current control is derived from the site's occupation record. */
 public final class MilitaryRegions extends WorldSavedData {
@@ -62,42 +61,6 @@ public final class MilitaryRegions extends WorldSavedData {
 
     private double warp(int value, double phase) {
         return width * (.09 * Math.sin(value / (width * .29) + phase) + .035 * Math.sin(value / (width * .10) + phase));
-    }
-
-    java.util.Set<Long> within(World world, int x, int z, int radius) {
-        java.util.Set<Long> found = new java.util.HashSet<>();
-        double phase = (world.getSeed() & 65535L) / 4096.0;
-        intersect(x, z, (long)radius * radius, x - radius, z - radius, x + radius, z + radius, phase, found);
-        return found;
-    }
-
-    private void intersect(int x, int z, long distance, int x0, int z0, int x1, int z1, double phase,
-                           java.util.Set<Long> found) {
-        int nearX = Math.max(x0, Math.min(x1, x)), nearZ = Math.max(z0, Math.min(z1, z));
-        long dx = nearX - x, dz = nearZ - z;
-        if (dx * dx + dz * dz > distance) return;
-        // Bound the warped coordinates with the maximum slope of both sine terms.
-        int cx = x0 + (x1 - x0) / 2, cz = z0 + (z1 - z0) / 2;
-        double wx = warp(cz, phase), wz = warp(cx, phase + 7);
-        double rx = .661 * (z1 - cz), rz = .661 * (x1 - cx);
-        int firstX = (int)Math.floor((x0 + wx - rx) / width), lastX = (int)Math.floor((x1 + wx + rx) / width);
-        int firstZ = (int)Math.floor((z0 + wz - rz) / width), lastZ = (int)Math.floor((z1 + wz + rz) / width);
-        if (firstX == lastX && firstZ == lastZ) {
-            found.add(key(firstX, firstZ));
-            return;
-        }
-        boolean complete = true;
-        for (int ix = firstX; ix <= lastX && complete; ix++) for (int iz = firstZ; iz <= lastZ; iz++) {
-            if (!found.contains(key(ix, iz))) { complete = false; break; }
-        }
-        if (complete) return;
-        if (x1 - x0 >= z1 - z0) {
-            intersect(x, z, distance, x0, z0, cx, z1, phase, found);
-            intersect(x, z, distance, cx + 1, z0, x1, z1, phase, found);
-        } else {
-            intersect(x, z, distance, x0, z0, x1, cz, phase, found);
-            intersect(x, z, distance, x0, cz + 1, x1, z1, phase, found);
-        }
     }
 
     private static long key(int x, int z) { return ChunkCoordIntPair.chunkXZ2Int(x, z); }
@@ -163,38 +126,20 @@ public final class MilitaryRegions extends WorldSavedData {
         return new Region(first, second, core[4]);
     }
 
-    Control control(World world, long key) {
-        Region region = original(world, key);
-        Map<Power, Integer> influence = new LinkedHashMap<>();
-        Map<Power, Integer> logistics = new LinkedHashMap<>();
-        Power nativePower = new Power(region.civilization, null);
-        if (!nativePower.faction.isEmpty()) influence.put(nativePower, 8);
-        int cx = x(key) * width + width / 2, cz = z(key) * width + width / 2, radius = width * 5 / 8 + 1;
-        boolean contested = false;
-        for (Occupation site : WorldSavedData_Flag.get(world).inBounds(cx - radius, cz - radius, cx + radius, cz + radius)) {
-            if (!site.isRegionalSite() || key(world, site.flagPos[0], site.flagPos[2]) != key) continue;
-            contested |= site.attacked;
-            if (!site.occupied() || site.faction().isEmpty()) continue;
-            Power power = new Power(site.faction(), site.owner);
-            int strength = site.regionalValue();
-            if (site.occupiedSince > 0 && world.getTotalWorldTime() - site.occupiedSince < 2400) strength = Math.max(1, strength / 2);
-            else logistics.merge(power, site.logisticalValue(), Integer::sum);
-            influence.merge(power, strength, Integer::sum);
+    int logistics(World world, long key, TerritorialInfluence.Power power) {
+        int cx = x(key) * width + width / 2, cz = z(key) * width + width / 2, reach = width * 5 / 8 + 1;
+        long now = world.getTotalWorldTime();
+        Map<TerritorialInfluence.Power, Integer> support = new LinkedHashMap<>();
+        for (Occupation site : WorldSavedData_Flag.get(world).inBounds(cx - reach, cz - reach, cx + reach, cz + reach)) {
+            if (!site.isRegionalSite() || !site.occupied() || site.faction().isEmpty()
+                    || site.occupiedSince > 0 && now - site.occupiedSince < 2400
+                    || key(world, site.flagPos[0], site.flagPos[2]) != key) continue;
+            TerritorialInfluence.Power holder = TerritorialInfluence.power(site);
+            if (power == null || power.equals(holder)) support.merge(holder, site.logisticalValue(), Integer::sum);
         }
-        Power controller = nativePower;
-        int highest = influence.getOrDefault(controller, 0);
-        for (Map.Entry<Power, Integer> entry : influence.entrySet()) {
-            int strength = entry.getValue();
-            if (strength > highest || strength == highest && entry.getKey().sortKey().compareTo(controller.sortKey()) < 0
-                    && !controller.equals(nativePower)) {
-                controller = entry.getKey();
-                highest = strength;
-            }
-        }
-        for (Map.Entry<Power, Integer> entry : influence.entrySet()) {
-            if (!entry.getKey().equals(controller) && entry.getValue() * 2 >= highest && controller.opposes(entry.getKey())) contested = true;
-        }
-        return new Control(region, controller, influence, contested, logistics.getOrDefault(controller, 0));
+        int available = 0;
+        for (int value : support.values()) available = Math.max(available, value);
+        return available;
     }
 
     boolean spend(World world, long key, int amount) {
@@ -206,7 +151,7 @@ public final class MilitaryRegions extends WorldSavedData {
             region.manpower = budget;
             markDirty();
         } else if (now - region.lastSupply >= 100) {
-            int support = Math.min(8, control(world, key).logistics);
+            int support = Math.min(8, logistics(world, key, null));
             int spacing = Math.max(40, MilitaryConfig.regionalSupplyInterval * 8 / (8 + support));
             long credits = (now - region.lastSupply) / spacing;
             if (credits > 0) {
@@ -245,38 +190,6 @@ public final class MilitaryRegions extends WorldSavedData {
             this.civilization = civilization;
             this.neighbour = neighbour;
             this.biome = biome;
-        }
-    }
-
-    static final class Power {
-        final String faction;
-        final UUID owner;
-        Power(String faction, UUID owner) { this.faction = faction; this.owner = owner; }
-        String sortKey() { return faction + (owner == null ? "" : owner.toString()); }
-        boolean opposes(Power other) {
-            if (MilitaryRelations.atWar(faction, other.faction)) return true;
-            if (owner != null && other.owner != null) return !owner.equals(other.owner);
-            return owner != null && MilitaryRelations.hostileToPlayer(owner, other.faction)
-                    || other.owner != null && MilitaryRelations.hostileToPlayer(other.owner, faction);
-        }
-        @Override public int hashCode() { return 31 * faction.hashCode() + (owner == null ? 0 : owner.hashCode()); }
-        @Override public boolean equals(Object other) {
-            return other instanceof Power && faction.equals(((Power)other).faction) && java.util.Objects.equals(owner, ((Power)other).owner);
-        }
-    }
-
-    static final class Control {
-        final Region original;
-        final Power controller;
-        final Map<Power, Integer> influence;
-        final boolean contested;
-        final int logistics;
-        Control(Region original, Power controller, Map<Power, Integer> influence, boolean contested, int logistics) {
-            this.original = original;
-            this.controller = controller;
-            this.influence = influence;
-            this.contested = contested;
-            this.logistics = logistics;
         }
     }
 

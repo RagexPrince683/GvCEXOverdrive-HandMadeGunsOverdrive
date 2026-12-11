@@ -82,6 +82,18 @@ public final class UnitPresets {
         }
     }
 
+    static Preset copy(Preset preset) {
+        return JSON.fromJson(JSON.toJsonTree(preset), Preset.class);
+    }
+
+    static void addFaction(String faction, FactionDoctrine doctrine) {
+        if (doctrine != null) for (Preset preset : doctrine.roster(faction)) PRESETS.put(preset.id, preset);
+    }
+
+    static void clearPlayerFactions() {
+        PRESETS.keySet().removeIf(id -> id.startsWith("player_"));
+    }
+
     public static Preset get(String id) {
         return PRESETS.get(id);
     }

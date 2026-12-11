@@ -55,7 +55,10 @@ public class GVCBlockFlag extends BlockContainer {
     @Override
     public void setBlockBoundsBasedOnState(IBlockAccess world, int x, int y, int z) {
         if (world.getBlockMetadata(x, y, z) == SITE_MARKER) {
-            setBlockBounds(.1875F, 0, .1875F, .8125F, .125F, .8125F);
+            TileEntity tile = world.getTileEntity(x, y, z);
+            if (tile instanceof TileEntityFlag && ((TileEntityFlag)tile).isCaptureObjective()) {
+                setBlockBounds(.1875F, 0, .1875F, .8125F, .875F, .8125F);
+            } else setBlockBounds(.1875F, 0, .1875F, .8125F, .125F, .8125F);
         } else {
             setBlockBoundsForItemRender();
         }
@@ -106,7 +109,7 @@ public class GVCBlockFlag extends BlockContainer {
             TileEntity tile = world.getTileEntity(x, y, z);
             if (tile instanceof TileEntityFlag) {
                 hmggvcmob.military.Occupation post = ((TileEntityFlag) tile).occupation();
-                if (post != null) {
+                if (post != null && !post.isRegionalSite()) {
                     post.owner = placer.getUniqueID();
                     hmggvcmob.world.WorldSavedData_Flag.get(world).markDirty();
                 }

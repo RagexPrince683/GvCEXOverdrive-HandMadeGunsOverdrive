@@ -2,13 +2,16 @@
 package hmggvcmob.military;
 
 import hmggvcmob.tile.TileEntityFlag;
+import hmggvcmob.world.WorldSavedData_Flag;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.command.WrongUsageException;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ChatComponentTranslation;
+import net.minecraft.util.ChatComponentText;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -33,31 +36,17 @@ public final class MilitaryCommand extends CommandBase {
             MilitaryNetwork.open(getCommandSenderAsPlayer(sender));
             return;
         }
-        if (arguments.length == 0) throw new WrongUsageException(getCommandUsage(sender));
         if (admin) {
-            administer(sender, arguments);
+            if (!canCommandSenderUseCommand(sender)) throw new CommandException("commands.generic.permission");
+            if (!MilitaryAdministration.execute(sender, arguments)) administer(sender, arguments);
             return;
         }
         EntityPlayerMP player = getCommandSenderAsPlayer(sender);
         switch (arguments[0]) {
             case "charter":
-                if (arguments.length >= 4) {
-                    String first = arguments[1], second = arguments[2];
-                    String name = String.join(" ", java.util.Arrays.copyOfRange(arguments, 3, arguments.length));
-                    if (!first.matches("[0-9a-fA-F]{6}") || !second.matches("[0-9a-fA-F]{6}")
-                            || name.length() > 32 || name.indexOf(167) >= 0) {
-                        throw new WrongUsageException("gvc.military.command.charter");
-                    }
-                    MilitaryEconomy economy = MilitaryEconomy.get();
-                    MilitaryEconomy.Account account = economy.account(player.getUniqueID());
-                    account.charterName = name;
-                    account.charterColor = Integer.parseInt(first, 16);
-                    account.charterAccent = Integer.parseInt(second, 16);
-                    economy.changed(account);
-                    reply(player, "charter_updated");
-                    return;
-                }
-                throw new WrongUsageException("gvc.military.command.charter");
+            case "factions":
+                FactionOffice.send(player, "", true);
+                return;
             case "manual":
                 if (arguments.length == 1) {
                     MilitaryNetwork.send(player, MilitaryNetwork.MANUAL_WINDOW, new net.minecraft.nbt.NBTTagCompound());
@@ -71,6 +60,10 @@ public final class MilitaryCommand extends CommandBase {
                 }
                 break;
             case "crew":
+                if (arguments.length == 4 && "hire".equals(arguments[1])) {
+                    reply(player, MilitaryVehicles.hire(player, arguments[2], arguments[3]));
+                    return;
+                }
                 if (arguments.length == 3 && ("board".equals(arguments[1]) || "assign".equals(arguments[1]))) {
                     Entity vehicle = MilitaryVehicles.lookedAt(player);
                     if (vehicle == null) reply(player, "crew_target");
@@ -115,6 +108,11 @@ public final class MilitaryCommand extends CommandBase {
                 }
                 break;
             case "relation":
+                if (arguments.length == 3) {
+                    setFactionReputation(player, arguments[1], arguments[2]);
+                    return;
+                }
+                if (arguments.length != 1) throw new WrongUsageException("gvc.military.command.relation_usage");
                 for (String faction : MilitaryRelations.factions()) sender.addChatMessage(new ChatComponentTranslation(
                         "gvc.military.command.relation", MilitaryRelations.displayName(faction), MilitaryRelations.reputation(player.getUniqueID(), faction)));
                 return;
@@ -124,9 +122,49 @@ public final class MilitaryCommand extends CommandBase {
         throw new WrongUsageException(getCommandUsage(sender));
     }
 
+    private static void setFactionReputation(EntityPlayerMP founder, String targetName, String value) {
+        String faction = FactionOffice.founded(founder.getUniqueID());
+        if (faction.isEmpty()) throw new CommandException("gvc.military.command.relation_founder");
+        int score = parseIntBounded(founder, value, MilitaryRelations.MIN_REPUTATION, MilitaryRelations.MAX_REPUTATION);
+        UUID target = MilitaryAdministration.player(founder, targetName);
+        MilitaryEconomy.Account account = MilitaryEconomy.get().findAccount(target);
+        if (account == null) throw new CommandException("commands.generic.player.notFound");
+        if (MilitaryRelations.member(account, faction)) throw new CommandException("gvc.military.command.relation_member");
+        MilitaryRelations.setReputation(target, faction, score);
+        account.notices.remove(faction);
+        account.noticeDetails.remove(faction);
+        founder.addChatMessage(new ChatComponentTranslation("gvc.military.command.relation_set",
+                account.knownName.isEmpty() ? targetName : account.knownName, score, MilitaryRelations.displayName(faction)));
+    }
+
     private void administer(ICommandSender sender, String[] arguments) {
         if (arguments[0].equals("crew")) {
             administerCrew(getCommandSenderAsPlayer(sender), arguments);
+            return;
+        }
+        if (arguments[0].equals("siege")) {
+            EntityPlayerMP player = getCommandSenderAsPlayer(sender);
+            if (arguments.length < 2 || arguments.length > 3) throw new WrongUsageException("gvc.military.siege.command");
+            WorldSavedData_Flag data = WorldSavedData_Flag.get(player.worldObj);
+            Occupation post = arguments.length == 3 ? data.byId(uuid(arguments[2])) : TerritoryCapture.nearbyPost(player);
+            if (post == null) {
+                reply(player, "no_post");
+                return;
+            }
+            if ("dispatch".equals(arguments[1]) && MilitaryConfig.diagnostics && post.attacked) {
+                post.siege.dispatchAt = player.worldObj.getTotalWorldTime();
+                data.markDirty();
+            } else if (!"inspect".equals(arguments[1])) throw new WrongUsageException("gvc.military.siege.command");
+            net.minecraft.nbt.NBTTagCompound row = new net.minecraft.nbt.NBTTagCompound();
+            TerritoryCapture.describe(player, post, row);
+            player.addChatMessage(new ChatComponentText(post.id + " | " + post.faction() + " <- " + post.attackingFaction
+                    + " | " + post.siege.phase + " " + row.getInteger("Progress") + "% | " + post.siege.block));
+            player.addChatMessage(new ChatComponentText("Standing " + post.siege.standing + " | Reinforcing " + post.siege.reinforcement
+                    + " | Tracked " + post.siege.defenders.size() + " | Reserves " + row.getInteger("ReserveWaves")
+                    + "/" + post.siege.capacity(post) + " | Deployed " + post.siege.deployed + " | Failed dispatches " + post.siege.failures));
+            player.addChatMessage(new ChatComponentText("Recovery ticks " + row.getInteger("RecoveryTicks")
+                    + " | Occupation pending " + (post.siege.phase == SiegeState.Phase.SECURING)
+                    + " | Routine replacements suppressed " + (post.attacked || player.worldObj.getTotalWorldTime() < post.siege.quietUntil)));
             return;
         }
         if (arguments[0].equals("structure")) {
@@ -159,9 +197,10 @@ public final class MilitaryCommand extends CommandBase {
                     tile -> tile.occupation() != null && !tile.campObj.isRaidType);
             if (flag == null) reply(sender, "no_post");
             else {
-                TerritoryCapture.transfer(player.worldObj, flag.occupation(), arguments[1],
-                        arguments.length == 3 ? playerId(sender, arguments[2]) : null);
-                reply(sender, "occupied");
+                UUID owner = arguments.length == 3 ? playerId(sender, arguments[2]) : null;
+                if (MilitaryRelations.INDEPENDENT.equals(arguments[1]) && owner == null)
+                    throw new WrongUsageException("Use /militaryadmin occupy independent <player> for a personal holding.");
+                MilitaryAdministration.changeOwner(sender, player.worldObj, flag.occupation(), arguments[1], owner);
             }
             return;
         }
@@ -249,6 +288,11 @@ public final class MilitaryCommand extends CommandBase {
     }
 
     private void structure(ICommandSender sender, String[] args) {
+        if (args.length >= 2 && "debug".equals(args[1])) {
+            if (args.length > 4) throw new WrongUsageException("gvc.military.structure.debug");
+            debugSettlement(getCommandSenderAsPlayer(sender), args);
+            return;
+        }
         if (args.length == 2 && "showcase".equals(args[1])
                 && sender.getEntityWorld().getWorldInfo().getTerrainType() == net.minecraft.world.WorldType.FLAT) {
             sender.getEntityWorld().getGameRules().setOrCreateGameRule(MilitarySites.SHOWCASE_RULE, "true");
@@ -263,6 +307,52 @@ public final class MilitaryCommand extends CommandBase {
         int rotation = args.length == 6 ? parseIntBounded(sender, args[5], 0, 3) : 0;
         boolean placed = MilitarySites.testPlacement(sender.getEntityWorld(), args[2], x, z, rotation, "preview".equals(args[1]));
         sender.addChatMessage(new ChatComponentTranslation("gvc.military.structure." + (placed ? "placed" : "rejected"), args[2], x, z));
+    }
+
+    private void debugSettlement(EntityPlayerMP player, String[] args) {
+        WorldSavedData_Flag data = WorldSavedData_Flag.get(player.worldObj);
+        List<Occupation> local = data.settlementsAt(player.posX, player.posY, player.posZ);
+        Occupation current = local.isEmpty() ? null : local.get(0);
+        Occupation post = args.length >= 3 ? MilitaryAdministration.settlement(player, args[2]) : current;
+        player.addChatMessage(new ChatComponentText("Dimension " + player.dimension + " | Registered " + data.size()
+                + " | Unresolved " + data.unresolvedCount() + " | Revision " + data.territorialRevision()));
+        player.addChatMessage(new ChatComponentText("Here: " + (current == null ? "outside registered footprints" : current.id)
+                + " | Containing records: " + local.size()));
+        if (post == null) {
+            if (args.length >= 3) player.addChatMessage(new ChatComponentText("That ID is absent from this dimension."));
+            return;
+        }
+        player.addChatMessage(new ChatComponentText(post.id + " | " + post.category() + " | " + post.type + "/" + post.archetype()
+                + " | source=" + post.registrationSource()));
+        player.addChatMessage(new ChatComponentText("Origin=" + post.civilization() + " | controller=" + post.faction()
+                + " | owner=" + post.owner + " | state=" + (post.attacked ? Occupation.State.CONTESTED : post.state)));
+        int[] p = post.flagPos;
+        int components = post.bounds().size();
+        if (args.length == 4 && components == 0) throw new CommandException("The settlement has no registered bounds.");
+        String bounds = "none";
+        if (components > 0) {
+            int component = args.length == 4 ? parseIntBounded(player, args[3], 1, components) - 1 : 0;
+            bounds = (component + 1) + "/" + components + " " + post.bounds().get(component);
+        }
+        player.addChatMessage(new ChatComponentText("Anchor=" + p[0] + "," + p[1] + "," + p[2] + " | Bounds " + bounds));
+        MilitaryEconomy.Account account = MilitaryEconomy.get().account(player.getUniqueID());
+        net.minecraft.nbt.NBTTagCompound row = new net.minecraft.nbt.NBTTagCompound();
+        TerritoryCapture.describe(player, post, row);
+        SettlementTravel.describe(row, player, account, post, MilitaryEconomy.now(), false);
+        player.addChatMessage(new ChatComponentText("Capture=" + post.capturable() + " (" + row.getString("CaptureReason")
+                + ") | Travel=" + post.travelDestination() + " (" + row.getString("Travel") + ")"));
+        net.minecraft.nbt.NBTTagCompound last = account.lastAtlas;
+        player.addChatMessage(new ChatComponentText("Last atlas: " + (last == null ? "not sent" : "dimension "
+                + last.getInteger("Dimension") + " | revision " + last.getLong("SettlementRevision")
+                + " | current " + last.getString("CurrentSettlement") + " | row "
+                + (sent(last.getTagList("NearbySettlements", 10), post.id) ? "nearby"
+                : sent(last.getTagList("Landmarks", 10), post.id) ? "charted" : "absent"))));
+    }
+
+    private static boolean sent(net.minecraft.nbt.NBTTagList rows, UUID id) {
+        String key = id.toString();
+        for (int i = 0; i < rows.tagCount(); i++) if (key.equals(rows.getCompoundTagAt(i).getString("Id"))) return true;
+        return false;
     }
 
     private static void roster(EntityPlayerMP player, int page) {
@@ -305,13 +395,30 @@ public final class MilitaryCommand extends CommandBase {
 
     @Override
     public List addTabCompletionOptions(ICommandSender sender, String[] args) {
+        if (admin) {
+            List options = MilitaryAdministration.complete(sender, args);
+            if (options != null) return options;
+        }
         if (args.length == 1) return getListOfStringsMatchingLastWord(args, admin
-                ? new String[]{"balance", "relation", "occupy", "structure", "crew"} : new String[]{"hire", "assign", "roster", "order", "relation", "manual", "crew"});
+                ? new String[]{"balance", "relation", "occupy", "structure", "crew", "siege"} : new String[]{"hire", "assign", "roster", "order", "relation", "manual", "crew", "factions"});
+        if (!admin && args.length == 2 && "relation".equals(args[0]) && sender instanceof EntityPlayerMP
+                && !FactionOffice.founded(((EntityPlayerMP)sender).getUniqueID()).isEmpty()) {
+            return getListOfStringsMatchingLastWord(args, MinecraftServer.getServer().getAllUsernames());
+        }
+        if (admin && args.length == 2 && "siege".equals(args[0])) {
+            return MilitaryConfig.diagnostics ? getListOfStringsMatchingLastWord(args, "inspect", "dispatch")
+                    : getListOfStringsMatchingLastWord(args, "inspect");
+        }
         if (args.length == 2 && "crew".equals(args[0])) {
             if (admin) return getListOfStringsMatchingLastWord(args, "faction", "spawn", "station", "hostile", "friendly", "hired", "dismount", "debug");
             List<String> options = new java.util.ArrayList<>(java.util.Arrays.asList(MilitaryVehicles.CREW_TYPES));
-            java.util.Collections.addAll(options, "assign", "board", "unload", "dismount", "capture", "release");
+            java.util.Collections.addAll(options, "assign", "board", "unload", "dismount", "capture", "release", "hire");
             return getListOfStringsMatchingLastWord(args, options.toArray(new String[0]));
+        }
+        if (!admin && args.length >= 3 && args[0].equals("crew") && "hire".equals(args[1])) {
+            if (args.length == 3) return getListOfStringsMatchingLastWord(args, MilitaryVehicles.CREW_TYPES);
+            if (args.length == 4 && sender instanceof EntityPlayerMP) return getListOfStringsMatchingLastWord(args,
+                    MilitaryVehicles.availableCrewSources((EntityPlayerMP)sender).toArray(new String[0]));
         }
         if (admin && "crew".equals(args[0])) {
             if (args.length == 3 && ("faction".equals(args[1]) || "spawn".equals(args[1]))) {
@@ -325,8 +432,8 @@ public final class MilitaryCommand extends CommandBase {
             }
         }
         if (admin && args[0].equals("structure")) {
-            if (args.length == 2) return getListOfStringsMatchingLastWord(args, "preview", "live", "showcase");
-            if (args.length == 3) return getListOfStringsMatchingLastWord(args, MilitarySites.ids().toArray(new String[0]));
+            if (args.length == 2) return getListOfStringsMatchingLastWord(args, "preview", "live", "showcase", "debug");
+            if (args.length == 3 && !"debug".equals(args[1])) return getListOfStringsMatchingLastWord(args, MilitarySites.ids().toArray(new String[0]));
         }
         if (args.length == 2 && args[0].equals("order")) return getListOfStringsMatchingLastWord(args,
                 "follow", "hold", "wait", "move", "regroup", "patrol", "defend", "attack", "garrison",

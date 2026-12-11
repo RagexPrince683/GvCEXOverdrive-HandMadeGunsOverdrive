@@ -16,4 +16,9 @@ final class SettlementNames {
     static String name(NBTTagCompound site) {
         return name(site.getString("Type"), site.getString("SiteName"));
     }
+
+    static String controller(NBTTagCompound site) {
+        String controller = site.getString("Controller");
+        return controller.isEmpty() ? I18n.format("gvc.military.gui.faction_unclaimed") : controller;
+    }
 }

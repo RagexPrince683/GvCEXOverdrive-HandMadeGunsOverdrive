@@ -1,61 +1,87 @@
 package hmggvcmob.military.client;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.ResourceLocation;
+import org.lwjgl.opengl.GL11;
 
 import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Locale;
 
 enum AtlasSymbol {
-    VILLAGE(0x08, 0x1C, 0x3E, 0x14, 0x14, 0x14, 0x3E),
-    TOWN(0x12, 0x37, 0x37, 0x22, 0x2A, 0x2A, 0x7F),
-    CITY(0x14, 0x14, 0x3E, 0x3E, 0x77, 0x77, 0x7F),
-    OUTPOST(0x38, 0x3C, 0x3C, 0x20, 0x20, 0x20, 0x70),
-    FORT(0x55, 0x7F, 0x7F, 0x63, 0x63, 0x63, 0x7F),
-    BASE(0x08, 0x1C, 0x3E, 0x77, 0x3E, 0x1C, 0x08),
-    PORT(0x08, 0x1C, 0x08, 0x49, 0x49, 0x6B, 0x3E),
-    FOB(0x3C, 0x24, 0x3C, 0x20, 0x23, 0x25, 0x7F),
-    INDUSTRY(0x02, 0x02, 0x2A, 0x7E, 0x56, 0x7E, 0x7E),
-    TRADER(0x3E, 0x7F, 0x55, 0x7F, 0x22, 0x22, 0x3E);
+    CITY, TOWN, MILITARY_INSTALLATION, LARGE_FORTIFIED_POSITION, SMALL_FORTIFIED_POSITION;
 
-    private final int[] pixels;
-    AtlasSymbol(int... pixels) { this.pixels = pixels; }
+    private final ResourceLocation texture = new ResourceLocation("gvcmob",
+            "textures/gui/map/settlements/" + name().toLowerCase(Locale.ROOT) + ".png");
+    private BufferedImage pixels;
 
     static AtlasSymbol of(NBTTagCompound site) {
-        switch (site.getString("Kind")) {
-            case "city": return CITY;
-            case "town": return TOWN;
-            case "port": return PORT;
-            case "base": return BASE;
-            case "fob": return FOB;
-            case "fortified": return FORT;
-            case "industry": return INDUSTRY;
-            case "village": return VILLAGE;
-            default: break;
-        }
-        String layout = site.getString("Layout");
-        String type = site.getString("Type");
-        if (type.contains("_port") || type.startsWith("port_") || type.contains("harbor") || type.contains("harbour")) return PORT;
-        if (layout.contains("FORTRESS") || layout.contains("CITADEL")) return FORT;
-        if (layout.contains("HEADQUARTERS") || layout.contains("FORWARD_BASE") || layout.contains("AIR")
-                || layout.contains("BARRACKS") || layout.contains("DEPOT")) return BASE;
-        if (layout.contains("TOWN") || layout.contains("URBAN") || layout.contains("DISTRICT")) return TOWN;
-        if (site.getBoolean("Civilian")) return VILLAGE;
-        return site.getInteger("Services") > 0 ? TRADER : OUTPOST;
+        String category = site.getString("Category");
+        for (AtlasSymbol symbol : values()) if (symbol.name().equals(category)) return symbol;
+        return SMALL_FORTIFIED_POSITION;
+    }
+
+    boolean military() {
+        return this != CITY && this != TOWN;
     }
 
     void draw(int x, int y, int color) {
-        Gui.drawRect(x - 5, y - 5, x + 6, y + 6, 0xEB171E22);
-        for (int dy = 0; dy < 7; dy++) for (int dx = 0; dx < 7; dx++) {
-            if ((pixels[dy] & (1 << (6 - dx))) != 0) Gui.drawRect(x + dx - 3, y + dy - 3, x + dx - 2, y + dy - 2, color);
+        draw(x, y, color, 12);
+    }
+
+    void draw(int x, int y, int color, int size) {
+        int left = x - size / 2, top = y - size / 2;
+        Gui.drawRect(left, top, left + size, top + size, 0xEB20282A);
+        Gui.drawRect(left, top + size - 1, left + size, top + size, color | 0xFF000000);
+        Minecraft.getMinecraft().getTextureManager().bindTexture(texture);
+        GL11.glEnable(GL11.GL_BLEND);
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        GL11.glColor4f(1, 1, 1, 1);
+        Gui.func_152125_a(left, top - 1, 0, 0, 16, 16, size, size, 16, 16);
+        GL11.glDisable(GL11.GL_BLEND);
+    }
+
+    static int relationship(NBTTagCompound site) {
+        switch (site.getString("Relationship")) {
+            case "owned": return 0xFFEECB70;
+            case "friendly": case "allied": return 0xFFB8D990;
+            case "hostile": return 0xFFF38B75;
+            case "uncontrolled": return 0xFF9A9EA1;
+            default: return 0xFFD5D0C3;
         }
     }
 
-    BufferedImage image(int color) {
-        BufferedImage image = new BufferedImage(11, 11, BufferedImage.TYPE_INT_ARGB);
-        for (int y = 0; y < 11; y++) for (int x = 0; x < 11; x++) {
-            boolean ink = y >= 2 && y < 9 && x >= 2 && x < 9 && (pixels[y - 2] & (1 << (8 - x))) != 0;
-            image.setRGB(x, y, ink ? color | 0xFF000000 : 0xEB171E22);
+    static boolean canTravel(NBTTagCompound site) {
+        String status = site.getString("Travel");
+        return "travel_ready".equals(status) || "travel_check".equals(status);
+    }
+
+    BufferedImage image(NBTTagCompound site) throws IOException {
+        if (pixels == null) {
+            try (InputStream input = Minecraft.getMinecraft().getResourceManager().getResource(texture).getInputStream()) {
+                pixels = javax.imageio.ImageIO.read(input);
+            }
+            if (pixels == null) throw new IOException("Invalid atlas icon " + texture);
         }
+        BufferedImage image = new BufferedImage(20, 20, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 1; y < 19; y++) for (int x = 1; x < 19; x++) image.setRGB(x, y, 0xEB20282A);
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+            int pixel = pixels.getRGB(x * pixels.getWidth() / 16, y * pixels.getHeight() / 16);
+            if ((pixel >>> 24) != 0) image.setRGB(x + 2, y + 1, pixel);
+        }
+        for (int x = 1; x < 19; x++) image.setRGB(x, 18, 0xFF000000 | site.getInteger("Color"));
+        badge(image, 0, 0, relationship(site));
+        if (site.getBoolean("Contested")) badge(image, 16, 0, 0xFFF5A257);
+        if (canTravel(site)) badge(image, 16, 16, 0xFFBEE7A6);
         return image;
+    }
+
+    private static void badge(BufferedImage image, int x, int y, int color) {
+        for (int dx = 0; dx < 4; dx++) for (int dy = 0; dy < 4; dy++) {
+            image.setRGB(x + dx, y + dy, dx == 0 || dx == 3 || dy == 0 || dy == 3 ? 0xFF20282A : color);
+        }
     }
 }

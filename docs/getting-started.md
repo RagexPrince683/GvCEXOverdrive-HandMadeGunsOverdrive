@@ -46,7 +46,7 @@ HMG registers its bindings under the `HandmadeGuns` category. Several legacy def
 | Seeker open/close | `C` |
 | Cycle selector | `F` |
 | Inspect | Unbound |
-| Pick up HMG gun | `P`; targeted right click also works |
+| Pick up HMG gun | `P`, or right-click the dropped gun with no gun held |
 
 ## First-Use Workflow
 
@@ -71,7 +71,7 @@ Exact progression is pack-defined. See [Content packs](content-packs.md) for the
 
 ## Dropped-Gun Pickup
 
-Manual gun pickup is enabled by default. Walking over a dropped HMG gun does not collect it. Look at the gun and press the pickup binding, default `P`, or right click it within the configured range.
+Manual gun pickup is enabled by default. Look at a dropped HMG gun within the configured range and press the pickup binding (default `P`). You can also right-click it with no gun held.
 
 Servers control the allowed distance, line-of-sight requirement, and whether the rule applies only to guns. See [Configuration reference](configuration-reference.md#manualgunpickup).
 
@@ -97,7 +97,7 @@ Set `Gun.cfg_blockdestroy=false` in `HandmadeGuns.cfg` where server terrain prot
 
 ### Dropped guns do not pick up automatically
 
-This is the default manual-pickup policy. Target the gun and use the pickup key or right click it, or set `ManualGunPickup.enableManualGunPickup=false` to restore normal walk-over pickup for affected HMG items.
+This is the default manual-pickup policy. Target the gun and use the pickup key, or right-click it with no gun held. Set `ManualGunPickup.enableManualGunPickup=false` to restore normal walk-over pickup for affected HMG items.
 
 ## Next Steps
 

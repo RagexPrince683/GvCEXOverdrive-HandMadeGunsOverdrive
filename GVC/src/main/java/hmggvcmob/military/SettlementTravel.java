@@ -52,12 +52,13 @@ final class SettlementTravel {
         tag.setTag("TravelVisits", visits);
     }
 
-    static int cooldown(int visits) {
+    private static int cooldown(int visits, int standing) {
         int base = MilitaryConfig.fastTravelCooldown;
         double minimum = base * (double)MilitaryConfig.familiarityMinimum;
         // LOTR Legacy reduces only the portion above the minimum and rounds to seconds.
+        double diplomatic = standing > 0 ? 1 - MilitaryRelations.standing(standing).discount / 100D : 1;
         int ticks = 20 * (int)Math.round((minimum + (base - minimum)
-                * Math.pow(MilitaryConfig.familiarityDecay, visits)) / 20);
+                * Math.pow(MilitaryConfig.familiarityDecay, visits) * diplomatic) / 20);
         return Math.min(base, Math.max((int)Math.round(minimum), ticks));
     }
 
@@ -70,15 +71,19 @@ final class SettlementTravel {
         return false;
     }
 
-    private static String restriction(EntityPlayerMP player, MilitaryEconomy.Account account, Occupation post) {
-        if (post == null || !SiteSignificance.travel(post) || MilitarySites.isShowcase(player.worldObj)) return "travel_closed";
+    private static String restriction(EntityPlayerMP player, MilitaryEconomy.Account account, Occupation post,
+                                      boolean owned, int reputation) {
+        if (post == null || post.dimension() != player.dimension || MilitarySites.isShowcase(player.worldObj)) return "travel_invalid";
+        if (!post.travelDestination()) return "travel_closed";
         if (!post.occupied() || !MilitaryRelations.available(post.faction())) return "travel_uncontrolled";
         if (MilitaryRelations.permanentlyHostile(post.faction())) return "travel_cinder";
-        if (account.owner.equals(post.claimant)) return "travel_claimant";
-        if (MilitaryRelations.hostileToPlayer(account.owner, post.faction())) return "travel_hostile";
-        int reputation = MilitaryRelations.reputation(account.owner, post.faction());
-        if (reputation < 0) return "travel_negative";
-        if (reputation == 0) return "travel_standing";
+        if (post.attacked) return "travel_siege";
+        if (!owned) {
+            if (MilitaryRelations.hostileToPlayer(account.owner, post.faction())
+                    || MilitaryRelations.atWar(MilitaryRelations.allegiance(account.owner), post.faction())) return "travel_hostile";
+            if (reputation < 0) return "travel_negative";
+            if (reputation == 0 || MilitaryRelations.INDEPENDENT.equals(post.faction())) return "travel_standing";
+        }
         if (MilitaryConfig.fastTravelDiscovery && !account.discovered.containsKey(post.id)) return "travel_discover";
         return "";
     }
@@ -96,19 +101,15 @@ final class SettlementTravel {
 
     static void describe(NBTTagCompound row, EntityPlayerMP player, MilitaryEconomy.Account account,
                          Occupation post, long now, boolean combat) {
-        int visits = account.travelVisits.getOrDefault(post.id, 0);
-        int cooldown = cooldown(visits);
-        int remaining = remaining(account, cooldown, now);
-        row.setBoolean("TravelSite", SiteSignificance.travel(post));
-        row.setInteger("TravelVisits", visits);
-        row.setInteger("TravelDuration", cooldown);
-        row.setInteger("TravelRemaining", remaining);
+        Eligibility eligibility = eligibility(player, account, post, now, combat);
+        row.setInteger("TravelVisits", eligibility.visits);
+        row.setInteger("TravelDuration", eligibility.cooldown);
+        row.setInteger("TravelRemaining", eligibility.remaining);
         row.setInteger("TravelDiscount", MilitaryConfig.fastTravelCooldown == 0 ? 0
-                : Math.round(100F * (MilitaryConfig.fastTravelCooldown - cooldown) / MilitaryConfig.fastTravelCooldown));
-        row.setInteger("Reputation", MilitaryRelations.isFaction(post.faction())
-                ? MilitaryRelations.reputation(account.owner, post.faction()) : 0);
-        String reason = restriction(player, account, post);
-        if (reason.isEmpty()) reason = currentRestriction(player, combat, remaining);
+                : Math.round(100F * (MilitaryConfig.fastTravelCooldown - eligibility.cooldown) / MilitaryConfig.fastTravelCooldown));
+        row.setInteger("Reputation", eligibility.standing);
+        row.setBoolean("TravelOwnership", eligibility.owned);
+        String reason = eligibility.reason;
         if (reason.isEmpty()) {
             Arrival arrival = arrival(player, post, false);
             reason = arrival == null ? "travel_check" : arrival.point == null ? "travel_unsafe" : "travel_ready";
@@ -117,7 +118,8 @@ final class SettlementTravel {
     }
 
     static void check(EntityPlayerMP player, MilitaryEconomy.Account account, Occupation post) {
-        if (restriction(player, account, post).isEmpty()) arrival(player, post, true);
+        long now = MilitaryEconomy.now();
+        if (eligibility(player, account, post, now, combatLocked(player, account, now)).reason.isEmpty()) arrival(player, post, true);
     }
 
     static String travel(EntityPlayerMP player, String destination) {
@@ -129,12 +131,8 @@ final class SettlementTravel {
         World world = player.worldObj;
         UUID id = MilitaryEconomy.parseUuid(destination);
         Occupation post = id == null ? null : WorldSavedData_Flag.get(world).byId(id);
-        if (post == null || !TerritoryAtlas.visible(player, account, post)) return "travel_discover";
-        String result = restriction(player, account, post);
-        if (!result.isEmpty()) return result;
-        int visits = account.travelVisits.getOrDefault(id, 0);
-        result = currentRestriction(player, combatLocked(player, account, now), remaining(account, cooldown(visits), now));
-        if (!result.isEmpty()) return result;
+        Eligibility eligibility = eligibility(player, account, post, now, combatLocked(player, account, now));
+        if (!eligibility.reason.isEmpty()) return eligibility.reason;
         ChunkCoordinates point = arrival(player, post, true).point;
         if (point == null) return "travel_unsafe";
         player.playerNetServerHandler.setPlayerLocation(point.posX + .5, point.posY, point.posZ + .5,
@@ -142,9 +140,46 @@ final class SettlementTravel {
         player.fallDistance = 0;
         account.lastTravel = now;
         account.legacyTravelAfter = 0;
-        account.travelVisits.put(id, visits == Integer.MAX_VALUE ? visits : visits + 1);
+        account.travelVisits.put(id, eligibility.visits == Integer.MAX_VALUE ? eligibility.visits : eligibility.visits + 1);
         economy.markDirty();
         return "travel_arrived";
+    }
+
+    static boolean adminArrival(EntityPlayerMP player, Occupation post) {
+        ChunkCoordinates point = arrival(player, post, true).point;
+        if (point == null) return false;
+        player.playerNetServerHandler.setPlayerLocation(point.posX + .5, point.posY, point.posZ + .5,
+                player.rotationYaw, player.rotationPitch);
+        player.fallDistance = 0;
+        return true;
+    }
+
+    private static Eligibility eligibility(EntityPlayerMP player, MilitaryEconomy.Account account, Occupation post,
+                                           long now, boolean combat) {
+        if (post == null) return new Eligibility("travel_invalid", false, 0, 0, 0, 0);
+        boolean owned = FactionOffice.controls(account.owner, post);
+        int standing = MilitaryRelations.isFaction(post.faction()) ? MilitaryRelations.effectiveStanding(account.owner, post.faction()) : 0;
+        int visits = account.travelVisits.getOrDefault(post.id, 0);
+        int cooldown = cooldown(visits, owned ? 0 : standing);
+        int remaining = remaining(account, cooldown, now);
+        String reason = restriction(player, account, post, owned, standing);
+        if (reason.isEmpty()) reason = currentRestriction(player, combat, remaining);
+        return new Eligibility(reason, owned, standing, visits, cooldown, remaining);
+    }
+
+    private static final class Eligibility {
+        final String reason;
+        final boolean owned;
+        final int standing, visits, cooldown, remaining;
+
+        Eligibility(String reason, boolean owned, int standing, int visits, int cooldown, int remaining) {
+            this.reason = reason;
+            this.owned = owned;
+            this.standing = standing;
+            this.visits = visits;
+            this.cooldown = cooldown;
+            this.remaining = remaining;
+        }
     }
 
     private static Arrival arrival(EntityPlayerMP player, Occupation post, boolean load) {

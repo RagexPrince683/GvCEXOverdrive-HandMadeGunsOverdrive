@@ -29,7 +29,8 @@ public class RenderTileFlag extends TileEntitySpecialRenderer {
     private final Map<CampObj, ModelSetAndData> models = new HashMap<>();
 
     public void renderTileEntityAt(TileEntityFlag tileEntity, double v, double v1, double v2, float v3) {
-        if (tileEntity.isMilitarySiteMarker() || tileEntity.getBlockMetadata() == GVCBlockFlag.SITE_MARKER) return;
+        boolean siteMarker = tileEntity.isMilitarySiteMarker() || tileEntity.getBlockMetadata() == GVCBlockFlag.SITE_MARKER;
+        if (siteMarker && !tileEntity.isCaptureObjective()) return;
         if (tileEntity.campObj != null) {
             ModelSetAndData flag = models.computeIfAbsent(tileEntity.campObj,
                     camp -> new ModelSetAndData(camp.campBlockObjModel, camp.campBlockTextureModel));
@@ -37,8 +38,8 @@ public class RenderTileFlag extends TileEntitySpecialRenderer {
             bindTexture(flag.texture);
             GL11.glDepthMask(true);
             GL11.glPushMatrix();
-            GL11.glTranslatef((float) v + 0.5f, (float) v1 + 1f, (float) v2 + 0.5f);
-            float scale = tileEntity.isUndergroundSite() ? 1.1F : 4;
+            GL11.glTranslatef((float) v + 0.5f, (float) v1 + (siteMarker ? .1f : 1f), (float) v2 + 0.5f);
+            float scale = tileEntity.isUndergroundSite() || siteMarker ? 1.1F : 4;
             GL11.glScalef(scale, scale, scale);
             GL11.glRotatef((float) toDegrees(atan2(tileEntity.xCoord, tileEntity.zCoord)) + 90, 0, 1, 0);
             flag.model.renderPart("obj2");
@@ -46,24 +47,31 @@ public class RenderTileFlag extends TileEntitySpecialRenderer {
             flag.model.renderPart("obj5");
             flag.model.renderPart("obj5a");
             GL11.glPopMatrix();
-            if (tileEntity.isUndergroundSite()) return;
+            if (tileEntity.isUndergroundSite() && !tileEntity.isCaptureObjective()) return;
             RenderManager camera = RenderManager.instance;
             float oldLightX = OpenGlHelper.lastBrightnessX, oldLightY = OpenGlHelper.lastBrightnessY;
             GL11.glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT);
             GL11.glPushMatrix();
-            GL11.glTranslated(v + .5, v1 + 3.1, v2 + .5);
+            GL11.glTranslated(v + .5, v1 + (siteMarker || tileEntity.isUndergroundSite() ? 1.7 : 3.1), v2 + .5);
             GL11.glRotatef(-camera.playerViewY, 0, 1, 0);
             Minecraft client = FMLClientHandler.instance().getClient();
             GL11.glRotatef(client.gameSettings.thirdPersonView == 2 ? -camera.playerViewX : camera.playerViewX, 1, 0, 0);
             GL11.glScalef(-.017F, -.017F, .017F);
             GL11.glDisable(GL_CULL_FACE);
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240, 240);
-            renderString(StatCollector.translateToLocalFormatted("gvc.flag.next_spawn", tileEntity.respawncycle / 20));
-            GL11.glTranslatef(0, -16, 0);
-            renderString(StatCollector.translateToLocalFormatted("gvc.flag.capture",
-                    tileEntity.campObj.maxFlagHeight - tileEntity.flagHeight, tileEntity.campObj.maxFlagHeight));
-            GL11.glTranslatef(0, -16, 0);
-            renderString(StatCollector.translateToLocal(tileEntity.campObj.getTranslationKey()));
+            if (tileEntity.isCaptureObjective()) {
+                renderString(StatCollector.translateToLocal("gvc.military.siege.control_point"));
+                GL11.glTranslatef(0, -14, 0);
+                String faction = tileEntity.objectiveFaction();
+                renderString(faction.isEmpty() ? StatCollector.translateToLocal("gvc.military.siege.unoccupied") : faction);
+            } else {
+                renderString(StatCollector.translateToLocalFormatted("gvc.flag.next_spawn", tileEntity.respawncycle / 20));
+                GL11.glTranslatef(0, -16, 0);
+                renderString(StatCollector.translateToLocalFormatted("gvc.flag.capture",
+                        tileEntity.campObj.maxFlagHeight - tileEntity.flagHeight, tileEntity.campObj.maxFlagHeight));
+                GL11.glTranslatef(0, -16, 0);
+                renderString(StatCollector.translateToLocal(tileEntity.campObj.getTranslationKey()));
+            }
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, oldLightX, oldLightY);
             GL11.glPopMatrix();
             GL11.glPopAttrib();

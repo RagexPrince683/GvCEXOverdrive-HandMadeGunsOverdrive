@@ -38,9 +38,10 @@ public final class MilitaryRelations {
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Map<String, Faction> FACTIONS = new LinkedHashMap<>();
     private static final Map<String, Map<String, Integer>> RELATIONS = new HashMap<>();
+    private static final Map<String, Map<String, Integer>> CONFIGURED_RELATIONS = new HashMap<>();
     private static final Map<String, List<String>> OPPOSITION = new HashMap<>();
     private static final NavigableMap<Integer, Standing> STANDINGS = new TreeMap<>();
-    private static List<String> ids = Collections.emptyList();
+    private static volatile List<String> ids = Collections.emptyList();
     static final String CINDER = "cinder_raiders", INDEPENDENT = "independent";
     static final int HOSTILE = -40;
 
@@ -87,7 +88,15 @@ public final class MilitaryRelations {
                         FMLLog.warning("[GVC military] Ignored invalid faction entry in %s: %s", file, invalid.getMessage());
                         continue;
                     }
-                    if (definition.valid()
+                    if (builtin != null && !fields.has("diplomacyDefaults")) {
+                        if (definition.hostileBelow == -100) definition.hostileBelow = builtin.hostileBelow;
+                        if (definition.initialReputation == 10 && ("maritime".equals(definition.id)
+                                || "free_company".equals(definition.id) || "northline".equals(definition.id))) {
+                            definition.initialReputation = builtin.initialReputation;
+                        }
+                    }
+                    if (INDEPENDENT.equals(definition.id)) definition.pledging = false;
+                    if (definition.valid() && !dynamicId(definition.id)
                             && (FACTIONS.size() < MAX_FACTIONS || FACTIONS.containsKey(definition.id))) {
 
                         if ("free_company".equals(definition.id) && definition.entryTier == null) definition.entryTier = 2;
@@ -118,12 +127,52 @@ public final class MilitaryRelations {
                 FMLLog.warning("[GVC military] Invalid faction relation: %s", entry);
             }
         }
-        for (String id : ids) {
-            List<String> enemies = new ArrayList<>();
-            for (String candidate : ids) if (available(candidate) && !permanentlyHostile(candidate)
-                    && !INDEPENDENT.equals(candidate) && atWar(id, candidate)) enemies.add(candidate);
-            OPPOSITION.put(id, Collections.unmodifiableList(enemies));
-        }
+        CONFIGURED_RELATIONS.clear();
+        RELATIONS.forEach((id, relations) -> CONFIGURED_RELATIONS.put(id, new HashMap<>(relations)));
+        for (String id : ids) updateOpponents(id);
+    }
+
+    private static void updateOpponents(String faction) {
+        List<String> enemies = new ArrayList<>();
+        for (String candidate : ids) if (available(candidate) && !permanentlyHostile(candidate)
+                && !INDEPENDENT.equals(candidate) && atWar(faction, candidate)) enemies.add(candidate);
+        OPPOSITION.put(faction, Collections.unmodifiableList(enemies));
+    }
+
+    static boolean addPlayerFaction(Faction faction) {
+        if (!faction.valid() || !faction.id.startsWith("player_") || FACTIONS.size() >= MAX_FACTIONS + 32
+                || FACTIONS.containsKey(faction.id)) return false;
+        FACTIONS.put(faction.id, faction);
+        RELATIONS.put(faction.id, new HashMap<>());
+        ids = Collections.unmodifiableList(new ArrayList<>(FACTIONS.keySet()));
+        UnitPresets.addFaction(faction.id, FactionDoctrine.byId(faction.doctrineId));
+        updateOpponents(faction.id);
+        return true;
+    }
+
+    static void clearPlayerFactions() {
+        FACTIONS.keySet().removeIf(MilitaryRelations::dynamicId);
+        RELATIONS.clear();
+        CONFIGURED_RELATIONS.forEach((id, relations) -> RELATIONS.put(id, new HashMap<>(relations)));
+        OPPOSITION.clear();
+        UnitPresets.clearPlayerFactions();
+        ids = Collections.unmodifiableList(new ArrayList<>(FACTIONS.keySet()));
+        for (String id : ids) updateOpponents(id);
+    }
+
+    private static boolean dynamicId(String id) { return id.startsWith("player_"); }
+    static boolean dynamic(String id) { return id != null && dynamicId(id) && FACTIONS.containsKey(id); }
+
+    static boolean member(UUID player, String faction) {
+        return player != null && dynamic(faction) && member(MilitaryEconomy.get().findAccount(player), faction);
+    }
+
+    static boolean member(MilitaryEconomy.Account account, String faction) {
+        return account != null && dynamic(faction) && faction.equals(account.allegiance) && available(faction);
+    }
+
+    static Map<String, Integer> diplomacy(String faction) {
+        return Collections.unmodifiableMap(RELATIONS.get(faction));
     }
 
     private static void loadStandings() {
@@ -146,11 +195,11 @@ public final class MilitaryRelations {
         }
     }
 
-    static void addBuiltin(String id, String name, int reputation, String camp, int color) {
+    static void addBuiltin(String id, String name, String camp, int color) {
         Faction faction = new Faction();
         faction.id = id;
         faction.name = name;
-        faction.initialReputation = reputation;
+        faction.initialReputation = 0;
         faction.camp = camp;
         faction.color = color;
         faction.entryTier = "free_company".equals(id) ? 2 : 1;
@@ -177,6 +226,8 @@ public final class MilitaryRelations {
         int relation = Math.max(-100, Math.min(100, score));
         RELATIONS.get(first).put(second, relation);
         RELATIONS.get(second).put(first, relation);
+        if (OPPOSITION.containsKey(first)) updateOpponents(first);
+        if (OPPOSITION.containsKey(second)) updateOpponents(second);
     }
 
     public static List<String> factions() { return ids; }
@@ -245,9 +296,12 @@ public final class MilitaryRelations {
 
     static String disposition(String first, String second) {
         int score = factionRelation(first, second);
+        if (permanentlyHostile(first) || permanentlyHostile(second)) return "permanent";
+        if (score >= 60) return "allied";
         if (score > 0) return "friendly";
-        if (score > HOSTILE) return "neutral";
-        return permanentlyHostile(first) || permanentlyHostile(second) ? "permanent" : "hostile";
+        if (score == 0) return "neutral";
+        if (score > -10) return "distrusted";
+        return score <= HOSTILE ? "war" : "hostile";
     }
 
     public static int reputation(UUID player, String id) {
@@ -255,6 +309,7 @@ public final class MilitaryRelations {
         if (player == null || faction == null) throw new IllegalArgumentException("Player and known faction required");
         if (permanentlyHostile(id)) return MIN_REPUTATION;
         MilitaryEconomy.Account account = MilitaryEconomy.get().findAccount(player);
+        if (member(account, id)) return MAX_REPUTATION;
         return account == null ? faction.initialReputation : account.relations.getOrDefault(id, faction.initialReputation);
     }
 
@@ -263,8 +318,9 @@ public final class MilitaryRelations {
         if (permanentlyHostile(faction)) return;
         MilitaryEconomy economy = MilitaryEconomy.get();
         MilitaryEconomy.Account account = economy.account(player);
+        if (member(account, faction)) return;
         int value = clamp(score);
-        if (!account.relations.containsKey(faction) || reputation(player, faction) != value) {
+        if (!Integer.valueOf(value).equals(account.relations.get(faction))) {
             account.relations.put(faction, value);
             economy.changed(account);
         }
@@ -272,13 +328,18 @@ public final class MilitaryRelations {
 
     public static String allegiance(UUID player) {
         MilitaryEconomy.Account account = MilitaryEconomy.get().findAccount(player);
-        return account != null && isFaction(account.allegiance) && !permanentlyHostile(account.allegiance) ? account.allegiance : "";
+        return account != null && available(account.allegiance) && !INDEPENDENT.equals(account.allegiance) && !permanentlyHostile(account.allegiance) ? account.allegiance : "";
     }
 
     static String pledge(EntityPlayer player, String faction) {
         MilitaryEconomy economy = MilitaryEconomy.get();
         MilitaryEconomy.Account account = economy.account(player.getUniqueID());
         String old = account.allegiance;
+        if (dynamic(faction)) return FactionOffice.apply(player, faction);
+        if (dynamic(old)) {
+            if (faction.isEmpty()) return FactionOffice.leave(player);
+            return "faction_leave_first";
+        }
         Faction next = definition(faction);
         long now = MilitaryEconomy.now();
         if (faction.equals(old) || !faction.isEmpty() && (next == null || !next.enabled || !next.pledging || permanentlyHostile(faction)
@@ -297,18 +358,31 @@ public final class MilitaryRelations {
     public static int playerRelation(EntityPlayer player, String faction) {
         Faction definition = definition(faction);
         return definition == null ? 0 : permanentlyHostile(faction) ? MIN_REPUTATION
-                : player.worldObj.isRemote ? definition.initialReputation : reputation(player.getUniqueID(), faction);
+                : player.worldObj.isRemote ? definition.initialReputation : effectiveStanding(player.getUniqueID(), faction);
     }
 
     public static boolean hostileToPlayer(UUID player, String faction) {
         Faction definition = definition(faction);
-        return definition != null && (permanentlyHostile(faction) || reputation(player, faction) < definition.hostileBelow);
+        return definition != null && !member(player, faction) && (permanentlyHostile(faction)
+                || effectiveStanding(player, faction) <= definition.hostileBelow);
+    }
+
+    static int effectiveStanding(UUID player, String faction) {
+        int personal = reputation(player, faction);
+        String pledge = allegiance(player);
+        if (!dynamic(pledge) || pledge.equals(faction)) return personal;
+        int relation = factionRelation(pledge, faction);
+        Faction other = definition(faction);
+        if (relation <= -10 && other != null) return Math.min(personal, Math.min(relation, other.hostileBelow));
+        if (personal < 0) return personal;
+        return Math.max(personal, relation);
     }
 
     static boolean permitsTrade(EntityPlayer player, String faction) {
         Faction definition = definition(faction);
         return definition != null && definition.enabled && !permanentlyHostile(faction)
-                && playerRelation(player, faction) >= Math.max(definition.tradeRequired, definition.hostileBelow);
+                && (member(player.getUniqueID(), faction) || !hostileToPlayer(player.getUniqueID(), faction)
+                    && playerRelation(player, faction) >= definition.tradeRequired);
     }
 
     static UUID owner(Entity entity) {
@@ -323,10 +397,15 @@ public final class MilitaryRelations {
             UUID player = other.getUniqueID();
             if (player.equals(owner)) return false;
             if (source instanceof EntityMilitaryUnit && TerritoryCapture.targetingClaimant((EntityMilitaryUnit)source, (EntityPlayer)other)) return true;
+            if (source.worldObj.isRemote) return false;
+            if (member(player, faction)) return false;
             if (MilitaryReputation.retaliating(source, other)) return true;
-            return playerRelation((EntityPlayer) other, faction) < definition(faction).hostileBelow;
+            return hostileToPlayer(player, faction);
         }
         String opposing = faction(other);
+        if (source instanceof EntityMilitaryUnit && other instanceof EntityMilitaryUnit
+                && TerritoryCapture.oppose((EntityMilitaryUnit)source, (EntityMilitaryUnit)other)) return true;
+        if (dynamic(faction) && other instanceof EntityMilitaryTrader) return false;
         if (other instanceof EntityCivilian) {
             if (definition(faction).civilianPolicy != CivilianPolicy.ENCOURAGED || !atWar(faction, opposing)) return false;
         }
@@ -334,7 +413,9 @@ public final class MilitaryRelations {
         if (!isFaction(opposing)) return false;
         UUID otherOwner = combatOwner(other);
         if (owner != null && owner.equals(otherOwner)) return false;
-        if (atWar(faction, opposing) && (permanentlyHostile(faction) || permanentlyHostile(opposing))) return true;
+        if (atWar(faction, opposing) && (dynamic(faction) || dynamic(opposing)
+                || permanentlyHostile(faction) || permanentlyHostile(opposing))) return true;
+        if (faction.equals(opposing) && dynamic(faction)) return false;
         if (!source.worldObj.isRemote && (owner != null || otherOwner != null)) {
             return owner != null && hostileToPlayer(owner, opposing) || otherOwner != null && hostileToPlayer(otherOwner, faction);
         }
@@ -358,7 +439,7 @@ public final class MilitaryRelations {
     static int recruitmentTier(String id, int score) {
         Faction faction = definition(id);
         int tier = standing(score).tier;
-        if (!faction.enabled || permanentlyHostile(id) || score < faction.recruitRequired || score < faction.hostileBelow || tier == 0) return 0;
+        if (!faction.enabled || permanentlyHostile(id) || score < faction.recruitRequired || score <= faction.hostileBelow || tier == 0) return 0;
         return Math.max(tier, faction.entryTier == null ? 1 : faction.entryTier);
     }
 
@@ -388,7 +469,7 @@ public final class MilitaryRelations {
         snapshot.setInteger("AllegiancePenalty", MilitaryConfig.allegiancePenalty);
         for (String id : ids) {
             Faction faction = definition(id);
-            if (!faction.enabled && !id.equals(pledged)) continue;
+            if (INDEPENDENT.equals(id) || !faction.enabled && !id.equals(pledged)) continue;
             int score = reputation(player, id);
             Standing rank = standing(score);
             Integer next = STANDINGS.higherKey(score);
@@ -399,6 +480,7 @@ public final class MilitaryRelations {
             row.setString("Lore", faction.lore);
             row.setString("Biomes", String.join(", ", faction.biomes));
             row.setString("Insignia", faction.insignia);
+            row.setBoolean("PlayerFaction", dynamic(id));
             row.setString("Doctrine", faction.doctrine);
             MilitaryVehicles.equipmentSummary(id, row);
             row.setString("Architecture", faction.architecture);
@@ -419,7 +501,7 @@ public final class MilitaryRelations {
             row.setInteger("Next", next == null ? score : next);
             row.setInteger("Previous", STANDINGS.floorKey(score));
             boolean permanent = permanentlyHostile(id);
-            row.setBoolean("Hostile", permanent || score < faction.hostileBelow);
+            row.setBoolean("Hostile", permanent || score <= faction.hostileBelow);
             row.setBoolean("Trade", !permanent && score >= Math.max(faction.hostileBelow, faction.tradeRequired));
             row.setBoolean("Pledging", !permanent && faction.pledging);
             row.setInteger("PledgeRequired", faction.allegianceRequired);
@@ -470,13 +552,17 @@ public final class MilitaryRelations {
 
     static final class Faction {
         String id, name, description = "", camp = "contract";
-        String insignia = "independent", architecture = "", doctrine = "", lore = "";
+        UUID founder;
+        String doctrineId = "";
+        long policyAfter;
+        String insignia = "independent", architecture = "", doctrine = "", lore = "", uniform = "";
         int secondaryColor = 0x333A40, accentColor = 0xE4D6AA;
         String[] biomes = {}, structures = {}, equipment = {}, firearmClasses = {}, recruitment = {}, quests = {}, loot = {};
         int[] troopSkillWeights = {22, 56, 16, 5, 1};
         Map<String, Integer> relations = new LinkedHashMap<>();
-        int regionalWeight = 8, price = 100;
-        int initialReputation = 0, hostileBelow = -100, tradeRequired = -100, recruitRequired = 0;
+        int regionalWeight = 8, price = 100, frontierReachPercent = 100;
+        int diplomacyDefaults = 2;
+        int initialReputation = 0, hostileBelow = -10, tradeRequired = -9, recruitRequired = 0;
         int allegianceRequired = 1000, allegianceDiscount = 10, color = 0xD8BA72;
         Integer entryTier;
         CivilianPolicy civilianPolicy = CivilianPolicy.DISALLOWED;
@@ -493,6 +579,7 @@ public final class MilitaryRelations {
                     && troopSkillWeights != null && troopSkillWeights.length == 5
                     && java.util.Arrays.stream(troopSkillWeights).allMatch(weight -> weight >= 0 && weight <= 1000)
                     && regionalWeight >= 0 && regionalWeight <= 1000 && price >= 25 && price <= 400
+                    && frontierReachPercent >= 0 && frontierReachPercent <= 200
                     && initialReputation == clamp(initialReputation) && hostileBelow == clamp(hostileBelow)
                     && tradeRequired == clamp(tradeRequired) && recruitRequired == clamp(recruitRequired)
                     && allegianceRequired == clamp(allegianceRequired) && allegianceDiscount >= 0 && allegianceDiscount <= 90

@@ -35,7 +35,8 @@ public final class MilitaryReputationHud {
     private final KeyBinding next = new KeyBinding("gvc.reputation.key.next", Keyboard.KEY_RIGHT, "gvc.army.key.category");
     private final KeyBinding pledged = new KeyBinding("gvc.reputation.key.pledged", Keyboard.KEY_UP, "gvc.army.key.category");
     private final KeyBinding visibility = new KeyBinding("gvc.reputation.key.toggle", Keyboard.KEY_DOWN, "gvc.army.key.category");
-    private World world;
+    private World world, siegeWorld;
+    private NBTTagCompound siege = new NBTTagCompound();
     private NBTTagList factions = new NBTTagList();
     private NBTTagList changes = new NBTTagList();
     private String allegiance = "", settlement = "", settlementName = "", settlementFaction = "";
@@ -63,8 +64,23 @@ public final class MilitaryReputationHud {
         MinecraftForge.EVENT_BUS.register(INSTANCE);
     }
 
+    static NBTTagCompound profile(String id) {
+        if (Minecraft.getMinecraft().theWorld != INSTANCE.world) return new NBTTagCompound();
+        for (int i = 0; i < INSTANCE.factions.tagCount(); i++) {
+            NBTTagCompound row = INSTANCE.factions.getCompoundTagAt(i);
+            if (id.equals(row.getString("Id"))) return row;
+        }
+        return new NBTTagCompound();
+    }
+
     public static void accept(World world, NBTTagCompound snapshot) {
-        INSTANCE.update(world, snapshot);
+        if (world != null && snapshot.getInteger("Dimension") == world.provider.dimensionId) INSTANCE.update(world, snapshot);
+    }
+
+    public static void acceptSiege(World world, NBTTagCompound snapshot) {
+        if (snapshot.getInteger("Dimension") != world.provider.dimensionId) return;
+        INSTANCE.siegeWorld = world;
+        INSTANCE.siege = snapshot;
     }
 
     static NBTTagCompound recentChange(String id) {
@@ -141,15 +157,25 @@ public final class MilitaryReputationHud {
         int screenW = event.resolution.getScaledWidth(), screenH = event.resolution.getScaledHeight();
         FontRenderer font = client.fontRenderer;
         boolean draw = draws(client);
+        boolean showSiege = siegeWorld == world && siege.getBoolean("Attacked") && !client.gameSettings.hideGUI
+                && client.currentScreen == null;
         float scale = Math.min(interfaceScale, (screenW - 18) / (float)WIDTH);
         int top = BossStatus.statusBarTime > 0 ? 27 : 7;
         int x = 8 + Math.round((screenW - 16 - WIDTH * scale) * anchorX);
         if (client.gameSettings.showInventoryAchievementHint && x + WIDTH * scale > screenW - 160) top = Math.max(top, 35);
         int noticeRoom = Math.max(1, (int)((screenH / 2F - top - 5) / scale - HEIGHT) / CHANGE_ROW_HEIGHT);
+        if (showSiege && x < 221 && anchorY < .2F) {
+            int roomAboveChat = screenH * 58 / 100 - top - 58 - Math.round(HEIGHT * scale);
+            noticeRoom = Math.min(noticeRoom, Math.max(0, (int)(roomAboveChat / (CHANGE_ROW_HEIGHT * scale))));
+        }
         int rows = changeTicks == 0 ? 0 : Math.min(changes.tagCount(), Math.min(3, noticeRoom));
         int usedHeight = Math.round((HEIGHT + rows * CHANGE_ROW_HEIGHT) * scale);
         int y = top + Math.round(Math.max(0, screenH - top - 62 - usedHeight) * anchorY);
-        if (!settlement.isEmpty() && !client.gameSettings.hideGUI && client.currentScreen == null) {
+        if (showSiege) {
+            int siegeY = draw && y < top + 50 && x < 221 ? y + usedHeight + 5 : top;
+            drawSiege(font, 6, siegeY, Math.min(216, screenW - 12));
+        }
+        if (!showSiege && !settlement.isEmpty() && !client.gameSettings.hideGUI && client.currentScreen == null) {
             String name = SettlementNames.name(settlement, settlementName);
             String label = I18n.format("gvc.atlas.settlement_hud", name, settlementFaction);
             int labelY = draw && y < 22 && x < font.getStringWidth(label) + 8 ? y + usedHeight + 5 : 5;
@@ -164,6 +190,28 @@ public final class MilitaryReputationHud {
         } finally {
             GL11.glPopMatrix();
         }
+    }
+
+    private void drawSiege(FontRenderer font, int x, int y, int width) {
+        if (width < 100) return;
+        net.minecraft.client.gui.Gui.drawRect(x, y, x + width, y + 53, 0xE51C211E);
+        net.minecraft.client.gui.Gui.drawRect(x, y, x + 2, y + 53, 0xFFC2A466);
+        String title = SettlementNames.name(siege.getString("Type"), "");
+        font.drawStringWithShadow(font.trimStringToWidth(title, width - 13), x + 7, y + 4, 0xEFE8CF);
+        font.drawStringWithShadow(font.trimStringToWidth(siege.getString("Controller"), width - 13), x + 7, y + 14, 0xC9D1C9);
+        String state = I18n.format(siege.getString("SiegePhase"));
+        int progress = siege.getInteger("Progress");
+        String percent = progress + "%";
+        int amount = font.getStringWidth(percent);
+        font.drawStringWithShadow(font.trimStringToWidth(state, width - amount - 18), x + 7, y + 24, 0xE8E0CB);
+        font.drawStringWithShadow(percent, x + width - 6 - amount, y + 24, 0xE8E0CB);
+        String reason = I18n.format(siege.getString("SiegeBlock"));
+        String line = I18n.format("gvc.military.siege.hud.detail", reason, I18n.format(siege.getBoolean("Reserves")
+                ? "gvc.military.siege.hud.reserves" : "gvc.military.siege.hud.no_reserves"));
+        font.drawStringWithShadow(font.trimStringToWidth(line, width - 13), x + 7, y + 34, 0xC9D1C9);
+        net.minecraft.client.gui.Gui.drawRect(x + 7, y + 46, x + width - 6, y + 49, 0xFF4C544B);
+        if (progress > 0) net.minecraft.client.gui.Gui.drawRect(x + 7, y + 46,
+                x + 7 + Math.max(1, (width - 13) * progress / 100), y + 49, 0xFFD7B36F);
     }
 
     private void drawPlate(Minecraft client, NBTTagCompound faction, int rows) {

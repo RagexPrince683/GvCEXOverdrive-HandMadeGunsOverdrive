@@ -42,6 +42,8 @@ final class MilitarySiteLayout {
     final int floor;
     private MilitaryFieldworks works;
     private int[][] trenchGrade;
+    private int[][] writtenLow, writtenHigh;
+    private int highestBlock;
     private static final int OUTSIDE_TRENCH = Integer.MIN_VALUE;
     private static final int[] BANK_X = {1, -1, 0, 0}, BANK_Z = {0, 0, 1, -1};
     private int[] cache;
@@ -223,6 +225,14 @@ final class MilitarySiteLayout {
     }
 
     void build(Occupation post, Random random) {
+        if (post != null) {
+            highestBlock = floor;
+            if (works != null || layout == Layout.TRENCH_NETWORK) {
+                writtenLow = new int[r * 2 + 1][r * 2 + 1];
+                writtenHigh = new int[r * 2 + 1][r * 2 + 1];
+                for (int[] row : writtenLow) Arrays.fill(row, 256);
+            }
+        }
         lootFaction = post == null ? site.faction : post.faction();
         if (works != null) {
             works.build(post, random);
@@ -285,10 +295,6 @@ final class MilitarySiteLayout {
         post.footprint = r;
         post.initialDefensivePosts.addAll(defensivePosts);
         if (post.guardPoint.length == 3) post.initialDefensivePosts.add(post.guardPoint);
-        put(0, anchorY() - floor, 0, post.campObj.campsBlock,
-                post.hasBeaconService() ? 0 : GVCBlockFlag.SITE_MARKER);
-        TileEntity flag = world.getTileEntity(x, anchorY(), z);
-        if (flag instanceof TileEntityFlag) ((TileEntityFlag)flag).designate(site.id);
         if (works != null) {
             loot(random);
             return;
@@ -313,6 +319,36 @@ final class MilitarySiteLayout {
         spawnScavengers();
     }
 
+    void placeAnchor(Occupation post) {
+        put(0, anchorY() - floor, 0, post.campObj.campsBlock,
+                post.hasBeaconService() ? 0 : GVCBlockFlag.SITE_MARKER);
+        TileEntity flag = world.getTileEntity(x, anchorY(), z);
+        if (flag instanceof TileEntityFlag) ((TileEntityFlag)flag).designate(post);
+        else cpw.mods.fml.common.FMLLog.warning("[GVC military] Settlement %s has no usable beacon at %d %d %d",
+                post.id, x, anchorY(), z);
+    }
+
+    List<SettlementFootprint> geography() {
+        if (writtenLow == null) {
+            return java.util.Collections.singletonList(new SettlementFootprint(x - r, Math.max(0, floor - 2), z - r,
+                    x + r, Math.min(255, Math.max(highestBlock + 1, floor + 3)), z + r));
+        }
+        // Include the control marker and group adjacent columns with equal elevations.
+        recordColumn(0, anchorY(), 0);
+        List<SettlementFootprint> parts = new ArrayList<>();
+        for (int dz = 0; dz <= r * 2; dz++) {
+            int start = 0;
+            while (start <= r * 2) {
+                int low = writtenLow[start][dz], high = writtenHigh[start][dz];
+                int end = start;
+                while (end < r * 2 && writtenLow[end + 1][dz] == low && writtenHigh[end + 1][dz] == high) end++;
+                if (low < 256) parts.add(new SettlementFootprint(x - r + start, low, z - r + dz,
+                        x - r + end, Math.min(255, Math.max(low + 2, high + 1)), z - r + dz));
+                start = end + 1;
+            }
+        }
+        return parts;
+    }
 
     int anchorY() {
         return floor + (layout == Layout.TRENCH_NETWORK ? surface(0, 0) + 1 : works == null ? 1 : works.anchor());
@@ -1826,7 +1862,18 @@ final class MilitarySiteLayout {
     void put(int px, int py, int pz, Block block) { put(px, py, pz, block, 0); }
 
     void put(int px, int py, int pz, Block block, int meta) {
-        world.setBlock(x + rotateX(px, pz, turn), floor + py, z + rotateZ(px, pz, turn), block, meta, 2);
+        int dx = rotateX(px, pz, turn), dz = rotateZ(px, pz, turn), y = floor + py;
+        world.setBlock(x + dx, y, z + dz, block, meta, 2);
+        if (block != Blocks.air && y >= 0 && y < 256) {
+            highestBlock = Math.max(highestBlock, y);
+            if (writtenLow != null) recordColumn(dx, y, dz);
+        }
+    }
+
+    private void recordColumn(int dx, int y, int dz) {
+        if (Math.abs(dx) > r || Math.abs(dz) > r) return;
+        writtenLow[dx + r][dz + r] = Math.min(writtenLow[dx + r][dz + r], y);
+        writtenHigh[dx + r][dz + r] = Math.max(writtenHigh[dx + r][dz + r], y);
     }
 
     Block get(int px, int py, int pz) {

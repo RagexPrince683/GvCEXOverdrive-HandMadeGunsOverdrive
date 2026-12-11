@@ -37,6 +37,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     private String vehicleQualification = "";
     private int tenure;
     private String presetId = "";
+    private boolean previewPalette;
     private UnitPresets.Preset preset;
     private TroopSkill troopSkill;
     private boolean everOwned;
@@ -202,6 +203,15 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         setCurrentItemOrArmor(0, weapon);
     }
 
+    @cpw.mods.fml.relauncher.SideOnly(cpw.mods.fml.relauncher.Side.CLIENT)
+    public void configureFactionPreview(String uniform, int tint) {
+        previewPalette = true;
+        configurePreview(uniform, null);
+        dataWatcher.updateObject(UNIFORM, tint << 8);
+    }
+
+    public boolean usesPreviewPalette() { return previewPalette; }
+
     public UnitPresets.Preset preset() {
         return preset;
     }
@@ -217,8 +227,21 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
 
     boolean wasPlayerControlled() { return everOwned || owner != null || territorialOwner != null; }
     boolean isReinforcement() { return reinforcing; }
+    boolean isSiegeWave() { return siegeWave; }
     boolean isDeployed() { return preset != null && (regionalExpiry > 0 || post != null); }
     UUID homeSite() { return post; }
+    boolean belongsTo(Occupation site) { return site.id.equals(post) && tenure == site.tenure; }
+
+    boolean belongsToCurrentOccupation() {
+        Occupation site = post == null ? null : hmggvcmob.world.WorldSavedData_Flag.get(worldObj).byId(post);
+        return site != null && belongsTo(site);
+    }
+
+    void recordSettlementDefense() {
+        if (post == null || worldObj.isRemote) return;
+        Occupation site = hmggvcmob.world.WorldSavedData_Flag.get(worldObj).byId(post);
+        if (site != null) TerritoryCapture.trackDefender(this, site);
+    }
     UUID groundVehicle() { return groundVehicle; }
     int groundSeat() { return groundSeat; }
     Entity lastGroundVehicle() { return lastGroundVehicle; }
@@ -369,7 +392,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     }
 
     private javax.vecmath.Vector3d defensivePost;
-    boolean reinforcing;
+    boolean reinforcing, siegeWave;
 
     public javax.vecmath.Vector3d defensivePost() { return owner == null ? defensivePost : null; }
 
@@ -391,6 +414,11 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         if (!worldObj.isRemote) {
             if (checkRegistration) {
                 checkRegistration = false;
+                if (preset == null) {
+                    MilitaryEconomy.get();
+                    preset = UnitPresets.get(presetId);
+                    if (preset != null) movespeed = preset.speed;
+                }
                 if (owner != null && !MilitaryEconomy.get().attach(this)) {
                     setDead();
                     return;
@@ -399,18 +427,29 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
                 else updateUniform();
             }
             if ((ticksExisted + getEntityId()) % 20 == 0) {
-                if (regionalExpiry > 0 && regionalExpiry <= worldObj.getTotalWorldTime() && groundVehicle == null) {
+                Occupation home = post == null ? null : hmggvcmob.world.WorldSavedData_Flag.get(worldObj).byId(post);
+                if (MilitaryRelations.INDEPENDENT.equals(faction())) {
+                    String migrated = home != null && belongsTo(home) && MilitaryRelations.dynamic(home.faction())
+                            ? home.faction() : FactionOffice.founded(owner == null ? territorialOwner : owner);
+                    if (!migrated.isEmpty()) {
+                        dataWatcher.updateObject(FACTION, migrated);
+                        if (owner == null) territorialOwner = null;
+                        updateUniform();
+                    }
+                }
+                if (regionalExpiry > 0 && regionalExpiry <= worldObj.getTotalWorldTime() && groundVehicle == null
+                        && (home == null || !home.capturable())) {
                     setDead();
                     return;
                 }
                 if (groundVehicle != null) MilitaryVehicles.restoreMount(this, groundVehicle, groundSeat);
                 if (owner != null) MilitaryEconomy.get().updateAssignment(this);
                 if (post != null) {
-                    Occupation home = hmggvcmob.world.WorldSavedData_Flag.get(worldObj).byId(post);
                     if (home == null || home.tenure != tenure) {
                         setDead();
                         return;
                     }
+                    TerritoryCapture.trackDefender(this, home);
                 }
                 if (groundVehicle == null || ridingEntity == null) selectWeapon();
             }
@@ -436,6 +475,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     @Override
     public void onDeath(DamageSource source) {
         super.onDeath(source);
+        recordSettlementDefense();
         if (!worldObj.isRemote && dead && owner != null) MilitaryEconomy.get().lost(this);
     }
 
@@ -459,6 +499,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         dataWatcher.updateObject(COMMAND_OWNER, owner == null ? "" : owner.toString());
         post = MilitaryEconomy.parseUuid(tag.getString("MilitaryPost"));
         reinforcing = tag.getBoolean("MilitaryReinforcement");
+        siegeWave = tag.getBoolean("SiegeWave");
         troopSkill = tag.hasKey("TroopSkill") ? TroopSkill.tier(tag.getInteger("TroopSkill")) : null;
         everOwned = tag.getBoolean("MilitaryEverOwned") || owner != null || territorialOwner != null;
         int[] guard = tag.getIntArray("DefensivePost");
@@ -499,6 +540,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         tag.setInteger("Uniform", dataWatcher.getWatchableObjectInt(UNIFORM));
         if (post != null) tag.setString("MilitaryPost", post.toString());
         if (reinforcing) tag.setBoolean("MilitaryReinforcement", true);
+        if (siegeWave) tag.setBoolean("SiegeWave", true);
         if (everOwned) tag.setBoolean("MilitaryEverOwned", true);
         tag.setInteger("TroopSkill", troopSkill().ordinal() + 1);
         if (defensivePost != null) tag.setIntArray("DefensivePost", new int[]{

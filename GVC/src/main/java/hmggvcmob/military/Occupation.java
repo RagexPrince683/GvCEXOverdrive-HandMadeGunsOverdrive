@@ -9,8 +9,10 @@ import net.minecraft.nbt.NBTTagString;
 import net.minecraft.util.MathHelper;
 
 import java.util.Collection;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -29,8 +31,7 @@ public final class Occupation extends CampObjAndPos {
     private String factionId, civilization;
     long occupiedSince, lastCapturePresence;
     int captureTicks;
-    int capturePressure;
-    boolean holdBlocked;
+    final SiegeState siege = new SiegeState();
     UUID claimant;
     boolean captureRewardSpent;
     final Map<UUID, Integer> captureParticipation = new LinkedHashMap<>();
@@ -39,6 +40,10 @@ public final class Occupation extends CampObjAndPos {
     private final Map<String, TraderLocation> traders = new LinkedHashMap<>();
     private Classification classification = Classification.SETTLEMENT;
     private boolean capture = true, beacon = true;
+    private SettlementCategory category;
+    private List<SettlementFootprint> bounds = Collections.emptyList();
+    private String archetype = "", registrationSource = "legacy_record";
+    private int dimension;
     private int garrisonLimit = -1, patrolLimit = -1;
     private int sitePrice = 100;
     String hierarchy = "local";
@@ -59,10 +64,13 @@ public final class Occupation extends CampObjAndPos {
                 MilitaryConfig.territoryRadius, MilitaryConfig.patrolRadius);
         control = MilitaryConfig.captureStrength;
         traders.put("main", new TraderLocation("main", "quartermaster"));
+        capture = !camp.isRaidType && !camp.isOneTime;
+        registrationSource = "flag";
+        initializeGeography(MilitarySites.definition(type));
     }
 
-    static Occupation generated(int x, int y, int z, String faction, MilitarySites.Definition site, long time) {
-        Occupation post = new Occupation(UUID.randomUUID(), x, y, z, MilitaryRelations.camp(faction), site.id,
+    static Occupation generated(UUID id, int x, int y, int z, String faction, MilitarySites.Definition site, long time) {
+        Occupation post = new Occupation(id, x, y, z, MilitaryRelations.camp(faction), site.id,
                 site.radius, site.patrolRadius);
         post.setFaction(faction);
         post.civilization = site.faction.isEmpty() ? faction : site.faction;
@@ -80,6 +88,8 @@ public final class Occupation extends CampObjAndPos {
         post.state = faction.isEmpty() ? State.NEUTRALIZED : State.ACTIVE;
         post.control = faction.isEmpty() ? 0 : MilitaryConfig.captureStrength;
         post.nextReinforcement = time + MilitaryConfig.reinforcementInterval;
+        post.archetype = site.layout;
+        post.category = site.category();
         return post;
     }
 
@@ -96,7 +106,41 @@ public final class Occupation extends CampObjAndPos {
         return factionId;
     }
 
-    String civilization() { return civilization; }
+    public String civilization() { return civilization; }
+    public String displayName() { return SiteNames.fallback(type); }
+    public SettlementCategory category() { return category; }
+    public String archetype() { return archetype; }
+    public String registrationSource() { return registrationSource; }
+    public int dimension() { return dimension; }
+    public List<SettlementFootprint> bounds() { return bounds; }
+    public Collection<String> serviceRoles() {
+        java.util.Set<String> roles = new java.util.LinkedHashSet<>();
+        for (TraderLocation location : traders.values()) roles.add(location.role);
+        return roles;
+    }
+
+    public void attachDimension(int dimension) { this.dimension = dimension; }
+
+    void setGeography(String source, List<SettlementFootprint> footprints) {
+        registrationSource = source;
+        bounds = Collections.unmodifiableList(new ArrayList<>(footprints));
+    }
+
+    private void initializeGeography(MilitarySites.Definition definition) {
+        if (archetype.isEmpty() && definition != null) archetype = definition.layout;
+        boolean knownPlot = footprint > 0 || definition != null;
+        int half = footprint > 0 ? footprint : definition != null ? definition.width / 2 : Math.min(12, radius);
+        if (category == null) category = SettlementCategory.of(type, archetype, half * 2 + 1, classification);
+        if (!bounds.isEmpty()) return;
+        int[] p = flagPos;
+        boolean tunnel = underground || archetype.equals("TUNNEL_HIDEOUT") || archetype.equals("TUNNEL_COMPOUND");
+        boolean trench = archetype.equals("TRENCH_NETWORK");
+        int lower = tunnel ? 1 : trench ? 12 : knownPlot ? 5 : 3;
+        int upper = tunnel ? 3 : archetype.equals("URBAN_DISTRICT") ? 40 : knownPlot ? 22 : 12;
+        bounds = Collections.singletonList(new SettlementFootprint(Math.max(-30000000, p[0] - half),
+                Math.max(0, p[1] - lower), Math.max(-30000000, p[2] - half), Math.min(30000000, p[0] + half),
+                Math.min(255, p[1] + upper), Math.min(30000000, p[2] + half)));
+    }
 
     int regionalValue() {
         if ("landmark".equals(hierarchy)) return 0;
@@ -123,6 +167,25 @@ public final class Occupation extends CampObjAndPos {
         campObj = MilitaryRelations.camp(faction);
     }
 
+    public void migratePersonalHolding(net.minecraft.world.World world, UUID founder) {
+        if (world.isRemote) return;
+        String former = faction();
+        UUID previousOwner = owner;
+        boolean territory = MilitaryRelations.INDEPENDENT.equals(former) && owner != null
+                && (founder == null || founder.equals(owner)) && !FactionOffice.founded(owner).isEmpty();
+        boolean assault = attacked && MilitaryRelations.INDEPENDENT.equals(attackingFaction) && claimant != null
+                && (founder == null || founder.equals(claimant)) && !FactionOffice.founded(claimant).isEmpty();
+        if (territory) {
+            setFaction(FactionOffice.founded(owner));
+            owner = null;
+            FactionStandard.update(world, this);
+        }
+        if (assault) attackingFaction = FactionOffice.founded(claimant);
+        if (territory || assault) hmggvcmob.world.WorldSavedData_Flag.get(world).territoryChanged();
+        if (territory) net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(
+                new SettlementOwnershipChanged(world, this, former, previousOwner));
+    }
+
     public boolean occupied() { return state != State.NEUTRALIZED; }
     public Classification classification() { return classification; }
     public boolean isRegionalSite() { return garrisonLimit >= 0; }
@@ -136,7 +199,20 @@ public final class Occupation extends CampObjAndPos {
     }
     public boolean hasBeaconService() { return beacon; }
     public boolean isUnderground() { return underground; }
-    boolean capturable() { return capture; }
+    public boolean capturable() { return captureRestriction().isEmpty(); }
+
+    String captureRestriction() {
+        if (campObj.isRaidType) return "capture_raid_site";
+        if (campObj.isOneTime) return "capture_temporary_site";
+        return capture ? "" : "capture_site_closed";
+    }
+    public boolean travelDestination() {
+        if (category == SettlementCategory.CITY || category == SettlementCategory.TOWN) return true;
+        if (category != SettlementCategory.MILITARY_INSTALLATION || campObj.isRaidType) return false;
+        MilitarySites.Definition definition = MilitarySites.definition(type);
+        if (definition != null && definition.fastTravel != null) return definition.fastTravel;
+        return definition == null || definition.width >= 19;
+    }
     boolean captureRewardAvailable() { return isRegionalSite() && established && owner == null && !captureRewardSpent; }
     int personnelLimit(boolean patrolling) { return patrolling ? patrolLimit : garrisonLimit; }
     Collection<TraderLocation> traders() { return Collections.unmodifiableCollection(traders.values()); }
@@ -163,7 +239,8 @@ public final class Occupation extends CampObjAndPos {
     }
 
     boolean permitsTrade(net.minecraft.entity.player.EntityPlayer player) {
-        return occupied() && (owner == null || owner.equals(player.getUniqueID())) && MilitaryRelations.permitsTrade(player, faction());
+        return occupied() && (owner == null || FactionOffice.controls(player.getUniqueID(), this))
+                && (FactionOffice.controls(player.getUniqueID(), this) || MilitaryRelations.permitsTrade(player, faction()));
     }
 
     public NBTTagCompound write() {
@@ -176,6 +253,7 @@ public final class Occupation extends CampObjAndPos {
         tag.setLong("OccupiedSince", occupiedSince);
         tag.setLong("LastCapturePresence", lastCapturePresence);
         tag.setInteger("CaptureTicks", captureTicks);
+        if (capturable()) tag.setTag("Siege", siege.write());
         tag.setString("AttackingFaction", attackingFaction);
         if (claimant != null) tag.setString("Claimant", claimant.toString());
         tag.setBoolean("CaptureRewardSpent", captureRewardSpent);
@@ -186,6 +264,16 @@ public final class Occupation extends CampObjAndPos {
         }
         tag.setString("BeaconState", state.name());
         tag.setString("Type", type);
+        tag.setString("Category", category.name());
+        tag.setString("Archetype", archetype);
+        tag.setString("RegistrationSource", registrationSource);
+        NBTTagList footprints = new NBTTagList();
+        for (SettlementFootprint component : bounds) {
+            NBTTagCompound row = new NBTTagCompound();
+            row.setIntArray("Bounds", component.coordinates());
+            footprints.appendTag(row);
+        }
+        tag.setTag("Footprints", footprints);
         tag.setInteger("Radius", radius);
         tag.setInteger("PatrolRadius", patrolRadius);
         tag.setInteger("Control", control);
@@ -240,16 +328,25 @@ public final class Occupation extends CampObjAndPos {
     public static Occupation read(NBTTagCompound tag) {
         UUID id = MilitaryEconomy.parseUuid(tag.getString("Id"));
         int[] pos = tag.getIntArray("Position");
-        CampObj camp = hmggvcmob.GVCMobPlus.campsHash.get(tag.getString("Camp"));
-        if (id == null || camp == null || pos.length != 3) return null;
-        Occupation result = new Occupation(id, pos[0], pos[1], pos[2], camp, tag.getString("Type"),
-                tag.getInteger("Radius"), tag.getInteger("PatrolRadius"));
+        CampObj camp = savedCamp(tag.getString("Camp"));
+        if (id == null || !validAnchor(pos)) return null;
+        if (camp == null) {
+            if (!tag.hasKey("Faction", 8)) return null;
+            camp = MilitaryRelations.camp(tag.getString("Faction"));
+        }
+        String type = tag.getString("Type");
+        if (type.isEmpty()) type = camp.isRaidType ? "raid" : "base";
+        int radius = tag.hasKey("Radius", 99) ? tag.getInteger("Radius") : MilitaryConfig.territoryRadius;
+        int patrolRadius = tag.hasKey("PatrolRadius", 99) ? tag.getInteger("PatrolRadius") : MilitaryConfig.patrolRadius;
+        Occupation result = new Occupation(id, pos[0], pos[1], pos[2], camp, type, radius, patrolRadius);
         result.control = tag.getInteger("Control");
         result.tenure = tag.getInteger("Tenure");
         result.attacked = tag.getBoolean("Contested");
         String faction = tag.getString("Faction");
         if (tag.hasKey("Faction") && (faction.isEmpty() || MilitaryRelations.validId(faction))) result.factionId = faction;
-        result.civilization = tag.hasKey("Civilization") ? tag.getString("Civilization") : result.factionId;
+        MilitarySites.Definition definition = MilitarySites.definition(result.type);
+        result.civilization = tag.hasKey("Civilization", 8) ? tag.getString("Civilization")
+                : definition != null && !definition.faction.isEmpty() ? definition.faction : result.factionId;
         result.occupiedSince = tag.getLong("OccupiedSince");
         result.lastCapturePresence = tag.getLong("LastCapturePresence");
         result.captureTicks = Math.max(0, tag.getInteger("CaptureTicks"));
@@ -276,7 +373,8 @@ public final class Occupation extends CampObjAndPos {
             try { result.classification = Classification.valueOf(tag.getString("Classification")); }
             catch (IllegalArgumentException ignored) {}
         }
-        if (tag.hasKey("Capturable")) result.capture = tag.getBoolean("Capturable");
+        if (definition != null && definition.captureVersion != 0) result.capture = definition.capture;
+        else if (tag.hasKey("Capturable")) result.capture = tag.getBoolean("Capturable");
         if (tag.hasKey("BeaconService")) result.beacon = tag.getBoolean("BeaconService");
         if (tag.hasKey("GarrisonLimit")) result.garrisonLimit = MathHelper.clamp_int(tag.getInteger("GarrisonLimit"), -1, 24);
         if (tag.hasKey("PatrolLimit")) result.patrolLimit = MathHelper.clamp_int(tag.getInteger("PatrolLimit"), -1, 16);
@@ -292,6 +390,18 @@ public final class Occupation extends CampObjAndPos {
         result.standard = readPoint(tag, "Standard");
         result.footprint = MathHelper.clamp_int(tag.getInteger("Footprint"), 0, MilitarySiteLayout.MAX_WIDTH / 2);
         result.underground = tag.getBoolean("Underground");
+        result.archetype = tag.getString("Archetype");
+        try { result.category = SettlementCategory.valueOf(tag.getString("Category")); }
+        catch (IllegalArgumentException ignored) {}
+        if (tag.hasKey("RegistrationSource", 8)) result.registrationSource = tag.getString("RegistrationSource");
+        List<SettlementFootprint> bounds = new ArrayList<>();
+        NBTTagList footprints = tag.getTagList("Footprints", 10);
+        for (int i = 0; i < Math.min(4096, footprints.tagCount()); i++) {
+            SettlementFootprint component = SettlementFootprint.read(footprints.getCompoundTagAt(i).getIntArray("Bounds"));
+            if (component != null) bounds.add(component);
+        }
+        result.setGeography(result.registrationSource, bounds);
+        result.initializeGeography(definition);
         if (MilitaryRelations.validId(tag.getString("GuardPreset"))) result.guardPreset = tag.getString("GuardPreset");
         NBTTagList list = tag.getTagList("TraderLocations", 10);
         for (int i = 0; i < Math.min(8, list.tagCount()); i++) {
@@ -313,7 +423,72 @@ public final class Occupation extends CampObjAndPos {
             entry.replacement = resident.getLong("Replacement");
             result.civilians.putIfAbsent(slot, entry);
         }
+        if (tag.hasKey("Siege", 10)) {
+            result.siege.read(tag.getCompoundTag("Siege"));
+            result.attacked = result.capturable() && MilitaryRelations.validId(result.attackingFaction)
+                    && MilitaryRelations.isFaction(result.attackingFaction)
+                    && (!MilitaryRelations.INDEPENDENT.equals(result.attackingFaction) || result.claimant != null);
+        } else {
+            // Phase 1 allowed proximity-only NPC starts and used incompatible progress units.
+            // Close those assaults without transferring the settlement or reissuing declarations.
+            if (result.claimant != null) result.siege.declared.add(result.claimant);
+            result.attacked = false;
+        }
+        if (!result.attacked && result.capturable()) {
+            result.attackingFaction = "";
+            result.claimant = null;
+            result.captureTicks = 0;
+            result.captureParticipation.clear();
+            result.control = result.occupied() ? MilitaryConfig.captureStrength : 0;
+        }
         return result;
+    }
+
+    public static boolean validAnchor(int[] pos) {
+        return pos.length == 3 && pos[1] >= 0 && pos[1] < 256 && Math.abs((long)pos[0]) <= 30000000
+                && Math.abs((long)pos[2]) <= 30000000;
+    }
+
+    public static CampObj savedCamp(String name) {
+        CampObj camp = hmggvcmob.GVCMobPlus.campsHash.get(name);
+        if (camp != null) return camp;
+        switch (name) {
+            case "UNION": return hmggvcmob.GVCMobPlus.soldiers;
+            case "ALLIES Radical Party": return hmggvcmob.GVCMobPlus.guerrillas;
+            case "for Player": return hmggvcmob.GVCMobPlus.forPlayer;
+            case "Raid Target": return hmggvcmob.GVCMobPlus.boxes_withRaid;
+            default: return null;
+        }
+    }
+
+    public static Occupation recover(UUID id, int x, int y, int z, CampObj camp, String type, boolean hidden, long now) {
+        MilitarySites.Definition definition = MilitarySites.definition(type);
+        Occupation post;
+        if (definition == null) {
+            post = new Occupation(id, x, y, z, camp, type, MilitaryConfig.territoryRadius, MilitaryConfig.patrolRadius);
+            post.control = MilitaryConfig.captureStrength;
+            post.traders.put("main", new TraderLocation("main", "quartermaster"));
+        } else {
+            String original = definition.faction;
+            String controller = original.isEmpty() || MilitaryRelations.camp(original) == camp
+                    ? original : MilitaryRelations.faction(camp);
+            post = generated(id, x, y, z, controller, definition, now);
+            post.civilization = original;
+            post.footprint = definition.width / 2;
+            post.underground = "TUNNEL_COMPOUND".equals(definition.layout) || "TUNNEL_HIDEOUT".equals(definition.layout);
+            // The marker has no saved capture history. Do not reissue a one-time capture reward.
+            post.captureRewardSpent = true;
+            if (!MilitaryRelations.permanentlyHostile(controller)) for (MilitarySites.Trader station : definition.traders) {
+                TraderLocation location = new TraderLocation(station.key, station.role);
+                location.neutral = station.neutral;
+                post.addTrader(location);
+            }
+        }
+        post.beacon = !hidden;
+        post.campObj = camp;
+        post.registrationSource = definition == null ? "flag" : "recovered_marker";
+        post.initializeGeography(definition);
+        return post;
     }
 
     private static int[] readCivilianPoints(NBTTagCompound tag, String key) {

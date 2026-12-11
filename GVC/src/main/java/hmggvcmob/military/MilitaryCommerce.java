@@ -175,7 +175,7 @@ final class MilitaryCommerce {
         if (vehicle != null && MilitaryVehicles.marketEntry(faction, listing.stack.getItem()) == null) return false;
         if (sell || "resources".equals(listing.rule.category) || "supplies".equals(listing.rule.category)) return true;
         MilitaryRelations.Faction profile = MilitaryRelations.definition(faction);
-        String[] equipment = post.equipment.length > 0 ? post.equipment : profile.equipment;
+        String[] equipment = !MilitaryRelations.dynamic(faction) && post.equipment.length > 0 ? post.equipment : profile.equipment;
         if (equipment.length > 0) return Arrays.asList(equipment).contains(listing.id);
         if (explicit || !(listing.stack.getItem() instanceof HMGItem_Unified_Guns) || profile.firearmClasses.length == 0) return true;
         String classification = WeaponCatalog.classification((HMGItem_Unified_Guns)listing.stack.getItem());
@@ -210,7 +210,7 @@ final class MilitaryCommerce {
                 || Arrays.asList(settings.blacklist).contains(Item.itemRegistry.getNameForObject(stack.getItem()))
                 || Arrays.asList(role.blacklist).contains(listing.id)) return null;
         String[] equipment = trader.post().equipment;
-        if (equipment.length == 0) equipment = MilitaryRelations.definition(trader.faction()).equipment;
+        if (equipment.length == 0 || MilitaryRelations.dynamic(trader.faction())) equipment = MilitaryRelations.definition(trader.faction()).equipment;
         if (equipment.length > 0 && !Arrays.asList(equipment).contains(listing.id)) return null;
         Entry vehicle = MilitaryVehicles.marketEntry(trader.faction(), stack.getItem());
         if (vehicle == null) return null;
@@ -255,7 +255,7 @@ final class MilitaryCommerce {
             Entry vehicle = MilitaryVehicles.marketEntry(faction, listing.stack.getItem());
             if (vehicle != null && !MilitaryVehicles.marketStock(trader, epoch).contains(vehicle)) return "trade_changed";
             if (!vehicleAllegiance(player, faction, vehicle)) return "allegiance_locked";
-            if (MilitaryRelations.reputation(player.getUniqueID(), faction) < required(listing, vehicle)) return "reputation_locked";
+            if (!MilitaryRelations.member(player.getUniqueID(), faction) && MilitaryRelations.effectiveStanding(player.getUniqueID(), faction) < required(listing, vehicle)) return "reputation_locked";
         }
         int price = price(listing, stack, faction, role, post, player, bid.sell);
         if (price != bid.price || price <= 0 || count > bid.maximum) return "trade_changed";
@@ -303,7 +303,8 @@ final class MilitaryCommerce {
         String needle = query.trim().toLowerCase(Locale.ROOT);
         List<Bid> offers = new ArrayList<>();
         long epoch = epoch(player);
-        int reputation = MilitaryRelations.reputation(player.getUniqueID(), faction);
+        int reputation = MilitaryRelations.member(player.getUniqueID(), faction) ? MilitaryRelations.MAX_REPUTATION
+                : MilitaryRelations.effectiveStanding(player.getUniqueID(), faction);
         NBTTagList carried = new NBTTagList();
         NBTTagList rows = new NBTTagList();
         for (int slot = 0; slot < player.inventory.mainInventory.length; slot++) {

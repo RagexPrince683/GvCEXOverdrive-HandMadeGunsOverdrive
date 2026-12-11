@@ -90,9 +90,29 @@ final class MilitaryReputation {
             }
         }
         if (killer == null) return;
+        String organization = MilitaryRelations.allegiance(killer);
+        if (MilitaryRelations.dynamic(organization)) {
+            if (MilitaryRelations.atWar(organization, defeated) && !(victim instanceof EntityCivilian)
+                    && !(victim instanceof EntityMilitaryTrader)) FactionOffice.change(organization, defeated, -1);
+            else FactionOffice.conduct(killer, victim, defeated);
+        }
         if (!(victim instanceof EntityCivilian)) MilitaryQuests.combat(killer, victim, defeated);
         Entity attacker = attackSource(damage);
         Map<String, Float> recognition = TerritorialRecognition.forKill(victim, attacker, defeated);
+        if (MilitaryRelations.dynamic(organization) && !organization.equals(defeated)) {
+            boolean civilian = victim instanceof EntityCivilian;
+            boolean protectedNpc = civilian || victim instanceof EntityMilitaryTrader;
+            for (String observer : recognition.keySet()) {
+                if (observer.equals(organization) || observer.equals(defeated)) continue;
+                if (protectedNpc && MilitaryRelations.definition(observer).civilianPolicy == MilitaryRelations.CivilianPolicy.DISALLOWED
+                        || MilitaryRelations.factionRelation(observer, defeated) >= 60) {
+                    FactionOffice.change(organization, observer, -1);
+                } else if (!protectedNpc && MilitaryRelations.atWar(observer, defeated)
+                        && MilitaryRelations.atWar(organization, defeated) && rewardable(victim)) {
+                    FactionOffice.change(organization, observer, 1);
+                }
+            }
+        }
         apply(killer, victim, defeated, 1, recognition);
         if (MilitaryConfig.shareReputation) {
             for (Map.Entry<UUID, Long> participant : combat.participants.entrySet()) {
@@ -129,7 +149,7 @@ final class MilitaryReputation {
         EntityMilitaryUnit unit = (EntityMilitaryUnit) source;
         if ((mounted || isMounted(unit)) && !MilitaryConfig.attributeVehicle) return null;
         boolean squad = unit.getPlatoon() != null && (unit.getPlatoon().managedOwner() != null || unit.getPlatoon().size() > 1);
-        return (squad ? MilitaryConfig.attributeSquad : MilitaryConfig.attributeHired) ? unit.owner() : null;
+        return (squad ? MilitaryConfig.attributeSquad : MilitaryConfig.attributeHired) ? SiegeBattle.commander(unit) : null;
     }
 
     static Entity attackSource(DamageSource damage) {
@@ -154,6 +174,11 @@ final class MilitaryReputation {
             // The victim's own faction records the loss. Each enemy applies its policy to enemy civilians.
             int loss = MilitaryConfig.reputationLoss + (faction.equals(account.allegiance) ? MilitaryConfig.ownFactionPenalty : 0);
             adjust(account, faction, -points(loss * participation * MilitaryRelations.definition(faction).lossMultiplier));
+            if (MilitaryRelations.dynamic(account.allegiance) && !account.allegiance.equals(faction)
+                    && MilitaryRelations.definition(account.allegiance).civilianPolicy == MilitaryRelations.CivilianPolicy.DISALLOWED
+                    && !MilitaryRelations.atWar(account.allegiance, faction)) {
+                adjust(account, account.allegiance, -points(MilitaryConfig.reputationLoss * participation));
+            }
             boolean rewardChecked = false, rewardAvailable = false;
             for (String opponent : MilitaryRelations.opponents(faction)) {
                 MilitaryRelations.Faction reaction = MilitaryRelations.definition(opponent);
@@ -305,7 +330,7 @@ final class MilitaryReputation {
     }
 
     private static void adjust(MilitaryEconomy.Account account, String faction, int delta, Reason reason) {
-        if (delta == 0 || MilitaryRelations.permanentlyHostile(faction)) return;
+        if (delta == 0 || MilitaryRelations.permanentlyHostile(faction) || MilitaryRelations.member(account, faction)) return;
         int old = MilitaryRelations.reputation(account.owner, faction);
         int score = MilitaryRelations.clamp(old + delta);
         if (score == old) return;

@@ -5,6 +5,7 @@ import cpw.mods.fml.common.gameevent.InputEvent;
 import handmadeguns.HMGPacketHandler;
 import handmadeguns.network.PacketManualGunPickup;
 import handmadeguns.HMGManualGunPickup;
+import handmadeguns.event.HMGGunInteractionHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.settings.GameSettings;
@@ -32,6 +33,8 @@ public class HMGManualGunPickupClientHandler {
     @SubscribeEvent
     public void onMouseInput(MouseEvent event) {
         if (event.button != 1 || !event.buttonstate) return;
+        EntityPlayer player = Minecraft.getMinecraft().thePlayer;
+        if (player == null || HMGGunInteractionHandler.isHoldingGun(player)) return;
 
         if (requestPickupForCurrentTarget()) {
             event.setCanceled(true);
@@ -54,11 +57,14 @@ public class HMGManualGunPickupClientHandler {
         if (stack == null) return;
 
         int keyCode = PICKUP_KEY.getKeyCode();
+        boolean canRightClickPickup = !HMGGunInteractionHandler.isHoldingGun(player);
         String prompt;
         if (keyCode == Keyboard.KEY_NONE) {
+            if (!canRightClickPickup) return;
             prompt = "Right Click to pick up " + stack.getDisplayName();
         } else {
-            prompt = "Press [" + GameSettings.getKeyDisplayString(keyCode) + "] or Right Click to pick up " + stack.getDisplayName();
+            String input = "Press [" + GameSettings.getKeyDisplayString(keyCode) + "]";
+            prompt = input + (canRightClickPickup ? " or Right Click" : "") + " to pick up " + stack.getDisplayName();
         }
 
         ScaledResolution resolution = new ScaledResolution(minecraft, minecraft.displayWidth, minecraft.displayHeight);

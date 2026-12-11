@@ -15,7 +15,9 @@ import java.util.Map;
 public final class AtlasTerrain extends WorldSavedData {
     private static final String ID = "gvcoAtlasTerrain";
     private static final int LIMIT = 65536;
-    public static final int SUBDIVISIONS = 6;
+    public static final int SUBDIVISIONS = 4;
+    private static final int RADIUS = 8, VISIT_BUDGET = 32;
+    private long revision;
     private final Map<Long, int[]> samples = new LinkedHashMap<Long, int[]>() {
         @Override protected boolean removeEldestEntry(Map.Entry<Long, int[]> eldest) { return size() > LIMIT; }
     };
@@ -32,29 +34,52 @@ public final class AtlasTerrain extends WorldSavedData {
     }
 
     void visit(World world, int x, int z) {
-        boolean changed = false;
-        for (int cx = (x >> 4) - 4; cx <= (x >> 4) + 4; cx++) for (int cz = (z >> 4) - 4; cz <= (z >> 4) + 4; cz++) {
-            long key = ChunkCoordIntPair.chunkXZ2Int(cx, cz);
-            if (samples.containsKey(key)) continue;
-            Chunk chunk = MilitarySites.loadedChunk(world, cx, cz);
-            if (chunk == null) continue;
-            int[] surface = new int[4];
-            for (int i = 0; i < surface.length; i++) {
-                int lx = 4 + 8 * (i & 1), lz = 4 + 8 * (i >> 1);
-                int y = Math.max(0, chunk.getHeightValue(lx, lz) - 1);
-                Block block = chunk.getBlock(lx, y, lz);
-                surface[i] = Math.min(255, y + 1) << 24 | block.getMapColor(chunk.getBlockMetadata(lx, y, lz)).colorValue;
+        int remaining = VISIT_BUDGET;
+        int centerX = x >> 4, centerZ = z >> 4;
+        for (int ring = 0; ring <= RADIUS && remaining > 0; ring++) {
+            for (int dx = -ring; dx <= ring && remaining > 0; dx++) {
+                for (int dz = -ring; dz <= ring && remaining > 0; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) == ring && sampleChunk(world, centerX + dx, centerZ + dz)) remaining--;
+                }
             }
-            samples.put(key, surface);
-            changed = true;
         }
-        if (changed) markDirty();
+        if (remaining != VISIT_BUDGET) {
+            revision++;
+            markDirty();
+        }
     }
+
+    private boolean sampleChunk(World world, int cx, int cz) {
+        long key = ChunkCoordIntPair.chunkXZ2Int(cx, cz);
+        int[] previous = samples.get(key);
+        if (previous != null && previous.length == 5) return false;
+        Chunk chunk = MilitarySites.loadedChunk(world, cx, cz);
+        if (chunk == null || !chunk.isTerrainPopulated) return false;
+        int[] surface = new int[5];
+        for (int i = 0; i < 4; i++) {
+            int lx = 4 + 8 * (i & 1), lz = 4 + 8 * (i >> 1);
+            int y = Math.max(0, chunk.getHeightValue(lx, lz) - 1);
+            Block block = chunk.getBlock(lx, y, lz);
+            surface[i] = Math.min(255, y + 1) << 24 | block.getMapColor(chunk.getBlockMetadata(lx, y, lz)).colorValue;
+            if (NoMansLand.contestedAt(world, cx * 16 + lx, cz * 16 + lz)) surface[4] |= 1 << i;
+        }
+        samples.put(key, surface);
+        return true;
+    }
+
+    long revision() { return revision; }
 
     int sample(int x, int z) {
         int[] surface = samples.get(ChunkCoordIntPair.chunkXZ2Int(x >> 4, z >> 4));
-        return surface == null ? 0 : surface[(x & 15) / 8 + 2 * ((z & 15) / 8)];
+        return surface == null ? 0 : surface[index(x, z)];
     }
+
+    boolean noMansLand(int x, int z) {
+        int[] surface = samples.get(ChunkCoordIntPair.chunkXZ2Int(x >> 4, z >> 4));
+        return surface != null && surface.length == 5 && (surface[4] & (1 << index(x, z))) != 0;
+    }
+
+    private static int index(int x, int z) { return (x & 15) / 8 + 2 * ((z & 15) / 8); }
 
     @Override public void readFromNBT(NBTTagCompound tag) {
         samples.clear();
@@ -62,7 +87,7 @@ public final class AtlasTerrain extends WorldSavedData {
         for (int i = 0; i < rows.tagCount(); i++) {
             NBTTagCompound row = rows.getCompoundTagAt(i);
             int[] colors = row.getIntArray("Surface");
-            if (colors.length == 4) samples.put(row.getLong("Chunk"), colors);
+            if (colors.length == 4 || colors.length == 5) samples.put(row.getLong("Chunk"), colors);
         }
     }
 

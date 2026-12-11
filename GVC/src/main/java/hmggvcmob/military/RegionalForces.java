@@ -91,29 +91,32 @@ public final class RegionalForces {
         if (nether) {
             if (MilitaryRelations.available(MilitaryRelations.CINDER) && now >= state.nextRaid
                     && world.rand.nextInt(100) < MilitaryConfig.cinderChance
-                    && deployEncounter(world, key, x, y, z, new MilitaryRegions.Power(MilitaryRelations.CINDER, null), 3, 2)) {
+                    && deployEncounter(world, key, x, y, z, new TerritorialInfluence.Power(MilitaryRelations.CINDER, null), 3, 2)) {
                 state.nextRaid = now + MilitaryConfig.encounterTicks * 2L;
                 regions.markDirty();
             }
             return;
         }
-        MilitaryRegions.Control control = regions.control(world, key);
+        TerritorialInfluence.Area area = TerritorialInfluence.at(world, x, z);
         Occupation site = WorldSavedData_Flag.get(world).atOccupiedTerritory(x, z);
-        MilitaryRegions.Power power = site == null ? control.controller : new MilitaryRegions.Power(site.faction(), site.owner);
-        int threat = control.influence.getOrDefault(new MilitaryRegions.Power(MilitaryRelations.CINDER, null), 0);
+        TerritorialInfluence.Power nativePower = new TerritorialInfluence.Power(state.civilization, null);
+        TerritorialInfluence.Power cinder = new TerritorialInfluence.Power(MilitaryRelations.CINDER, null);
+        TerritorialInfluence.Power power = site != null ? TerritorialInfluence.power(site)
+                : area.controller != null ? area.controller : nativePower;
+        int threat = area.influence.getOrDefault(cinder, nativePower.equals(cinder) ? 8 : 0);
         boolean raiding = power.faction.equals(MilitaryRelations.CINDER);
         boolean safeArea = MilitarySites.protectedStartingArea(world, x, z);
         boolean frontier = site == null && NoMansLand.contestedAt(world, x, z);
         int danger = safeArea || world.difficultySetting == EnumDifficulty.EASY ? 0
-                : raiding || frontier || control.contested || threat >= 8 ? 2 : 1;
+                : raiding || frontier || area.contested || threat >= 8 ? 2 : 1;
         int raidChance = danger == 0 ? MilitaryConfig.cinderChance / 3
                 : danger == 1 ? MilitaryConfig.cinderChance / 2 : MilitaryConfig.cinderChance + Math.min(25, threat * 2);
         if (night && world.provider.dimensionId == 0 && MilitaryConfig.cinderChance > 0
                 && MilitaryRelations.available(MilitaryRelations.CINDER) && now >= state.nextRaid
                 && world.rand.nextInt(100) < Math.min(100, raidChance)) {
-            if (site == null || raiding || threat >= 6 && !safeArea && control.contested) {
+            if (site == null || raiding || threat >= 6 && !safeArea && area.contested) {
                 int size = danger == 2 ? Math.min(4, MilitaryConfig.cinderFormation) : danger == 1 ? 2 : 1;
-                if (deployEncounter(world, key, x, y, z, new MilitaryRegions.Power(MilitaryRelations.CINDER, null), size, danger)) {
+                if (deployEncounter(world, key, x, y, z, new TerritorialInfluence.Power(MilitaryRelations.CINDER, null), size, danger)) {
                     state.nextRaid = now + MilitaryConfig.encounterTicks * (danger == 2 ? 3L : 5L);
                     regions.markDirty();
                     return;
@@ -125,7 +128,7 @@ public final class RegionalForces {
             String opponent = NoMansLand.opposingSide(world, regions, x, z, first);
             if (now >= state.nextPatrol && !opponent.isEmpty()) {
                 String side = world.rand.nextBoolean() ? first : opponent;
-                if (deployEncounter(world, key, x, y, z, new MilitaryRegions.Power(side, null), danger == 2 ? 3 : 2, danger)) {
+                if (deployEncounter(world, key, x, y, z, new TerritorialInfluence.Power(side, null), danger == 2 ? 3 : 2, danger)) {
                     state.nextPatrol = now + MilitaryConfig.encounterTicks;
                     regions.markDirty();
                 }
@@ -144,14 +147,14 @@ public final class RegionalForces {
         if (now < state.nextPatrol || !MilitaryRelations.available(power.faction)) return;
         if (night && raiding && site == null) return;
         if (night && !raiding && !MilitaryConfig.nightPatrols) return;
-        int activity = Math.min(24, control.logistics * 3 + (control.contested ? 10 : 0));
+        int activity = Math.min(24, regions.logistics(world, key, power) * 3 + (area.contested ? 10 : 0));
         if (world.rand.nextInt(100) >= Math.min(100, MilitaryConfig.patrolChance + activity)) return;
         if (site != null && (!garrisonReady(world, site) || site.attacked)) return;
         if (site == null && power.owner == null && !MilitarySites.eligible(power.faction, climate)) return;
-        if (power.owner != null && control.influence.getOrDefault(power, 0) < 2) return;
+        if (power.owner != null && site == null && area.influence.getOrDefault(power, 0) < 2) return;
         int count = site == null ? danger + 1 : raiding ? MilitaryConfig.cinderFormation : Math.min(6, 3 + site.regionalValue() / 3);
         boolean deployed = site == null ? deployEncounter(world, key, x, y, z, power, count, danger)
-                : deploy(world, key, x, y, z, power, count, site, null, -1);
+                : deploy(world, key, x, y, z, power, count, null, null, -1);
         if (deployed) {
             state.nextPatrol = now + MilitaryConfig.encounterTicks * 2L;
             regions.markDirty();
@@ -159,21 +162,22 @@ public final class RegionalForces {
     }
 
     static boolean garrisonReady(World world, Occupation site) {
-        return site.occupiedSince == 0 || world.getTotalWorldTime() - site.occupiedSince >= 600;
+        long now = world.getTotalWorldTime();
+        return now >= site.siege.quietUntil && (site.occupiedSince == 0 || now - site.occupiedSince >= 600);
     }
 
-    private static boolean deployEncounter(World world, long key, int x, int y, int z, MilitaryRegions.Power power, int count, int danger) {
+    private static boolean deployEncounter(World world, long key, int x, int y, int z, TerritorialInfluence.Power power, int count, int danger) {
         return deploy(world, key, x, y, z, power, count, null, null, danger);
     }
 
     public static boolean supplyRaid(World world, int x, int y, int z, int count, int targetX, int targetY, int targetZ) {
         if (!MilitaryRelations.available(MilitaryRelations.CINDER)) return false;
         MilitaryRegions regions = MilitaryRegions.get(world);
-        return deploy(world, regions.key(world, x, z), x, y, z, new MilitaryRegions.Power(MilitaryRelations.CINDER, null),
+        return deploy(world, regions.key(world, x, z), x, y, z, new TerritorialInfluence.Power(MilitaryRelations.CINDER, null),
                 count, null, new ChunkCoordinates(targetX, targetY, targetZ), -1);
     }
 
-    private static boolean deploy(World world, long key, int x, int y, int z, MilitaryRegions.Power power, int count,
+    private static boolean deploy(World world, long key, int x, int y, int z, TerritorialInfluence.Power power, int count,
                                   Occupation site, ChunkCoordinates target, int danger) {
         List<UnitPresets.Preset> presets = UnitPresets.pool(power.faction, true);
         if (presets.isEmpty()) return false;

@@ -56,6 +56,7 @@ public final class MilitaryVehicles {
             "apc", "ifv", "light_tank", "main_battle_tank", "tank_destroyer", "self_propelled_artillery",
             "static_artillery", "emplacement", "anti_air"};
     private static final Map<String, GroundVehicleRoster> vehicles = new LinkedHashMap<>();
+    private static final Map<FactionDoctrine, List<Entry>> supportStock = new java.util.EnumMap<>(FactionDoctrine.class);
     private static final Map<Item, String> vehicleItems = new LinkedHashMap<>();
     private static final Map<String, Bay> bays = new LinkedHashMap<>();
     private static final Map<String, Map<String, String>> camouflage = new LinkedHashMap<>();
@@ -88,6 +89,7 @@ public final class MilitaryVehicles {
     static void load(Path directory) {
         bridge = null;
         vehicles.clear();
+        supportStock.clear();
         vehicleItems.clear();
         bays.clear();
         camouflage.clear();
@@ -130,6 +132,7 @@ public final class MilitaryVehicles {
             }
             if (!roster.categories.isEmpty()) vehicles.put(faction.getKey(), roster);
         }
+        loadSupportStock();
         if (settings.sites != null) for (Map.Entry<String, Bay> entry : settings.sites.entrySet()) {
             MilitarySites.Definition site = MilitarySites.definition(entry.getKey());
             Bay bay = entry.getValue();
@@ -141,6 +144,37 @@ public final class MilitaryVehicles {
         }
         FMLLog.info("[GVC military] MCHeli Overdrive ground vehicles ready (%d vehicles across %d faction rosters, %d sites)",
                 loaded, vehicles.size(), bays.size());
+    }
+
+    private static void loadSupportStock() {
+        for (FactionDoctrine doctrine : FactionDoctrine.values()) supportStock.put(doctrine, new ArrayList<>());
+        loadSupportFamily("helicopter", "mcheli.helicopter.MCH_HeliInfoManager", doctrine -> doctrine.helicopter);
+        loadSupportFamily("aircraft", "mcheli.plane.MCP_PlaneInfoManager", doctrine -> doctrine.aircraft);
+        loadSupportFamily("naval", "mcheli.ship.MCH_ShipInfoManager", doctrine -> doctrine.ship);
+    }
+
+    private static void loadSupportFamily(String category, String manager, java.util.function.Function<FactionDoctrine, String> content) {
+        try {
+            Method get = Class.forName(manager).getMethod("get", String.class);
+            Method item = Class.forName("mcheli.aircraft.MCH_BaseVehicleInfo").getMethod("getItem");
+            for (FactionDoctrine doctrine : FactionDoctrine.values()) {
+                String id = content.apply(doctrine);
+                if (id.isEmpty()) continue;
+                Object definition = get.invoke(null, id);
+                Item vehicle = definition == null ? null : (Item)item.invoke(definition);
+                if (vehicle == null || Item.itemRegistry.getNameForObject(vehicle) == null) continue;
+                supportStock.get(doctrine).add(new Entry(id, category, GroundVehicleRoster.Tier.ADVANCED, 1, vehicle));
+                vehicleItems.put(vehicle, category);
+            }
+        } catch (ReflectiveOperationException | LinkageError unavailable) {
+            FMLLog.info("[GVC military] Optional MCHeli %s catalog unavailable: %s", category, unavailable);
+        }
+    }
+
+    private static List<Entry> support(String faction) {
+        MilitaryRelations.Faction profile = MilitaryRelations.definition(faction);
+        FactionDoctrine doctrine = profile == null ? null : FactionDoctrine.byId(profile.doctrineId);
+        return supportStock.getOrDefault(doctrine, java.util.Collections.emptyList());
     }
 
     private static boolean validWeights(Map<String, Integer> weights) {
@@ -158,22 +192,38 @@ public final class MilitaryVehicles {
         return entries.isEmpty() ? "" : entries.get(0).id;
     }
 
+    private static GroundVehicleRoster roster(String faction) {
+        MilitaryRelations.Faction profile = MilitaryRelations.definition(faction);
+        FactionDoctrine doctrine = profile == null ? null : FactionDoctrine.byId(profile.doctrineId);
+        return vehicles.get(doctrine == null ? faction : doctrine.source);
+    }
+
     private static List<Entry> rosterEntries(String faction, String category) {
-        GroundVehicleRoster roster = vehicles.get(faction);
+        GroundVehicleRoster roster = roster(faction);
         return roster == null ? java.util.Collections.emptyList() : roster.entries(category);
     }
 
+    static void equipmentSummary(FactionDoctrine doctrine, NBTTagCompound row) {
+        equipmentSummary(roster(doctrine.source), supportStock.getOrDefault(doctrine, java.util.Collections.emptyList()), row);
+    }
+
     static void equipmentSummary(String faction, NBTTagCompound row) {
-        GroundVehicleRoster roster = vehicles.get(faction);
-        if (roster == null) return;
+        equipmentSummary(roster(faction), support(faction), row);
+    }
+
+    private static void equipmentSummary(GroundVehicleRoster roster, List<Entry> support, NBTTagCompound row) {
         net.minecraft.nbt.NBTTagList categories = new net.minecraft.nbt.NBTTagList();
-        for (Map.Entry<String, List<Entry>> category : roster.categories.entrySet()) {
-            NBTTagCompound line = new NBTTagCompound();
-            line.setString("Category", category.getKey());
-            line.setInteger("Variants", category.getValue().size());
-            categories.appendTag(line);
-        }
+        if (roster != null) for (List<Entry> entries : roster.categories.values()) appendVehicle(categories, entries.get(0), entries.size());
+        for (Entry entry : support) appendVehicle(categories, entry, 1);
         row.setTag("VehicleCategories", categories);
+    }
+
+    private static void appendVehicle(net.minecraft.nbt.NBTTagList categories, Entry entry, int variants) {
+        NBTTagCompound line = new NBTTagCompound();
+        line.setString("Category", entry.category);
+        line.setInteger("Variants", variants);
+        line.setTag("Item", new ItemStack(entry.item).writeToNBT(new NBTTagCompound()));
+        categories.appendTag(line);
     }
 
     static String adminVehicleId(String faction, String category, Random random) {
@@ -186,19 +236,24 @@ public final class MilitaryVehicles {
     static boolean isVehicleItem(Item item) { return vehicleItems.containsKey(item); }
 
     static Entry marketEntry(String faction, Item item) {
-        GroundVehicleRoster roster = vehicles.get(faction);
-        return roster == null ? null : roster.find(item);
+        GroundVehicleRoster roster = roster(faction);
+        Entry ground = roster == null ? null : roster.find(item);
+        if (ground != null) return ground;
+        for (Entry entry : support(faction)) if (entry.item == item) return entry;
+        return null;
     }
 
     static List<Entry> marketStock(EntityMilitaryTrader trader, long epoch) {
-        GroundVehicleRoster roster = vehicles.get(trader.faction());
-        if (roster == null) return java.util.Collections.emptyList();
+        GroundVehicleRoster roster = roster(trader.faction());
+        List<Entry> support = support(trader.faction());
+        if (roster == null && support.isEmpty()) return java.util.Collections.emptyList();
         Occupation post = trader.post();
         boolean command = "command".equals(post.hierarchy);
         long seed = post.id.getMostSignificantBits() ^ post.id.getLeastSignificantBits() ^ (epoch * 0x9E3779B97F4A7C15L);
         Random random = new Random(seed ^ trader.location().key.hashCode());
         List<Entry> result = new ArrayList<>();
-        for (List<Entry> entries : roster.categories.values()) {
+        if (command) result.addAll(support);
+        if (roster != null) for (List<Entry> entries : roster.categories.values()) {
             List<Entry> available = new ArrayList<>(entries);
             available.removeIf(entry -> !entry.tier.available(command));
             for (int i = 0; i < (command ? 3 : 2) && !available.isEmpty(); i++) {
@@ -212,7 +267,7 @@ public final class MilitaryVehicles {
 
     static List<ItemStack> lootAmmunition(String faction) {
         List<ItemStack> eligible = new ArrayList<>();
-        GroundVehicleRoster roster = vehicles.get(faction);
+        GroundVehicleRoster roster = roster(faction);
         if (roster == null || bridge == null || bridge.groundAmmunition == null) return eligible;
         for (List<Entry> entries : roster.categories.values()) for (Entry entry : entries) {
             if (GroundVehicleRoster.nonCombat(entry.category)) continue;
@@ -224,7 +279,7 @@ public final class MilitaryVehicles {
     }
 
     static ItemStack lootVehicle(String faction, Random random) {
-        GroundVehicleRoster roster = vehicles.get(faction);
+        GroundVehicleRoster roster = roster(faction);
         if (roster == null) return null;
         List<String> categories = new ArrayList<>(roster.categories.keySet());
         categories.removeIf(GroundVehicleRoster::nonCombat);
@@ -245,6 +300,7 @@ public final class MilitaryVehicles {
         List<CrewOffer> offers = new ArrayList<>();
         if (!canDeployAdminCrew() || bridge.stationCount == null || trader.post().isUnderground()) return offers;
         for (Entry entry : marketStock(trader, MilitaryCommerce.epoch(player))) {
+            if (!java.util.Arrays.asList(VEHICLE_TYPES).contains(entry.category)) continue;
             CrewOffer offer = crewOffer(player, trader, entry);
             if (offer != null) offers.add(offer);
         }
@@ -263,7 +319,8 @@ public final class MilitaryVehicles {
         if (vehicle == null) return null;
         int required = Math.max(vehicle.reputation, MilitaryRelations.requirement(preset));
         String lock = MilitaryRecruitment.lock(player, preset);
-        if (lock.isEmpty() && MilitaryRelations.playerRelation(player, faction) < required) lock = "reputation_locked";
+        if (lock.isEmpty() && !MilitaryRelations.member(player.getUniqueID(), faction)
+                && MilitaryRelations.playerRelation(player, faction) < required) lock = "reputation_locked";
         if (lock.isEmpty() && !MilitaryCommerce.vehicleAllegiance(player, faction, entry)) lock = "allegiance_locked";
         int capability = call(bridge.capabilityById, 0, id);
         long cost = vehicle.coins + crewPrice(player.getUniqueID(), preset, count, capability);
@@ -373,7 +430,7 @@ public final class MilitaryVehicles {
 
     private static void place(MilitarySiteLayout layout, Occupation post, Bay bay, boolean reserveColumn) {
         String faction = post.faction();
-        GroundVehicleRoster roster = vehicles.get(faction);
+        GroundVehicleRoster roster = roster(faction);
         if (roster == null) return;
         boolean command = "command".equals(post.hierarchy);
         Map<String, Integer> choices = new LinkedHashMap<>(bay.categories);
@@ -520,7 +577,7 @@ public final class MilitaryVehicles {
 
     /** Returns the recruitment category, or an empty string for vehicles without GVCO crew stations. */
     public static String crewType(Entity vehicle) {
-        return bridge == null ? "" : call(bridge.crewType, "", vehicle);
+        return bridge == null || vehicle == null ? "" : call(bridge.crewType, "", vehicle);
     }
 
     /** Generates one GVCO squad in vacant native operating stations. Call on the logical server thread. */
@@ -599,10 +656,16 @@ public final class MilitaryVehicles {
         return staff(vehicle, preset, null, 0, true, site, key, world.getTotalWorldTime() + 54000);
     }
 
-    static void replenish(World world, Occupation site) {
-        if (bridge == null || !bays.containsKey(site.type)) return;
+    static boolean hasSiegeCrew(Occupation site) {
+        return bridge != null && bays.containsKey(site.type) && MilitaryConfig.regionalVehicleChance > 0
+                && (site.category() == SettlementCategory.MILITARY_INSTALLATION || site.category() == SettlementCategory.CITY
+                || site.category() == SettlementCategory.LARGE_FORTIFIED_POSITION);
+    }
+
+    static int replenish(World world, Occupation site, boolean wave) {
+        if (bridge == null || !bays.containsKey(site.type) || wave && !hasSiegeCrew(site)) return 0;
         int chance = MilitaryConfig.regionalVehicleChance * (MilitaryRelations.permanentlyHostile(site.faction()) ? 3 : 1);
-        if (chance == 0 || world.rand.nextInt(100) >= chance) return;
+        if (chance == 0 || !wave && world.rand.nextInt(100) >= chance) return 0;
         int[] p = site.flagPos;
         int radius = Math.max(site.radius, site.footprint + 16);
         AxisAlignedBB area = AxisAlignedBB.getBoundingBox(p[0] - radius, p[1] - 12, p[2] - radius,
@@ -612,12 +675,22 @@ public final class MilitaryVehicles {
             if (vehicle.isDead || !site.id.toString().equals(vehicle.getEntityData().getString(SITE_POST))
                     || !vehicle.getEntityData().hasKey(SITE_FACTION) || call(bridge.owner, null, vehicle) != null) continue;
             PlatoonOBJ squad = assignedSquad(vehicle);
-            if (squad != null && squad.size() > 0 && !site.faction().equals(vehicle.getEntityData().getString(CREW_FACTION))) continue;
-            if (staffRegional(vehicle, site, false) > 0) {
+            if (wave && (!site.faction().equals(vehicle.getEntityData().getString(SITE_FACTION))
+                    || !MilitaryOccupation.separated(world, site, vehicle.posX, vehicle.posY, vehicle.posZ))) continue;
+            if (!site.faction().equals(vehicle.getEntityData().getString(CREW_FACTION))) {
+                if (squad != null && squad.size() > 0) continue;
+                vehicle.getEntityData().removeTag(CREW_SQUAD);
+                vehicle.getEntityData().removeTag(CREW_FACTION);
+                vehicle.getEntityData().removeTag(CREW_OWNER);
+            }
+            UnitPresets.Preset crew = preset(site.faction(), false);
+            int filled = crew == null ? 0 : staff(vehicle, crew, null, 0, true, site, 0, 0, wave);
+            if (filled > 0) {
                 vehicle.getEntityData().setString(SITE_FACTION, site.faction());
-                return;
+                return filled;
             }
         }
+        return 0;
     }
 
     private static int staff(Entity vehicle, UnitPresets.Preset preset, UUID owner, long cost, boolean patrol, Occupation site) {
@@ -626,6 +699,11 @@ public final class MilitaryVehicles {
 
     private static int staff(Entity vehicle, UnitPresets.Preset preset, UUID owner, long cost, boolean patrol,
                              Occupation site, long key, long expiry) {
+        return staff(vehicle, preset, owner, cost, patrol, site, key, expiry, false);
+    }
+
+    private static int staff(Entity vehicle, UnitPresets.Preset preset, UUID owner, long cost, boolean patrol,
+                             Occupation site, long key, long expiry, boolean wave) {
         int[] seats = call(bridge.vacant, new int[0], vehicle);
         if (seats.length == 0) return 0;
         MilitaryEconomy economy = MilitaryEconomy.get();
@@ -660,6 +738,8 @@ public final class MilitaryVehicles {
             EntityMilitaryUnit unit = new EntityMilitaryUnit(vehicle.worldObj);
             unit.setLocationAndAngles(vehicle.posX, vehicle.posY, vehicle.posZ, vehicle.rotationYaw, 0);
             unit.configure(preset, owner, site);
+            unit.reinforcing = wave || reserve;
+            unit.siegeWave = wave;
             if (expiry > 0) unit.regional(key, expiry, site == null ? null : site.owner);
             boolean spawned = vehicle.worldObj.spawnEntityInWorld(unit);
             if (spawned) {
@@ -685,6 +765,7 @@ public final class MilitaryVehicles {
         if (account != null) account.currency -= cost;
         for (EntityMilitaryUnit unit : crew) {
             unit.setPlatoon(squad);
+            if (site != null) TerritoryCapture.trackDefender(unit, site);
             if (account != null) economy.recruit(unit, preset, capability(vehicle));
         }
         return crew.size();
@@ -701,7 +782,38 @@ public final class MilitaryVehicles {
         }
     }
 
-    static String hire(EntityPlayer player, String requested) {
+    static List<String> availableCrewSources(EntityPlayer player) {
+        List<String> sources = new ArrayList<>();
+        boolean station = false;
+        Entity vehicle = lookedAt(player);
+        if (crewType(vehicle).isEmpty()) return sources;
+        for (Object nearby : player.worldObj.getEntitiesWithinAABB(EntityMilitaryTrader.class, player.boundingBox.expand(8, 8, 8))) {
+            EntityMilitaryTrader trader = (EntityMilitaryTrader)nearby;
+            if (!crewRecruiter(player, trader)) continue;
+            station = true;
+            String faction = trader.faction();
+            if (!sources.contains(faction) && eligibleCrewSource(player, faction)) sources.add(faction);
+        }
+        if (!station) return sources;
+        String own = MilitaryRelations.allegiance(player.getUniqueID());
+        if (MilitaryRelations.dynamic(own) && !sources.contains(own) && eligibleCrewSource(player, own)) sources.add(own);
+        if (!sources.contains("free_company") && eligibleCrewSource(player, "free_company")) sources.add("free_company");
+        return sources;
+    }
+
+    private static boolean crewRecruiter(EntityPlayer player, EntityMilitaryTrader trader) {
+        return player.getDistanceSqToEntity(trader) <= 64 && MilitaryRecruitment.permitted(player, trader, trader.post())
+                && MilitaryTraders.canRecruit(trader.location().role);
+    }
+
+    private static boolean eligibleCrewSource(EntityPlayer player, String faction) {
+        UnitPresets.Preset preset = preset(faction, true);
+        return preset != null && MilitaryRelations.permitsTrade(player, faction) && MilitaryRecruitment.lock(player, preset).isEmpty();
+    }
+
+    static String hire(EntityPlayer player, String requested) { return hire(player, requested, ""); }
+
+    static String hire(EntityPlayer player, String requested, String source) {
         Entity vehicle = lookedAt(player);
         if (vehicle == null) return "crew_target";
         String type = crewType(vehicle);
@@ -719,14 +831,17 @@ public final class MilitaryVehicles {
         for (Object nearby : player.worldObj.getEntitiesWithinAABB(EntityMilitaryTrader.class, player.boundingBox.expand(8, 8, 8))) {
             EntityMilitaryTrader candidate = (EntityMilitaryTrader)nearby;
             double next = player.getDistanceSqToEntity(candidate);
-            if (next <= distance && MilitaryRecruitment.permitted(player, candidate, candidate.post())
-                    && MilitaryTraders.canRecruit(candidate.location().role)) {
+            if (next <= distance && crewRecruiter(player, candidate)
+                    && (source.isEmpty() || source.equals(candidate.faction()) || MilitaryRelations.member(owner, source)
+                        || "free_company".equals(source))) {
                 trader = candidate;
                 distance = next;
             }
         }
-        if (trader == null) return "trader";
-        UnitPresets.Preset preset = preset(trader.faction(), true);
+        if (trader == null) return source.isEmpty() ? "trader" : "crew_source";
+        String faction = source.isEmpty() ? trader.faction() : source;
+        if (!MilitaryRelations.permitsTrade(player, faction)) return "crew_source";
+        UnitPresets.Preset preset = preset(faction, true);
         if (preset == null) return "unavailable";
         String lock = MilitaryRecruitment.lock(player, preset);
         if (!lock.isEmpty()) return lock;
@@ -740,7 +855,9 @@ public final class MilitaryVehicles {
     }
 
     private static UnitPresets.Preset preset(String faction, boolean hire) {
-        return bestPreset(faction, UnitPresets.pool(faction, !hire));
+        List<UnitPresets.Preset> options = UnitPresets.pool(faction, !hire);
+        for (UnitPresets.Preset option : options) if ("crew".equals(option.classification)) return option;
+        return bestPreset(faction, options);
     }
 
     private static UnitPresets.Preset bestPreset(String faction, Iterable<UnitPresets.Preset> options) {

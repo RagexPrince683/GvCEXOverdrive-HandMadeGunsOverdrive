@@ -57,12 +57,18 @@ final class MilitaryRecruitment {
 
     static boolean permitted(EntityPlayer player, EntityMilitaryTrader trader, Occupation post) {
         Occupation.TraderLocation location = trader.location();
-        return post != null && location != null && MilitaryConfig.recruitment && trader.isEntityAlive()
+        return post != null && location != null && trader.isEntityAlive()
                 && trader.getUniqueID().equals(location.entity)
                 && player.isEntityAlive() && player.getDistanceSqToEntity(trader) <= 64
-                && player.canEntityBeSeen(trader) && (post.owner == null || post.owner.equals(player.getUniqueID()))
-                && !player.getUniqueID().equals(post.claimant)
-                && MilitaryRelations.permitsTrade(player, trader.faction());
+                && player.canEntityBeSeen(trader) && stationRestriction(player, post, trader.faction()).isEmpty();
+    }
+
+    static String stationRestriction(EntityPlayer player, Occupation post, String faction) {
+        if (!MilitaryConfig.recruitment) return "stations_disabled";
+        if (post.owner != null && !post.owner.equals(player.getUniqueID())) return "stations_owner";
+        if (player.getUniqueID().equals(post.claimant)) return "stations_claimant";
+        if (faction.isEmpty()) return "stations_unstaffed";
+        return FactionOffice.controls(player.getUniqueID(), post) || MilitaryRelations.permitsTrade(player, faction) ? "" : "stations_standing";
     }
 
     static int price(UUID player, UnitPresets.Preset preset) {
@@ -95,6 +101,7 @@ final class MilitaryRecruitment {
     }
 
     static String lock(EntityPlayer player, UnitPresets.Preset preset) {
+        if (MilitaryRelations.member(player.getUniqueID(), preset.faction)) return "";
         int score = MilitaryRelations.playerRelation(player, preset.faction);
         if (score < MilitaryRelations.requirement(preset) || preset.minimumReputation == null
                 && MilitaryRelations.recruitmentTier(preset.faction, score) < preset.tier) return "reputation_locked";

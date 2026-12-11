@@ -246,3 +246,35 @@ GVCO-controlled vehicle crews skip nuclear ammunition by default, wait to refill
 2026-12-07 09:07 — Streamline the faction reputation HUD
 
 Use smooth textures for the compact faction panel, continuous reputation scale, position marker, and recent-change notices. Keep the faction insignia, alignment title, and signed score together and label the scale from Hostile through Neutral to Allied.
+
+2026-12-10 03:48 — Rewrite settlement registration, location and management
+
+Record generated plots and fieldwork components in the existing settlement save. Recover legacy markers and preserve founding affiliation separately from current control. Show occupied, contested and abandoned positions in one Field Atlas directory with five categories, server-resolved location and action restrictions. Apply category-based travel eligibility while retaining configured destinations and the existing capture rules.
+
+2026-12-10 05:16 — Add settlement sieges and finite defensive reserves
+
+Declare an assault at a control point, through the Field Atlas, or by engaging assigned defenders. Player and NPC assaults share the settlement save, objective, reserve and occupation rules. Add persistent defensive waves, uninterrupted reserve recovery, withdrawal and consolidation, local siege feedback, and administrator diagnostics. Keep settlement identity and infrastructure when control changes.
+
+2026-12-10 09:54 — Add the territorial campaign map and consistent settlement travel
+
+Project operational influence from the current controller of each settlement, with configurable category radii and faction reach beyond the homeland. Show contested ground, physical No Man's Land and political control separately, and use the same reach for combat recognition. Preserve settlement homelands and update Atlas and JourneyMap markers during the session after conquest.
+
+Add shaded survey terrain, selectable campaign layers, zoom and scale controls, original settlement icons, and direct settlement actions. Unify travel permissions and restrictions across both map views, the directory and server execution. Honor player-owned Charter destinations, positive diplomatic standing, destination familiarity, and safe arrivals.
+
+2026-12-10 17:57 — Found and administer player factions
+
+Found a faction from the Field Atlas with an existing uniform and insignia, a custom palette, and a doctrine built from registered equipment. Personal alignment informs founding diplomacy. Unaffiliated players can apply to join and founders manage requests and civilian policy through the Faction Office.
+
+Use founded factions throughout conquest, map updates, recruitment and settlement travel. Choose the source of compatible vehicle crews. Transfer attributable Charter holdings into the original owner's founded faction, retaining site identity and infrastructure. Add administrator commands for factions, players, settlements, sieges, and personnel.
+
+2026-12-10 18:34 — Restore siege eligibility for regional positions
+
+Repair legacy Road Watch and Local Works capture flags in new and existing worlds. Let unaffiliated, pledged, and founded-faction commanders declare assaults without prior territorial reach. Keep local participation and siege defenses in effect. Track actual squad and crew command authority when deciding whether an assault is player-led. Report separate player and autonomous NPC conditions in military administration and restore the campaign map's assault control for the existing confirmation flow.
+
+2026-12-10 20:50 — Preserve gun controls near NPCs and blocks
+
+Reserve right-click for the held HMG gun so NPC interactions, crafting tables, and other block controls cannot interrupt firing or aiming. Switch to a non-gun slot to interact. Use the pickup key to collect dropped guns while armed.
+
+2026-12-10 20:54 — Fix player faction standing and Field Atlas labels
+
+Give founders and members maximum standing with their own faction while preserving each player's score from before membership. Let founders set nonmember reputation with their faction through `/military relation <player> <score>`. Add missing vehicle and diplomacy labels to the Field Atlas faction dossier.

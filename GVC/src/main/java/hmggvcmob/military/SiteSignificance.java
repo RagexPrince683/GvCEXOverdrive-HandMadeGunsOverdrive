@@ -34,14 +34,4 @@ enum SiteSignificance {
         }
     }
 
-    static boolean travel(Occupation site) {
-        MilitarySites.Definition def = MilitarySites.definition(site.type);
-        if (def != null && def.fastTravel != null) return def.fastTravel;
-        switch (of(site)) {
-            case OUTPOST: return false;
-            case FORTIFIED: return def == null || def.width >= 19;
-            case VILLAGE: return def == null || def.width >= 21;
-            default: return true;
-        }
-    }
 }

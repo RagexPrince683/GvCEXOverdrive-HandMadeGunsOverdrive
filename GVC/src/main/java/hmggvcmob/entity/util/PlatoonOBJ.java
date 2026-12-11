@@ -444,6 +444,15 @@ public class PlatoonOBJ {
 
     public enum Formation { DOUBLE_COLUMN, LINE, COLUMN, LOOSE }
 
+    private final Vector3d siegeObjective = new Vector3d();
+    private long siegeObjectiveUntil;
+
+    public void siegeObjective(double x, double y, double z, long until) {
+        if (managedOwner != null || ceasesFire()) return;
+        siegeObjective.set(x, y, z);
+        siegeObjectiveUntil = until;
+    }
+
     public Vector3d groundOrderPosition(net.minecraft.world.World world) {
         switch (getOrder()) {
             case Follow:
@@ -477,7 +486,9 @@ public class PlatoonOBJ {
 
         EntityLiving captain = leader.entity;
         updateMorale(captain.worldObj, tick);
-        if (order == PlatoonOrder.Defend) {
+        boolean assaultMove = tick < siegeObjectiveUntil && !isRouting(tick) && captain.ridingEntity == null
+                && captain.getAttackTarget() == null && order != PlatoonOrder.Wait && order != PlatoonOrder.Land;
+        if (!assaultMove && order == PlatoonOrder.Defend) {
             holdDefensePositions();
             return;
         }
@@ -535,6 +546,10 @@ public class PlatoonOBJ {
             }
         }
 
+        if (assaultMove) {
+            anchor = siegeObjective;
+            hold = false;
+        }
         double dx = anchor.x - captain.posX;
         double dz = anchor.z - captain.posZ;
         double length = Math.sqrt(dx * dx + dz * dz);

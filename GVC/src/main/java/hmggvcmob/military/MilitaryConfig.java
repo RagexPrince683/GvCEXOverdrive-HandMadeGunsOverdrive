@@ -16,7 +16,7 @@ public final class MilitaryConfig {
     private static final int DEFAULT_BORDER_BIOME_ID = 88;
 
     public static boolean legacyRecipes, legacyHiring, recruitment, invulnerableTraders;
-    public static boolean occupation, reinforceContested, blockBeaconOnlyBedSleep;
+    public static boolean occupation, blockBeaconOnlyBedSleep;
     public static boolean upkeepUnloaded, upkeepOffline, penalizeUnpaid, penalizeHungry, desertion, diagnostics;
     public static int playerLimit, traderReplacement, reinforcementInterval, reinforcementDistance, reputationPerKill;
     public static int garrisonSize, patrolSize, garrisonRate, patrolRate, territoryRadius, patrolRadius, captureStrength;
@@ -52,11 +52,12 @@ public final class MilitaryConfig {
     public static float infantryEngagementScale;
     public static float skillReactionScale, skillAimScale, skillDispersionScale, frontierReputation;
     public static int encounterGrace, encounterRange, dangerousEncounterRange;
-    static int recognitionInfluence, recognitionWitnessRange;
+    static int recognitionWitnessRange, factionFoundingCost;
     static float recognitionTerritory, recognitionNearby, recognitionWitness;
     static int fastTravelCooldown, fastTravelCombat;
     static float familiarityDecay, familiarityMinimum;
-    static int outpostInfluence, installationInfluence, cityInfluence;
+    static int smallFortInfluence, largeFortInfluence, townInfluence, cityInfluence;
+    static int minorInstallationInfluence, installationInfluence, majorInstallationInfluence;
     static float alliedLoss, friendlyLoss, hostileGain, captureStartLoss, captureFinishLoss;
     static boolean fastTravelDiscovery;
     public static int borderPercent, roadLength, roadsPerHub;
@@ -109,11 +110,15 @@ public final class MilitaryConfig {
                 "Twelve ascending title thresholds. Keep the fifth at 0 and sixth at 1.").getIntList());
         frontierReputation = config.getFloat("territorialKillMultiplier", reputation, 2F, 1F, 5F,
                 "Multiply kill gains for war opponents involved in the local territorial conflict.");
-        recognitionInfluence = config.getInt("borderInfluenceBlocks", reputation, 512, 0, 4096,
-                "Distance beyond a controlled settlement or regional border that can recognize enemy kills.");
-        outpostInfluence = config.getInt("outpostInfluenceBlocks", reputation, 256, 0, 4096, "Military influence beyond small site boundaries.");
-        installationInfluence = config.getInt("installationInfluenceBlocks", reputation, 768, 0, 4096, "Military influence beyond major installation boundaries.");
-        cityInfluence = config.getInt("cityInfluenceBlocks", reputation, 1024, 0, 4096, "Military influence beyond city boundaries.");
+        String territory = "Military.Territory";
+        String reach = "Operational influence radius measured in blocks from the settlement marker. Zero disables projection.";
+        smallFortInfluence = config.getInt("smallFortRadius", territory, 128, 0, 4096, reach);
+        largeFortInfluence = config.getInt("largeFortRadius", territory, 256, 0, 4096, reach);
+        townInfluence = config.getInt("townRadius", territory, 384, 0, 4096, reach);
+        minorInstallationInfluence = config.getInt("minorInstallationRadius", territory, 384, 0, 4096, reach);
+        installationInfluence = config.getInt("installationRadius", territory, 512, 0, 4096, reach);
+        majorInstallationInfluence = config.getInt("majorInstallationRadius", territory, 640, 0, 4096, reach);
+        cityInfluence = config.getInt("cityRadius", territory, 768, 0, 4096, reach);
         alliedLoss = config.getFloat("alliedAggressionMultiplier", reputation, .5F, 0, 1, "Third-party penalties for attacking a close ally (diplomacy +60 or higher).");
         friendlyLoss = config.getFloat("friendlyAggressionMultiplier", reputation, .25F, 0, 1, "Third-party penalties for attacking a friendly faction (diplomacy above zero).");
         hostileGain = config.getFloat("hostileRewardMultiplier", reputation, 1, 0, 5, "Third-party rewards for actions against factions at war.");
@@ -259,8 +264,7 @@ public final class MilitaryConfig {
         factionRoads = config.getBoolean("factionRoads", regions, true, "Link nearby faction sites with roads and trails on loaded terrain.");
         roadLength = config.getInt("maximumRoadLength", regions, 320, 48, 384, "Maximum distance between supply road gates.");
         roadsPerHub = config.getInt("roadsPerHub", regions, 4, 1, 6, "Maximum direct roads from a regional seat or settlement.");
-        reinforceContested = config.getBoolean("reinforceWhileContested", OCCUPATION, false, "Allow an occupied post to receive reinforcements during an attack.");
-        factionCapture = config.getBoolean("factionCapture", OCCUPATION, true, "Allow pledged players to claim defeated settlements for their faction.");
+        factionCapture = config.getBoolean("factionCapture", OCCUPATION, true, "Enable settlement conquest for players and eligible NPC factions.");
         occupationInterval = config.getInt("updateInterval", OCCUPATION, 20, 5, 100, "Ticks between staggered occupation updates.");
         reinforcementInterval = config.getInt("reinforcementInterval", OCCUPATION, cap(Math.min(legacyInterval, 480), 20, 72000), 20, 72000, "Ticks between replacement waves for active settlements.");
         reinforcementDistance = config.getInt("reinforcementDistance", OCCUPATION, 96, 16, 256, "A player must be within this distance to activate reinforcements.");
@@ -275,7 +279,8 @@ public final class MilitaryConfig {
         vehiclePatrolRadius = config.getInt("vehiclePatrolRadius", OCCUPATION, 56, 16, 112, "Ground vehicle area patrol radius in blocks, bounded by territory for generated crews.");
         captureStrength = config.getInt("captureStrength", OCCUPATION, 1000, 20, 100000, "Control points per settlement. Players contribute faster than individual troops.");
         captureHoldTicks = config.getInt("territoryHoldTicks", OCCUPATION, 600, 60, 3600,
-                "Ticks per capture phase for one attacker. Lowering the old colours and raising new colours each take this long.");
+                "Legacy duration used to seed the military.siege occupationTicks default.");
+        SiegeRules.load(config);
         factionRelations = config.getStringList("factionRelations", OCCUPATION,
                 new String[0], "Symmetric alliance scores: faction,faction=-100..100.");
         String mode = config.getString("playerRespawnMode", OCCUPATION, "VANILLA", "VANILLA, HYBRID, or BEACON_ONLY.");
@@ -332,6 +337,8 @@ public final class MilitaryConfig {
         penalizeHungry = config.getBoolean("penalizeHungry", UPKEEP, true, "Hungry troops move more slowly and react less effectively after the grace period.");
         desertion = config.getBoolean("desertion", UPKEEP, false, "Allow prolonged shortages to cause desertion.");
         desertionIntervals = config.getInt("desertionIntervals", UPKEEP, 7, 1, 365, "Consecutive failed charges needed for desertion, after the grace period.");
+        factionFoundingCost = config.getInt("foundingCost", "Military.PlayerFactions", 0, 0, 1000000,
+                "Coins required to found a faction. Zero permits founding without a fee.");
         diagnostics = config.getBoolean("debugLogging", "Military.Diagnostics", false, "Log occupation changes and recruitment transactions.");
     }
 

@@ -29,6 +29,7 @@ public final class MilitaryEconomy extends WorldSavedData {
     public static final long MAX_BALANCE = 9_000_000_000_000_000L;
     private static final String NAME = "GVC_MilitaryAccounts";
     private static final int HISTORY_LIMIT = 32;
+    final NBTTagCompound diplomaticOverrides = new NBTTagCompound();
     private final Map<UUID, Account> accounts = new HashMap<>();
     private final Map<UUID, EntityMilitaryUnit> loaded = new HashMap<>();
     private final PriorityQueue<Personnel> due = new PriorityQueue<>(Comparator
@@ -76,6 +77,8 @@ public final class MilitaryEconomy extends WorldSavedData {
     Account account(UUID owner) {
         return accounts.computeIfAbsent(owner, Account::new);
     }
+
+    Iterable<Account> accounts() { return accounts.values(); }
 
     Account findAccount(UUID owner) { return accounts.get(owner); }
 
@@ -333,6 +336,7 @@ public final class MilitaryEconomy extends WorldSavedData {
     @Override
     public void readFromNBT(NBTTagCompound root) {
         accounts.clear();
+        FactionOffice.read(this, root);
         due.clear();
         loaded.clear();
         NBTTagList list = root.getTagList("Accounts", 10);
@@ -355,6 +359,9 @@ public final class MilitaryEconomy extends WorldSavedData {
                 if (MilitaryRelations.validId(faction)) account.relations.put(faction, MilitaryRelations.clamp(relations.getInteger(faction)));
             }
             account.allegiance = tag.getString("Allegiance");
+            account.knownName = tag.getString("KnownName");
+            account.pledgeRequest = tag.getString("PledgeRequest");
+            account.factionNotice = tag.getString("FactionNotice");
             account.charterName = tag.getString("CharterName");
             account.charterColor = tag.hasKey("CharterColor") ? tag.getInteger("CharterColor") : MilitaryRelations.color(MilitaryRelations.INDEPENDENT);
             account.charterAccent = tag.hasKey("CharterAccent") ? tag.getInteger("CharterAccent") : 0xE6D09B;
@@ -384,6 +391,7 @@ public final class MilitaryEconomy extends WorldSavedData {
 
     @Override
     public void writeToNBT(NBTTagCompound root) {
+        FactionOffice.write(this, root);
         NBTTagList list = new NBTTagList();
         for (Account account : accounts.values()) {
             NBTTagCompound tag = new NBTTagCompound();
@@ -400,6 +408,9 @@ public final class MilitaryEconomy extends WorldSavedData {
             }
             tag.setTag("Relations", relations);
             tag.setString("Allegiance", account.allegiance);
+            tag.setString("KnownName", account.knownName);
+            tag.setString("PledgeRequest", account.pledgeRequest);
+            tag.setString("FactionNotice", account.factionNotice);
             tag.setString("CharterName", account.charterName);
             tag.setInteger("CharterColor", account.charterColor);
             tag.setInteger("CharterAccent", account.charterAccent);
@@ -452,15 +463,19 @@ public final class MilitaryEconomy extends WorldSavedData {
         long allegianceAfter, legacyTravelAfter, lastTravel = -1, combatUntil, nextTravelAttempt, reputationWindow, lastOrder = -1000, lastMenu = -1000;
         final Map<UUID, Integer> travelVisits = new HashMap<>();
         int creditedKills;
-        String allegiance = "";
+        String allegiance = "", knownName = "", pledgeRequest = "", factionNotice = "";
         String charterName = "";
         int charterColor = MilitaryRelations.color(MilitaryRelations.INDEPENDENT), charterAccent = 0xE6D09B;
         final Map<Integer, java.util.Set<Long>> atlas = new HashMap<>();
         Integer chartX, chartZ;
         int chartDimension;
         long nextJourneyMapRefresh, nextTravelSurvey;
-        long nextAtlasRefresh;
+        long nextAtlasRefresh, nextFactionRequest;
         NBTTagCompound lastAtlas;
+        AtlasTerrain atlasTerrain;
+        long atlasTerrainRevision;
+        int atlasSurfaceDimension, atlasSurfaceX, atlasSurfaceZ, atlasDiscoveryCount;
+        int[] atlasSurface;
         final Map<String, Integer> notices = new LinkedHashMap<>();
         final Map<String, Map<String, Integer>> noticeDetails = new LinkedHashMap<>();
         long nextNotice;

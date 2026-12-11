@@ -15,12 +15,15 @@ import net.minecraft.world.World;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 public final class TerritoryAtlas extends Item {
-    public static final int SIDE = 19;
+    public static final int SIDE = 49, STEP = 32;
+    public static final int NO_MANS_LAND = 1, CONTESTED = 2, FRIENDLY_OVERLAP = 4, ISOLATED = 8, SURVEYED = 16;
     public static final int TERRITORY_PAGE = 0, DIRECTORY_PAGE = 1, OUTPOST_PAGE = 2,
             ALIGNMENT_PAGE = 3, REGIONS_PAGE = 4, SETTLEMENTS_PAGE = 5;
     private static Item item;
@@ -48,9 +51,9 @@ public final class TerritoryAtlas extends Item {
 
     static void visit(EntityPlayer player) {
         World world = player.worldObj;
-        if (!MilitaryRegions.enabled(world) || MilitarySites.isShowcase(world)) return;
-        MilitaryRegions regions = MilitaryRegions.get(world);
-        int scale = step(regions);
+        if (MilitarySites.isShowcase(world)) return;
+        MilitaryRegions regions = MilitaryRegions.enabled(world) ? MilitaryRegions.get(world) : null;
+        int scale = regions == null ? 24 : step(regions);
         int x = Math.floorDiv(MathHelper.floor_double(player.posX), scale);
         int z = Math.floorDiv(MathHelper.floor_double(player.posZ), scale);
         MilitaryEconomy economy = MilitaryEconomy.get();
@@ -67,7 +70,7 @@ public final class TerritoryAtlas extends Item {
         if (MilitaryConfig.fastTravelDiscovery) {
             for (Occupation post : WorldSavedData_Flag.get(world).near(MathHelper.floor_double(player.posX),
                     MathHelper.floor_double(player.posZ), 36)) {
-                if (SiteSignificance.travel(post) && account.discovered.size() < 2048
+                if (post.travelDestination() && account.discovered.size() < 2048
                         && player.getDistanceSq(post.flagPos[0] + .5, post.flagPos[1], post.flagPos[2] + .5) <= 36 * 36) {
                     changed |= account.discovered.putIfAbsent(post.id, post.faction()) == null;
                 }
@@ -75,15 +78,31 @@ public final class TerritoryAtlas extends Item {
         }
         if (changed) economy.markDirty();
         AtlasTerrain.get(world).visit(world, MathHelper.floor_double(player.posX), MathHelper.floor_double(player.posZ));
-        regions.establish(world, regions.key(world, MathHelper.floor_double(player.posX), MathHelper.floor_double(player.posZ)));
+        if (regions != null) regions.establish(world, regions.key(world, MathHelper.floor_double(player.posX),
+                MathHelper.floor_double(player.posZ)));
     }
 
     static boolean visible(EntityPlayer player, MilitaryEconomy.Account account, Occupation post) {
+        return post.dimension() == player.dimension && (FactionOffice.controls(account.owner, post)
+                || locallyVisible(player, post) || charted(player, account, post));
+    }
+
+    static boolean charted(EntityPlayer player, MilitaryEconomy.Account account, Occupation post) {
         World world = player.worldObj;
         if (!MilitaryConfig.atlasDiscovery || account.discovered.containsKey(post.id)) return true;
-        int size = step(MilitaryRegions.get(world));
+        int size = MilitaryRegions.enabled(world) ? step(MilitaryRegions.get(world)) : 24;
         return account.atlas.getOrDefault(world.provider.dimensionId, java.util.Collections.emptySet())
                 .contains(tile(Math.floorDiv(post.flagPos[0], size), Math.floorDiv(post.flagPos[2], size)));
+    }
+
+    private static boolean locallyVisible(EntityPlayer player, Occupation post) {
+        if (post.dimension() != player.dimension) return false;
+        int x = MathHelper.floor_double(player.posX), z = MathHelper.floor_double(player.posZ);
+        if (WorldSavedData_Flag.catalogVisible(x, z, post)) return true;
+        for (SettlementFootprint part : post.bounds()) {
+            if (part.contains(player.posX, player.posY, player.posZ)) return true;
+        }
+        return false;
     }
 
     static void checkTravel(EntityPlayerMP player, String destination) {
@@ -108,7 +127,7 @@ public final class TerritoryAtlas extends Item {
         MilitaryEconomy.Account account = MilitaryEconomy.get().findAccount(owner);
         if (account != null && !account.charterName.isEmpty()) return account.charterName;
         com.mojang.authlib.GameProfile profile = net.minecraft.server.MinecraftServer.getServer().func_152358_ax().func_152652_a(owner);
-        return profile == null || profile.getName() == null ? MilitaryRelations.displayName(faction) : profile.getName();
+        return profile == null || profile.getName() == null ? "Personal holding" : profile.getName();
     }
 
     public static int powerColor(String faction, UUID owner) {
@@ -125,27 +144,30 @@ public final class TerritoryAtlas extends Item {
     }
 
     static void send(EntityPlayerMP player, int openPage, String result) {
-        Occupation local = TerritoryCapture.nearbyPost(player);
-        if (openPage == OUTPOST_PAGE && local != null && local.classification() == Occupation.Classification.SETTLEMENT) openPage = SETTLEMENTS_PAGE;
-        MilitaryEconomy economy = MilitaryEconomy.get();
-        MilitaryEconomy.Account existing = economy.findAccount(player.getUniqueID());
-        if (openPage == -1 && result.isEmpty() && local == null
-                && (existing == null || existing.lastAtlas == null)) return;
-        MilitaryEconomy.Account account = economy.account(player.getUniqueID());
+        send(player, openPage, result, null);
+    }
+
+    static void send(EntityPlayerMP player, int openPage, String result, Occupation focus) {
+        if (openPage == OUTPOST_PAGE) openPage = SETTLEMENTS_PAGE;
+        MilitaryEconomy.Account account = MilitaryEconomy.get().account(player.getUniqueID());
         long now = MilitaryEconomy.now();
         boolean refresh = openPage == -1 && result.isEmpty();
         if (refresh && now < account.nextAtlasRefresh) return;
         account.nextAtlasRefresh = now + 18;
         if (openPage >= 0) center(player, null, null);
         NBTTagCompound packet = snapshot(player, account, true, account.chartX, account.chartZ);
-        if (local != null) {
-            packet.setTag("Outpost", landmark(player, account, local, true, now,
-                    SettlementTravel.combatLocked(player, account, now), packet.getInteger("OriginX"), packet.getInteger("OriginZ")));
-        }
-        packet.setBoolean("HasAtlas", true);
+        writeCatalogue(player, account, packet, focus, now);
         if (refresh && packet.equals(account.lastAtlas)) return;
+        NBTTagCompound previous = account.lastAtlas;
         account.lastAtlas = (NBTTagCompound)packet.copy();
+        if (openPage < 0 && previous != null && previous.getInteger("Dimension") == packet.getInteger("Dimension")
+                && previous.getInteger("OriginX") == packet.getInteger("OriginX")
+                && previous.getInteger("OriginZ") == packet.getInteger("OriginZ")
+                && java.util.Arrays.equals(previous.getIntArray("Terrain"), packet.getIntArray("Terrain"))) {
+            packet.removeTag("Terrain");
+        }
         packet.setInteger("OpenPage", openPage);
+        if (focus != null) packet.setString("FocusSite", focus.id.toString());
         if (!result.isEmpty()) packet.setString("Result", result);
         MilitaryNetwork.send(player, MilitaryNetwork.ATLAS_WINDOW, packet);
     }
@@ -160,99 +182,171 @@ public final class TerritoryAtlas extends Item {
         MilitaryNetwork.send(player, MilitaryNetwork.ATLAS_WINDOW, snapshot);
     }
 
+    static void ownershipChanged(World world) {
+        for (Object entry : world.playerEntities) {
+            if (!(entry instanceof EntityPlayerMP)) continue;
+            MilitaryEconomy.Account account = MilitaryEconomy.get().findAccount(((EntityPlayerMP)entry).getUniqueID());
+            if (account != null) account.nextAtlasRefresh = account.nextJourneyMapRefresh = 0;
+        }
+    }
+
+    private static void writeCatalogue(EntityPlayerMP player, MilitaryEconomy.Account account, NBTTagCompound packet,
+                                       Occupation focus, long now) {
+        World world = player.worldObj;
+        if (MilitarySites.isShowcase(world)) return;
+        WorldSavedData_Flag registry = WorldSavedData_Flag.get(world);
+        int px = MathHelper.floor_double(player.posX), pz = MathHelper.floor_double(player.posZ);
+        int originX = packet.getInteger("OriginX"), originZ = packet.getInteger("OriginZ");
+        List<Occupation> local = registry.settlementsAt(player.posX, player.posY, player.posZ);
+        String current = local.isEmpty() ? "" : local.get(0).id.toString();
+        packet.setString("CurrentSettlement", current);
+        Map<String, NBTTagCompound> mapped = new HashMap<>();
+        NBTTagList landmarks = packet.getTagList("Landmarks", 10);
+        for (int i = 0; i < landmarks.tagCount(); i++) {
+            NBTTagCompound row = landmarks.getCompoundTagAt(i);
+            mapped.put(row.getString("Id"), row);
+        }
+        Map<UUID, Occupation> nearby = new LinkedHashMap<>();
+        for (Occupation post : local) nearby.put(post.id, post);
+        if (focus != null) nearby.put(focus.id, focus);
+        for (Occupation post : registry.catalogNearby(px, pz)) {
+            if (nearby.size() >= 128) break;
+            nearby.putIfAbsent(post.id, post);
+        }
+        NBTTagList rows = new NBTTagList();
+        boolean combat = !nearby.isEmpty() && SettlementTravel.combatLocked(player, account, now);
+        for (Occupation post : nearby.values()) {
+            String id = post.id.toString();
+            if (!mapped.containsKey(id)) rows.appendTag(landmark(player, account, post, true, now, combat, originX, originZ));
+        }
+        // Chart entries already in Landmarks only need a reference. Player-local rows can be outside the viewport.
+        packet.setTag("NearbySettlements", rows);
+        packet.setLong("SettlementRevision", registry.territorialRevision());
+    }
+
     private static NBTTagCompound snapshot(EntityPlayerMP player, MilitaryEconomy.Account account,
                                           boolean chart, Integer chartX, Integer chartZ) {
         World world = player.worldObj;
+        int dimension = world.provider.dimensionId;
         NBTTagCompound packet = new NBTTagCompound();
-        packet.setInteger("Dimension", world.provider.dimensionId);
+        packet.setInteger("Dimension", dimension);
         if (chart) MilitaryRelations.writeFactions(packet, account.owner);
-        if (!MilitaryRegions.enabled(world)) return packet;
-        MilitaryRegions regions = MilitaryRegions.get(world);
+        MilitaryRegions regions = MilitaryRegions.enabled(world) ? MilitaryRegions.get(world) : null;
+        int discoveryStep = regions == null ? 24 : step(regions);
         int px = MathHelper.floor_double(player.posX), pz = MathHelper.floor_double(player.posZ);
-        int step = step(regions);
-        boolean pinned = chartX != null && (!chart || account.chartDimension == world.provider.dimensionId);
+        boolean pinned = chartX != null && (!chart || account.chartDimension == dimension);
         int centerX = pinned ? chartX : px, centerZ = pinned ? chartZ : pz;
-        int minX = Math.floorDiv(centerX, step) - SIDE / 2, minZ = Math.floorDiv(centerZ, step) - SIDE / 2;
-        Set<Long> known = account.atlas.getOrDefault(world.provider.dimensionId, java.util.Collections.emptySet());
+        int originX = (Math.floorDiv(centerX, STEP) - SIDE / 2) * STEP;
+        int originZ = (Math.floorDiv(centerZ, STEP) - SIDE / 2) * STEP;
+        Set<Long> known = account.atlas.getOrDefault(dimension, java.util.Collections.emptySet());
+        boolean showcase = MilitarySites.isShowcase(world);
+        AtlasTerrain terrain = AtlasTerrain.get(world);
         Map<Long, Integer> regionIndex = new HashMap<>();
         NBTTagList labels = new NBTTagList();
-        int[] cells = new int[SIDE * SIDE], flags = new int[cells.length], recognition = new int[cells.length];
-        NBTTagList powers = new NBTTagList();
-        Map<String, Integer> influenceBits = new HashMap<>();
-        for (String faction : MilitaryRelations.factions()) {
-            if (!MilitaryRelations.available(faction) || MilitaryRelations.permanentlyHostile(faction)
-                    || MilitaryRelations.INDEPENDENT.equals(faction)) continue;
-            influenceBits.put(faction, 1 << powers.tagCount());
-            NBTTagCompound row = new NBTTagCompound();
-            row.setString("Name", MilitaryRelations.displayName(faction));
-            row.setInteger("Color", MilitaryRelations.color(faction));
-            powers.appendTag(row);
-        }
-        for (int z = 0; z < SIDE; z++) for (int x = 0; x < SIDE; x++) {
-            int sx = minX + x, sz = minZ + z;
-            if (MilitaryConfig.atlasDiscovery && !known.contains(tile(sx, sz))) continue;
-            int bx = sx * step + step / 2, bz = sz * step + step / 2;
-            long key = regions.key(world, bx, bz);
-            int label = regionIndex.computeIfAbsent(key, cell -> {
-                MilitaryRegions.Control control = regions.control(world, cell);
-                NBTTagCompound row = new NBTTagCompound();
-                row.setIntArray("Coordinates", new int[]{MilitaryRegions.x(cell), MilitaryRegions.z(cell)});
-                row.setString("Climate", control.original.biome);
-                row.setString("Civilization", control.original.civilization);
-                row.setString("Controller", powerName(control.controller.faction, control.controller.owner));
-                row.setString("Faction", control.controller.faction);
-                row.setInteger("Color", powerColor(control.controller.faction, control.controller.owner));
-                row.setBoolean("Contested", control.contested);
-                NBTTagList influence = new NBTTagList();
-                control.influence.entrySet().stream().sorted((a, b) -> Integer.compare(b.getValue(), a.getValue())).limit(6).forEach(entry -> {
-                    NBTTagCompound power = new NBTTagCompound();
-                    power.setString("Name", powerName(entry.getKey().faction, entry.getKey().owner));
-                    power.setInteger("Score", entry.getValue());
-                    influence.appendTag(power);
-                });
-                row.setTag("Influence", influence);
-                labels.appendTag(row);
-                return labels.tagCount();
-            });
+        int[] cells = new int[SIDE * SIDE], control = new int[cells.length], flags = new int[cells.length],
+                influence = new int[cells.length];
+        ChartPowers powers = new ChartPowers();
+        for (int z = 0; !showcase && z < SIDE; z++) for (int x = 0; x < SIDE; x++) {
+            int bx = originX + x * STEP + STEP / 2, bz = originZ + z * STEP + STEP / 2;
+            if (!charted(known, discoveryStep, bx, bz)) continue;
             int index = x + z * SIDE;
-            cells[index] = label;
-            recognition[index] = influenceMask(world, bx, bz, influenceBits);
-            if (NoMansLand.hostileEdge(world, regions, bx, bz, Math.min(step / 2, MilitaryConfig.borderBiomeWidth + 10))) flags[index] = 1;
+            flags[index] = SURVEYED;
+            MilitaryRegions.Region original = null;
+            if (regions != null) {
+                long key = regions.key(world, bx, bz);
+                original = regions.original(world, key);
+                MilitaryRegions.Region identity = original;
+                cells[index] = regionIndex.computeIfAbsent(key, id -> {
+                    NBTTagCompound label = new NBTTagCompound();
+                    label.setIntArray("Coordinates", new int[]{MilitaryRegions.x(id), MilitaryRegions.z(id)});
+                    label.setString("Climate", identity.biome);
+                    label.setString("Civilization", identity.civilization);
+                    label.setInteger("Color", MilitaryRelations.color(identity.civilization));
+                    labels.appendTag(label);
+                    return labels.tagCount();
+                });
+            }
+            TerritorialInfluence.Area area = TerritorialInfluence.at(world, bx, bz, original == null ? "" : original.civilization);
+            control[index] = powers.index(area.controller);
+            influence[index] = powers.set(area);
+            if (area.contested) flags[index] |= CONTESTED;
+            if (area.friendlyOverlap) flags[index] |= FRIENDLY_OVERLAP;
+            if (area.isolated) flags[index] |= ISOLATED;
+            if (terrain.noMansLand(bx, bz) || terrain.noMansLand(bx - 8, bz - 8)
+                    || terrain.noMansLand(bx + 8, bz - 8) || terrain.noMansLand(bx - 8, bz + 8)
+                    || terrain.noMansLand(bx + 8, bz + 8)) flags[index] |= NO_MANS_LAND;
         }
-        if (chart) packet.setIntArray("Terrain", surface(world, known, minX, minZ, step));
+        if (chart) packet.setIntArray("Terrain", surface(account, terrain, known, originX, originZ, discoveryStep, dimension));
         NBTTagList landmarks = new NBTTagList();
         long now = MilitaryEconomy.now();
-        java.util.List<Occupation> posts = WorldSavedData_Flag.get(world).inBounds(minX * step, minZ * step,
-                (minX + SIDE) * step - 1, (minZ + SIDE) * step - 1);
+        List<Occupation> posts = WorldSavedData_Flag.get(world).inBounds(originX, originZ,
+                originX + SIDE * STEP - 1, originZ + SIDE * STEP - 1);
         posts.removeIf(post -> !visible(player, account, post));
-        posts.sort(java.util.Comparator.<Occupation>comparingDouble(post -> Math.hypot(post.flagPos[0] - centerX, post.flagPos[2] - centerZ))
+        posts.sort(java.util.Comparator.<Occupation>comparingInt(post -> post.attacked ? -1 : post.category().ordinal())
+                .thenComparingDouble(post -> Math.hypot(post.flagPos[0] - centerX, post.flagPos[2] - centerZ))
                 .thenComparing(post -> post.id));
-        boolean combat = chart && SettlementTravel.combatLocked(player, account, now);
-        for (Occupation post : posts.subList(0, Math.min(128, posts.size()))) {
-            NBTTagCompound row = landmark(player, account, post, chart, now, combat, minX * step, minZ * step);
-            if (chart) row.setInteger("Recognition", influenceMask(world, post.flagPos[0], post.flagPos[2], influenceBits));
+        posts = posts.subList(0, Math.min(128, posts.size()));
+        boolean combat = !posts.isEmpty() && SettlementTravel.combatLocked(player, account, now);
+        for (Occupation post : posts) {
+            NBTTagCompound row = landmark(player, account, post, chart, now, combat, originX, originZ);
+            if (chart) row.setInteger("Recognition", powers.set(TerritorialInfluence.at(world, post.flagPos[0], post.flagPos[2])));
             landmarks.appendTag(row);
         }
         packet.setIntArray("Tiles", cells);
+        packet.setIntArray("Control", control);
         packet.setIntArray("Flags", flags);
-        packet.setIntArray("MilitaryInfluence", recognition);
-        packet.setTag("InfluenceFactions", powers);
-        if (chart) packet.setInteger("PlayerInfluence", influenceMask(world, px, pz, influenceBits));
-        packet.setInteger("Scale", step);
-        packet.setInteger("PlayerX", px - minX * step);
-        packet.setInteger("PlayerZ", pz - minZ * step);
-        packet.setInteger("OriginX", minX * step);
-        packet.setInteger("OriginZ", minZ * step);
+        packet.setIntArray("MilitaryInfluence", influence);
+        if (chart) {
+            packet.setInteger("PlayerInfluence", powers.set(TerritorialInfluence.at(world, px, pz)));
+            packet.setInteger("PlayerX", px - originX);
+            packet.setInteger("PlayerZ", pz - originZ);
+        }
+        packet.setTag("InfluenceFactions", powers.labels);
+        packet.setTag("InfluenceSets", powers.sets);
+        packet.setInteger("Scale", STEP);
+        packet.setInteger("OriginX", originX);
+        packet.setInteger("OriginZ", originZ);
         packet.setTag("Regions", labels);
         packet.setTag("Landmarks", landmarks);
-        if (chart) packet.setTag("Roads", MilitaryRoads.chart(world, posts.subList(0, Math.min(128, posts.size()))));
+        if (chart && regions != null) packet.setTag("Roads", MilitaryRoads.chart(world, posts));
         return packet;
     }
 
-    private static int influenceMask(World world, int x, int z, Map<String, Integer> bits) {
-        int mask = 0;
-        for (String faction : TerritorialRecognition.influence(world, x, z).keySet()) mask |= bits.getOrDefault(faction, 0);
-        return mask;
+    private static boolean charted(Set<Long> known, int discoveryStep, int x, int z) {
+        return !MilitaryConfig.atlasDiscovery
+                || known.contains(tile(Math.floorDiv(x, discoveryStep), Math.floorDiv(z, discoveryStep)));
+    }
+
+    private static final class ChartPowers {
+        final Map<TerritorialInfluence.Power, Integer> ids = new LinkedHashMap<>();
+        final Map<List<Integer>, Integer> combinations = new HashMap<>();
+        final NBTTagList labels = new NBTTagList(), sets = new NBTTagList();
+
+        int index(TerritorialInfluence.Power power) {
+            if (power == null) return 0;
+            return ids.computeIfAbsent(power, key -> {
+                NBTTagCompound row = new NBTTagCompound();
+                row.setString("Name", powerName(key.faction, key.owner));
+                row.setInteger("Color", powerColor(key.faction, key.owner));
+                labels.appendTag(row);
+                return labels.tagCount();
+            });
+        }
+
+        int set(TerritorialInfluence.Area area) {
+            if (area.influence.isEmpty()) return 0;
+            List<TerritorialInfluence.Power> sources = new java.util.ArrayList<>(area.influence.keySet());
+            sources.sort(java.util.Comparator.comparing((TerritorialInfluence.Power key) -> key.faction)
+                    .thenComparing(key -> key.owner == null ? "" : key.owner.toString()));
+            List<Integer> members = new java.util.ArrayList<>();
+            for (TerritorialInfluence.Power source : sources) members.add(index(source));
+            return combinations.computeIfAbsent(members, keys -> {
+                NBTTagCompound row = new NBTTagCompound();
+                row.setIntArray("Powers", keys.stream().mapToInt(Integer::intValue).toArray());
+                sets.appendTag(row);
+                return sets.tagCount();
+            });
+        }
     }
 
     private static NBTTagCompound landmark(EntityPlayerMP player, MilitaryEconomy.Account account, Occupation post, boolean chart,
@@ -260,7 +354,8 @@ public final class TerritoryAtlas extends Item {
         NBTTagCompound row = new NBTTagCompound();
         row.setString("Id", post.id.toString());
         row.setString("Type", post.type);
-        row.setString("SiteName", SiteNames.fallback(post.type));
+        row.setString("SiteName", post.displayName());
+        row.setString("Category", post.category().name());
         row.setInteger("X", post.flagPos[0] - originX);
         row.setInteger("Z", post.flagPos[2] - originZ);
         row.setInteger("Y", post.flagPos[1]);
@@ -268,18 +363,32 @@ public final class TerritoryAtlas extends Item {
         row.setString("Faction", post.faction());
         row.setInteger("Color", powerColor(post.faction(), post.owner));
         row.setBoolean("Contested", post.attacked);
-        row.setBoolean("Civilian", post.classification() == Occupation.Classification.SETTLEMENT);
+        row.setBoolean("TravelSite", post.travelDestination());
+        row.setBoolean("Capturable", post.capturable());
+        row.setString("Relationship", relationship(player, account, post));
+        if (!chart) {
+            SettlementTravel.describe(row, player, account, post, now, combat);
+            row.removeTag("TravelRemaining");
+            row.removeTag("TravelDuration");
+            row.removeTag("TravelDiscount");
+            row.removeTag("TravelVisits");
+            return row;
+        }
         MilitarySites.Definition definition = MilitarySites.definition(post.type);
-        if (definition != null) row.setString("Layout", definition.layout);
-        SiteSignificance kind = SiteSignificance.of(post);
-        row.setString("Kind", kind.id);
-        if (!chart) return row;
-        row.setInteger("Strategic", kind.captureReward);
         row.setInteger("Size", post.footprint > 0 ? post.footprint * 2 + 1 : definition == null ? 0 : definition.width);
         row.setInteger("Distance", (int)Math.round(Math.hypot(player.posX - post.flagPos[0], player.posZ - post.flagPos[2])));
         row.setString("Civilization", post.civilization());
-        row.setString("Classification", post.classification().name());
         row.setInteger("Services", post.traders().size());
+        String stationStatus = "";
+        for (Occupation.TraderLocation station : post.traders()) {
+            String restriction = MilitaryRecruitment.stationRestriction(player, post, post.traderFaction(station));
+            if (restriction.isEmpty()) {
+                stationStatus = "";
+                break;
+            }
+            if (stationStatus.isEmpty() || "stations_unstaffed".equals(stationStatus)) stationStatus = restriction;
+        }
+        row.setString("StationRestriction", stationStatus);
         if (MilitaryRegions.enabled(player.worldObj)) {
             MilitaryRegions regions = MilitaryRegions.get(player.worldObj);
             long key = regions.key(player.worldObj, post.flagPos[0], post.flagPos[2]);
@@ -291,31 +400,48 @@ public final class TerritoryAtlas extends Item {
         return row;
     }
 
-    private static int[] surface(World world, Set<Long> known, int minX, int minZ, int step) {
-        AtlasTerrain terrain = AtlasTerrain.get(world);
-        int samples = AtlasTerrain.SUBDIVISIONS, side = SIDE * samples;
+    private static String relationship(EntityPlayerMP player, MilitaryEconomy.Account account, Occupation post) {
+        if (FactionOffice.controls(account.owner, post)) return "owned";
+        if (!post.occupied()) return "uncontrolled";
+        if (MilitaryRelations.INDEPENDENT.equals(post.faction())) return "neutral";
+        String pledge = MilitaryRelations.allegiance(account.owner);
+        int diplomacy = MilitaryRelations.factionRelation(pledge, post.faction());
+        if (MilitaryRelations.hostileToPlayer(account.owner, post.faction()) || MilitaryRelations.atWar(pledge, post.faction())) return "hostile";
+        if (diplomacy > 0) return "allied";
+        return MilitaryRelations.playerRelation(player, post.faction()) > 0 ? "friendly" : "neutral";
+    }
+
+    private static int[] surface(MilitaryEconomy.Account account, AtlasTerrain terrain, Set<Long> known,
+                                 int west, int north, int discoveryStep, int dimension) {
+        if (account.atlasSurface != null && account.atlasTerrain == terrain && account.atlasSurfaceDimension == dimension
+                && account.atlasSurfaceX == west && account.atlasSurfaceZ == north
+                && account.atlasTerrainRevision == terrain.revision() && account.atlasDiscoveryCount == known.size()) {
+            return account.atlasSurface;
+        }
+        int samples = AtlasTerrain.SUBDIVISIONS, side = SIDE * samples, stride = STEP / samples;
         int[] surface = new int[side * side];
         for (int z = 0; z < side; z++) for (int x = 0; x < side; x++) {
-            if (!known.contains(tile(minX + x / samples, minZ + z / samples))) continue;
-            int bx = minX * step + (2 * x + 1) * step / (2 * samples);
-            int bz = minZ * step + (2 * z + 1) * step / (2 * samples);
-            surface[z * side + x] = terrain.sample(bx, bz);
+            int bx = west + x * stride + stride / 2, bz = north + z * stride + stride / 2;
+            if (charted(known, discoveryStep, bx, bz)) surface[z * side + x] = terrain.sample(bx, bz);
         }
-        return surface;
+        account.atlasTerrain = terrain;
+        account.atlasTerrainRevision = terrain.revision();
+        account.atlasDiscoveryCount = known.size();
+        account.atlasSurfaceDimension = dimension;
+        account.atlasSurfaceX = west;
+        account.atlasSurfaceZ = north;
+        return account.atlasSurface = surface;
     }
 
     static void writeSettlementLocation(EntityPlayerMP player, NBTTagCompound hud) {
         World world = player.worldObj;
         if (MilitarySites.isShowcase(world)) return;
-        int x = MathHelper.floor_double(player.posX), z = MathHelper.floor_double(player.posZ);
-        for (Occupation post : WorldSavedData_Flag.get(world).near(x, z, 128)) {
-            if (post.classification() != Occupation.Classification.SETTLEMENT || !post.contains(player.posX, player.posZ)
-                    || Math.abs(player.posY - post.flagPos[1]) > (post.isUnderground() ? 4 : 32)
-                    || MilitarySites.loadedChunk(world, post.flagPos[0] >> 4, post.flagPos[2] >> 4) == null) continue;
+        Occupation post = WorldSavedData_Flag.get(world).atSettlement(player.posX, player.posY, player.posZ);
+        if (post != null) {
+            hud.setString("SettlementId", post.id.toString());
             hud.setString("SettlementType", post.type);
-            hud.setString("SettlementName", SiteNames.fallback(post.type));
+            hud.setString("SettlementName", post.displayName());
             hud.setString("SettlementFaction", powerName(post.faction(), post.owner));
-            break;
         }
     }
 

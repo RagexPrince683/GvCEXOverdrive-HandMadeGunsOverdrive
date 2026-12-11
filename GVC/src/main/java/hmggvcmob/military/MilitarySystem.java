@@ -46,14 +46,8 @@ public final class MilitarySystem implements IGuiHandler {
     private static final MilitaryRespawn respawn = new MilitaryRespawn();
     private static final NpcVoice voices = new NpcVoice();
 
-    private static volatile Thread generationThread;
-
-    public static void beginWorldGeneration() {
-        generationThread = Thread.currentThread();
-    }
-
-    static boolean onGenerationThread() {
-        return Thread.currentThread() == generationThread;
+    public static boolean onServerThread() {
+        return Thread.currentThread() == serverThread;
     }
 
     private MilitarySystem() {}
@@ -110,6 +104,10 @@ public final class MilitarySystem implements IGuiHandler {
     }
 
     public static void start(FMLServerStartingEvent event) {
+        MilitaryEconomy.get();
+        for (net.minecraft.world.WorldServer world : net.minecraftforge.common.DimensionManager.getWorlds()) {
+            hmggvcmob.world.WorldSavedData_Flag.get(world).migratePersonalHoldings(world, null);
+        }
         event.registerServerCommand(new MilitaryCommand(false));
         event.registerServerCommand(new MilitaryCommand(true));
     }
@@ -119,13 +117,14 @@ public final class MilitarySystem implements IGuiHandler {
     }
 
     public static void stop() {
-        generationThread = null;
+        MilitarySites.clearGeneration();
         respawn.clear();
         RegionalForces.clear();
         NpcDialogue.clear();
         MilitaryVehicles.stop();
         MilitaryReputation.stop();
         MilitaryNetwork.clear();
+        MilitaryRelations.clearPlayerFactions();
         serverThread = null;
     }
 
@@ -136,7 +135,10 @@ public final class MilitarySystem implements IGuiHandler {
 
     @SubscribeEvent
     public void playerLogin(cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.player instanceof EntityPlayerMP) MilitaryNetwork.syncAllegiance((EntityPlayerMP)event.player);
+        if (event.player instanceof EntityPlayerMP) {
+            FactionOffice.login((EntityPlayerMP)event.player);
+            MilitaryNetwork.syncAllegiance((EntityPlayerMP)event.player);
+        }
     }
 
     @SubscribeEvent
@@ -148,7 +150,14 @@ public final class MilitarySystem implements IGuiHandler {
 
     @SubscribeEvent
     public void playerChangedDimension(cpw.mods.fml.common.gameevent.PlayerEvent.PlayerChangedDimensionEvent event) {
-        if (event.player instanceof EntityPlayerMP) MilitaryNetwork.syncAllegiance((EntityPlayerMP)event.player);
+        if (event.player instanceof EntityPlayerMP) {
+            EntityPlayerMP player = (EntityPlayerMP)event.player;
+            MilitaryEconomy.Account account = MilitaryEconomy.get().account(player.getUniqueID());
+            account.nextJourneyMapRefresh = account.nextAtlasRefresh = 0;
+            account.lastAtlas = null;
+            TerritoryAtlas.center(player, null, null);
+            MilitaryNetwork.syncAllegiance(player);
+        }
     }
 
     @SubscribeEvent
@@ -157,8 +166,14 @@ public final class MilitarySystem implements IGuiHandler {
     }
 
     @SubscribeEvent
+    public void settlementOwnershipChanged(SettlementOwnershipChanged event) {
+        TerritoryAtlas.ownershipChanged(event.world);
+    }
+
+    @SubscribeEvent
     public void serverTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || Thread.currentThread() != serverThread) return;
+        MilitarySites.drainGeneration();
         MilitaryNetwork.drain();
         long now = MilitaryEconomy.now();
         if (now % 20 == 0) MilitaryReputation.sendNotices(now);
@@ -169,7 +184,10 @@ public final class MilitarySystem implements IGuiHandler {
                 TerritoryAtlas.visit(player);
                 MilitaryEconomy.get().deliverCargo(player);
             }
-            if (now % 20 == 0) MilitaryNetwork.updateReputationHud(player, false);
+            if (now % 20 == 0) {
+                MilitaryNetwork.updateReputationHud(player, false);
+                MilitaryNetwork.updateSiegeHud(player);
+            }
             if ((now + player.getEntityId()) % 25 == 0) MilitaryNetwork.updateQuestMarkers(player);
         }
         if (now % MilitaryConfig.upkeepProcessing == 0) MilitaryEconomy.get().processUpkeep(now);
@@ -179,6 +197,7 @@ public final class MilitarySystem implements IGuiHandler {
     public void worldTick(TickEvent.WorldTickEvent event) {
         if (event.phase == TickEvent.Phase.END && Thread.currentThread() == serverThread) {
             MilitaryRoads.tick(event.world);
+            TerritoryCapture.tick(event.world);
             RegionalForces.tick(event.world);
             voices.tick(event.world);
         }
@@ -187,10 +206,17 @@ public final class MilitarySystem implements IGuiHandler {
     @SubscribeEvent
     public void load(ChunkEvent.Load event) {
         if (event.world.isRemote || Thread.currentThread() != serverThread) return;
+        for (Object tile : event.getChunk().chunkTileEntityMap.values()) {
+            if (tile instanceof hmggvcmob.tile.TileEntityFlag) ((hmggvcmob.tile.TileEntityFlag)tile).setFlagData();
+        }
         MilitaryRoads.chunkReady(event.world, event.getChunk().xPosition, event.getChunk().zPosition);
         for (List section : event.getChunk().entityLists) {
             for (Object entity : section) {
-                if (entity instanceof EntityMilitaryUnit) RegionalForces.track((EntityMilitaryUnit)entity);
+                if (entity instanceof EntityMilitaryUnit) {
+                    EntityMilitaryUnit unit = (EntityMilitaryUnit)entity;
+                    RegionalForces.track(unit);
+                    unit.recordSettlementDefense();
+                }
             }
         }
     }
@@ -202,6 +228,7 @@ public final class MilitarySystem implements IGuiHandler {
             for (Object entity : section) {
                 if (!(entity instanceof EntityMilitaryUnit)) continue;
                 EntityMilitaryUnit unit = (EntityMilitaryUnit)entity;
+                unit.recordSettlementDefense();
                 RegionalForces.untrack(unit);
                 if (unit.owner() != null) MilitaryEconomy.get().unload(unit);
             }
@@ -232,6 +259,7 @@ public final class MilitarySystem implements IGuiHandler {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void militaryReputation(LivingDeathEvent event) {
         if (event.entityLiving.worldObj.isRemote) return;
+        TerritoryCapture.combat(event.entityLiving, event.source, true);
         MilitaryReputation.death(event.entityLiving, event.source);
         recordCombatThreat(event.entityLiving, event.source, true);
     }
@@ -244,6 +272,7 @@ public final class MilitarySystem implements IGuiHandler {
             if (event.entityLiving instanceof EntityPlayer) SettlementTravel.combat(event.entityLiving.getUniqueID());
             SettlementTravel.combat(source instanceof EntityPlayer ? source.getUniqueID() : MilitaryReputation.responsible(event.source));
         }
+        TerritoryCapture.combat(event.entityLiving, event.source, false);
         MilitaryReputation.hurt(event.entityLiving, event.source);
         recordCombatThreat(event.entityLiving, event.source, false);
     }

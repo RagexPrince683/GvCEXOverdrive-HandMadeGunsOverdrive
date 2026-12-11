@@ -26,9 +26,8 @@ public final class MilitaryOccupation {
         if (post.owner != null && Math.floorMod(phase, MilitaryConfig.occupationInterval * 5L) == 0) FactionStandard.update(world, post);
         if (MilitaryConfig.recruitment) MilitaryTraders.update(world, post, now);
         if (!MilitaryConfig.occupation) return;
-        boolean wasContested = post.attacked;
         boolean simulated = world.difficultySetting != EnumDifficulty.PEACEFUL;
-        TerritoryCapture.update(world, post, MilitaryConfig.occupationInterval);
+        TerritoryCapture.refreshRecovery(world, post);
         int previous = flag.flagHeight;
         int previousCountdown = flag.respawncycle;
         flag.flagHeight = post.occupied() ? post.control * post.campObj.maxFlagHeight / MilitaryConfig.captureStrength : 0;
@@ -36,18 +35,19 @@ public final class MilitaryOccupation {
         if (post.occupied() && MilitaryRelations.available(post.faction()) && simulated
                 && RegionalForces.garrisonReady(world, post)
                 && (post.personnelLimit(false) != 0 || post.personnelLimit(true) != 0)
-                && post.nextReinforcement <= now && (!post.attacked || MilitaryConfig.reinforceContested)
+                && !post.attacked && now >= post.siege.quietUntil && post.nextReinforcement <= now
                 && world.getClosestPlayer(flag.xCoord + .5, flag.yCoord + .5, flag.zCoord + .5, MilitaryConfig.reinforcementDistance) != null) {
-            post.nextReinforcement = now + MilitaryConfig.reinforcementInterval;
-            reinforce(world, post, false);
-            reinforce(world, post, true);
-            MilitaryVehicles.replenish(world, post);
+            int interval = post.capturable() ? Math.max(MilitaryConfig.reinforcementInterval, SiegeRules.occupation)
+                    : MilitaryConfig.reinforcementInterval;
+            post.nextReinforcement = now + interval;
+            reinforce(world, post, false, false, false, Integer.MAX_VALUE);
+            reinforce(world, post, true, false, false, Integer.MAX_VALUE);
+            MilitaryVehicles.replenish(world, post, false);
             data.markDirty();
         }
-        flag.respawncycle = post.occupied() && post.hasBeaconService()
-                ? (int) MathHelper.clamp_double(post.nextReinforcement - now, 0, MilitaryConfig.reinforcementInterval) : 0;
-        if (previous != flag.flagHeight || previousCountdown / 100 != flag.respawncycle / 100
-                || wasContested != post.attacked) {
+        flag.respawncycle = post.occupied() && post.hasBeaconService() && post.attacked && post.siege.available(post) > 0
+                ? (int)MathHelper.clamp_double(post.siege.dispatchAt - now, 0, SiegeRules.dispatch) : 0;
+        if (previous != flag.flagHeight || previousCountdown / 100 != flag.respawncycle / 100) {
             flag.markDirty();
             world.markBlockForUpdate(flag.xCoord, flag.yCoord, flag.zCoord);
         }
@@ -56,36 +56,41 @@ public final class MilitaryOccupation {
     // Called only when a new site is registered. Ordinary save loads retain the original squads.
     static void populate(World world, Occupation post) {
         if (!MilitaryConfig.occupation || !post.occupied() || !MilitaryRelations.available(post.faction())) return;
-        reinforce(world, post, false, true);
-        reinforce(world, post, true, true);
+        reinforce(world, post, false, true, false, Integer.MAX_VALUE);
+        reinforce(world, post, true, true, false, Integer.MAX_VALUE);
     }
 
-    private static void reinforce(World world, Occupation post, boolean patrol) {
-        reinforce(world, post, patrol, false);
+    static int deployWave(World world, Occupation post) {
+        int limit = SiegeRules.reserve(post).infantry;
+        int deployed = reinforce(world, post, false, false, true, limit);
+        deployed += reinforce(world, post, true, false, true, limit - deployed);
+        return deployed + MilitaryVehicles.replenish(world, post, true);
     }
 
-    private static void reinforce(World world, Occupation post, boolean patrol, boolean initial) {
+    private static int reinforce(World world, Occupation post, boolean patrol, boolean initial, boolean wave, int waveLimit) {
         int limit = patrol ? MilitaryConfig.patrolSize : MilitaryConfig.garrisonSize;
         int siteLimit = post.personnelLimit(patrol);
         if (siteLimit >= 0) limit = Math.min(patrol ? 16 : 24, siteLimit * MilitaryConfig.reinforcementPercent / 100);
         int rate = patrol ? MilitaryConfig.patrolRate : MilitaryConfig.garrisonRate;
-        if (limit == 0 || !initial && rate == 0) return;
+        if (limit == 0 || !initial && rate == 0 || waveLimit <= 0) return 0;
         PlatoonOBJ team = PlatoonOBJ.find(world, patrol ? post.patrol : post.garrison);
         int patrolRadius = Math.min(post.radius, Math.max(post.patrolRadius, MilitaryConfig.infantryPatrolRadius));
         if (patrol && team != null && team.getOrder() == PlatoonOrder.Patrol && team.areaPatrolRadius() == 0) {
             team.areaPatrol(post.flagPos[0] + .5, post.flagPos[1], post.flagPos[2] + .5, patrolRadius);
         }
-        int count = Math.min(initial ? limit : rate, limit - (team == null ? 0 : team.size()));
-        if (count <= 0) return;
+        int count = Math.min(waveLimit, Math.min(initial ? limit : rate, limit - (team == null ? 0 : team.size())));
+        if (count <= 0) return 0;
         String faction = post.faction();
         List<UnitPresets.Preset> presets = UnitPresets.pool(faction, true);
+        boolean small = wave && post.category() == SettlementCategory.SMALL_FORTIFIED_POSITION;
+        if (small) presets.removeIf(preset -> preset.tier > 3 || preset.rank > 0);
         int weight = presets.stream().mapToInt(preset -> preset.reinforcementWeight).sum();
-        if (weight <= 0) return;
+        if (weight <= 0) return 0;
         MilitaryRegions regions = MilitaryRegions.get(world);
         long key = regions.key(world, post.flagPos[0], post.flagPos[2]);
         if (!initial) {
             count = Math.min(count, RegionalForces.room(world, key));
-            if (!RegionalForces.reserve(world, key, count)) return;
+            if (!RegionalForces.reserve(world, key, count)) return 0;
         }
 
         int spawned = 0, sentries = 0, posted = 0;
@@ -97,17 +102,19 @@ public final class MilitaryOccupation {
                 spot = standingSpace(world, post.initialDefensivePosts.get(sentries++), unit);
             }
             boolean sentry = spot != null;
-            if (spot == null) spot = findSpace(world, post.flagPos[0], post.flagPos[1], post.flagPos[2],
+            if (wave) spot = arrival(world, post, unit);
+            else if (spot == null) spot = findSpace(world, post.flagPos[0], post.flagPos[1], post.flagPos[2],
                     2, 8, false, post.underground ? 1 : 4, unit);
             if (spot == null && initial && !post.underground && post.footprint > 8) {
                 spot = findSpace(world, post.flagPos[0], post.flagPos[1], post.flagPos[2],
                         4, Math.min(24, post.footprint), false, 5, unit);
             }
             if (spot == null) continue;
-            UnitPresets.Preset preset = team == null && !patrol ? UnitPresets.get(post.guardPreset) : null;
+            UnitPresets.Preset preset = !small && team == null && !patrol ? UnitPresets.get(post.guardPreset) : null;
             if (preset == null || !faction.equals(preset.faction)) preset = choosePreset(presets, world.rand.nextInt(weight));
             unit.configure(preset, null, post);
             unit.reinforcing = !initial;
+            unit.siegeWave = wave;
             if (sentry) unit.assignDefensivePost(spot);
             unit.setLocationAndAngles(spot.posX + .5, spot.posY, spot.posZ + .5, unit.rotationYaw, 0);
             unit.regional(key, world.getTotalWorldTime() + 54000, post.owner);
@@ -115,6 +122,7 @@ public final class MilitaryOccupation {
             spawned++;
             if (sentry) posted++;
             RegionalForces.track(unit);
+            TerritoryCapture.trackDefender(unit, post);
             if (team == null) {
                 team = PlatoonOBJ.create(unit);
                 team.setPatrolCapacity(limit);
@@ -128,6 +136,41 @@ public final class MilitaryOccupation {
             }
         }
         if (!initial) regions.restoreManpower(key, count - spawned);
+        return spawned;
+    }
+
+    private static ChunkCoordinates arrival(World world, Occupation site, EntityLiving entity) {
+        for (int[] point : new int[][]{site.rearEntrance, site.entrance, site.guardPoint}) {
+            if (point.length != 3) continue;
+            ChunkCoordinates spot = standingSpace(world, point, entity);
+            if (spot != null && separated(world, site, spot.posX + .5, spot.posY, spot.posZ + .5)) return spot;
+        }
+        int[] p = site.flagPos;
+        int outer = site.underground ? 18 : Math.min(38, Math.max(22, site.footprint));
+        for (int i = 0; i < 6; i++) {
+            ChunkCoordinates spot = findSpace(world, p[0], p[1], p[2], 10, outer, false, site.underground ? 2 : 5, entity);
+            if (spot != null && SiegeBattle.local(site, entity)
+                    && separated(world, site, spot.posX + .5, spot.posY, spot.posZ + .5)) return spot;
+        }
+        return null;
+    }
+
+    static boolean separated(World world, Occupation site, double x, double y, double z) {
+        int radius = SiegeRules.separation;
+        double squared = radius * radius;
+        for (Object entry : world.playerEntities) {
+            net.minecraft.entity.player.EntityPlayer player = (net.minecraft.entity.player.EntityPlayer)entry;
+            if (player.isEntityAlive() && player.getDistanceSq(x, y, z) < squared
+                    && !SiegeBattle.defends(site, MilitaryRelations.allegiance(player.getUniqueID()), player.getUniqueID())) return false;
+        }
+        net.minecraft.util.AxisAlignedBB area = net.minecraft.util.AxisAlignedBB.getBoundingBox(x - radius, y - radius, z - radius,
+                x + radius, y + radius, z + radius);
+        for (Object entry : world.getEntitiesWithinAABB(EntityMilitaryUnit.class, area)) {
+            EntityMilitaryUnit unit = (EntityMilitaryUnit)entry;
+            if (unit.isEntityAlive() && !SiegeBattle.defends(site, unit.faction(), unit.owner() == null ? unit.territorialOwner() : unit.owner())
+                    && unit.getDistanceSq(x, y, z) < squared) return false;
+        }
+        return true;
     }
 
     private static ChunkCoordinates standingSpace(World world, int[] spot, EntityLiving entity) {

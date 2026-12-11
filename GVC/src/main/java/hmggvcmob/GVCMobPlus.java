@@ -667,11 +667,6 @@ public class GVCMobPlus
     }
 
     @Mod.EventHandler
-    public void militaryAboutToStart(cpw.mods.fml.common.event.FMLServerAboutToStartEvent event) {
-        MilitarySystem.beginWorldGeneration();
-    }
-
-    @Mod.EventHandler
     public void militaryServer(FMLServerStartingEvent event) {
         MilitarySystem.start(event);
     }

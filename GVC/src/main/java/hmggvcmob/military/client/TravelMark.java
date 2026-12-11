@@ -22,7 +22,7 @@ enum TravelMark {
 
     static TravelMark forReason(String reason) {
         switch (reason) {
-            case "travel_ready": return READY;
+            case "travel_ready": case "travel_check": return READY;
             case "travel_cooldown": return COOLDOWN;
             case "travel_standing": case "travel_negative": case "travel_hostile": case "travel_cinder": return STANDING;
             case "travel_discover": return DISCOVERY;

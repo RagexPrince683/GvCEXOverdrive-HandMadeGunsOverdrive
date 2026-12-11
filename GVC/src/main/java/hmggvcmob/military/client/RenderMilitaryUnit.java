@@ -50,7 +50,11 @@ public final class RenderMilitaryUnit extends RenderInfantry implements IResourc
         boolean civilian = entity instanceof EntityMilitaryTrader;
         EntityMilitaryUnit unit = civilian ? null : (EntityMilitaryUnit)entity;
         String faction = civilian ? ((EntityMilitaryTrader)entity).displayFaction() : unit.faction();
-        if (!MilitaryRelations.factions().contains(faction)) return FALLBACK;
+        if (!MilitaryRelations.factions().contains(faction) && !faction.startsWith("player_")) return FALLBACK;
+        net.minecraft.nbt.NBTTagCompound profile = MilitaryReputationHud.profile(faction);
+        String uniform = profile.getString("Uniform");
+        String style = uniform.isEmpty() ? faction : uniform;
+        int tint = faction.startsWith("player_") ? profile.getInteger("Secondary") : 0;
         int variant = civilian ? ((EntityMilitaryTrader)entity).clothing() : unit.uniform();
         int face = civilian ? ((EntityMilitaryTrader)entity).appearance() : unit.appearance();
         int details = civilian ? ((EntityMilitaryTrader)entity).appearanceDetails() : unit.appearanceDetails();
@@ -65,9 +69,9 @@ public final class RenderMilitaryUnit extends RenderInfantry implements IResourc
             }
         }
         int role = civilian ? 5 : Math.min(4, unit.uniformRole());
-        int color = unit != null && "independent".equals(faction) ? unit.uniformColor() : 0;
-        return uniforms.computeIfAbsent(faction + "/" + variant + "/" + face + "/" + female + "/" + role + "/" + color + "/" + details,
-                key -> texture(faction, variant, face, female, role, color, details));
+        int color = unit != null && (unit.usesPreviewPalette() || "independent".equals(faction) || faction.startsWith("player_")) ? unit.uniformColor() : tint;
+        return uniforms.computeIfAbsent(faction + "/" + style + "/" + variant + "/" + face + "/" + female + "/" + role + "/" + color + "/" + details,
+                key -> texture(style, variant, face, female, role, color, details));
     }
 
     private BufferedImage merchantWardrobe(EntityMilitaryTrader trader) {

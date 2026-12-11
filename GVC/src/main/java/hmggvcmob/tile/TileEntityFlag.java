@@ -7,6 +7,7 @@ import hmggvcmob.camp.CampObj;
 import hmggvcmob.camp.CampObjAndPos;
 import hmggvcmob.military.MilitaryConfig;
 import hmggvcmob.military.MilitaryOccupation;
+import hmggvcmob.military.MilitarySystem;
 import hmggvcmob.military.Occupation;
 import hmggvcmob.world.WorldSavedData_Flag;
 import net.minecraft.entity.Entity;
@@ -26,9 +27,9 @@ import net.minecraft.world.chunk.Chunk;
 
 import javax.vecmath.Vector3d;
 import java.util.function.Predicate;
+import java.util.UUID;
 
 import static handmadeguns.HandmadeGunsCore.islmmloaded;
-import static hmggvcmob.GVCMobPlus.campsHash;
 
 public class TileEntityFlag extends TileEntity {
     private static final int UPDATE_INTERVAL = 10;
@@ -43,8 +44,10 @@ public class TileEntityFlag extends TileEntity {
     public CampObj campObj;
     private Occupation territory;
     private String militaryType = "";
+    private UUID settlementId;
     private boolean undergroundSite;
-    private boolean militarySiteMarker;
+    private boolean militarySiteMarker, captureObjective;
+    private String objectiveFaction = "";
     private boolean wasCountingDown;
 
     public TileEntityFlag() {}
@@ -62,8 +65,10 @@ public class TileEntityFlag extends TileEntity {
         respawncycle = tag.getInteger("respawncycle");
         raidMode = !tag.hasKey("raidMode") || tag.getBoolean("raidMode");
         vehicleBaseType = tag.getBoolean("vehicleBaseType");
-        campObj = campsHash.get(tag.getString("campObj"));
+        campObj = Occupation.savedCamp(tag.getString("campObj"));
         militaryType = tag.getString("MilitaryType");
+        try { settlementId = UUID.fromString(tag.getString("SettlementId")); }
+        catch (IllegalArgumentException invalid) { settlementId = null; }
     }
 
     @Override
@@ -75,6 +80,7 @@ public class TileEntityFlag extends TileEntity {
         tag.setBoolean("vehicleBaseType", vehicleBaseType);
         if (campObj != null) tag.setString("campObj", campObj.campName);
         if (!militaryType.isEmpty()) tag.setString("MilitaryType", militaryType);
+        if (settlementId != null) tag.setString("SettlementId", settlementId.toString());
     }
 
     @Override
@@ -84,6 +90,8 @@ public class TileEntityFlag extends TileEntity {
         if (territory != null && !territory.campObj.isRaidType) {
             tag.setBoolean("MilitarySiteMarker", !territory.hasBeaconService());
             tag.setBoolean("UndergroundSite", territory.isUnderground());
+            tag.setBoolean("CaptureObjective", MilitaryConfig.occupation && MilitaryConfig.factionCapture && territory.capturable());
+            tag.setString("ObjectiveFaction", hmggvcmob.military.MilitaryRelations.displayName(territory.faction()));
         }
         return new S35PacketUpdateTileEntity(xCoord, yCoord, zCoord, 0, tag);
     }
@@ -94,8 +102,15 @@ public class TileEntityFlag extends TileEntity {
         readFromNBT(tag);
         militarySiteMarker = tag.getBoolean("MilitarySiteMarker");
         undergroundSite = tag.getBoolean("UndergroundSite");
+        captureObjective = tag.getBoolean("CaptureObjective");
+        objectiveFaction = tag.getString("ObjectiveFaction");
     }
 
+    public boolean isCaptureObjective() {
+        return worldObj != null && !worldObj.isRemote ? territory != null && territory.capturable()
+                && MilitaryConfig.occupation && MilitaryConfig.factionCapture : captureObjective;
+    }
+    public String objectiveFaction() { return objectiveFaction; }
     public boolean isMilitarySiteMarker() { return militarySiteMarker; }
     public boolean isUndergroundSite() { return undergroundSite; }
 
@@ -112,6 +127,12 @@ public class TileEntityFlag extends TileEntity {
 
     private void clearAttacked() {
         territory = null;
+    }
+
+    public void designate(Occupation post) {
+        territory = post;
+        settlementId = post.id;
+        designate(post.type);
     }
 
     public void designate(String type) {
@@ -132,6 +153,7 @@ public class TileEntityFlag extends TileEntity {
         }
         if (campObj == null) return;
         if (territory == null) setFlagData();
+        if (territory == null) return;
         if (!territory.occupied() && !MilitaryConfig.occupation) return;
         if (!vehicleBaseType && !campObj.isOneTime && !campObj.isRaidType
                 && (MilitaryConfig.occupation || MilitaryConfig.recruitment)) {
@@ -190,10 +212,24 @@ public class TileEntityFlag extends TileEntity {
     }
 
     public void setFlagData() {
-        if (worldObj == null || worldObj.isRemote || campObj == null) return;
+        if (worldObj == null || worldObj.isRemote || !MilitarySystem.onServerThread()) return;
+        if (campObj == null && getBlockType() instanceof GVCBlockFlag) campObj = ((GVCBlockFlag)getBlockType()).campObj;
+        if (campObj == null) return;
         WorldSavedData_Flag data = WorldSavedData_Flag.get(worldObj);
         String type = militaryType.isEmpty() ? campObj.isRaidType ? "raid" : "base" : militaryType;
-        territory = data.getOrCreate(xCoord, yCoord, zCoord, campObj, type);
+        territory = data.atBeacon(xCoord, yCoord, zCoord);
+        if (territory == null) {
+            UUID id = settlementId == null ? WorldSavedData_Flag.anchorId(worldObj, xCoord, yCoord, zCoord) : settlementId;
+            if (data.byId(id) != null) {
+                cpw.mods.fml.common.FMLLog.warning("[GVC military] Duplicate settlement marker ID %s at %d %d %d",
+                        id, xCoord, yCoord, zCoord);
+                id = WorldSavedData_Flag.anchorId(worldObj, xCoord, yCoord, zCoord);
+                if (data.byId(id) != null) return;
+            }
+            territory = Occupation.recover(id, xCoord, yCoord, zCoord, campObj, type,
+                    getBlockMetadata() == GVCBlockFlag.SITE_MARKER, worldObj.getTotalWorldTime());
+            data.register(territory);
+        }
         if (!territory.established) {
             territory.established = true;
             territory.control = MathHelper.clamp_int(flagHeight * MilitaryConfig.captureStrength
@@ -202,6 +238,7 @@ public class TileEntityFlag extends TileEntity {
             data.markDirty();
         }
         campObj = territory.campObj;
+        if (!territory.id.equals(settlementId)) designate(territory);
     }
 
     public void removeFlagData() {
