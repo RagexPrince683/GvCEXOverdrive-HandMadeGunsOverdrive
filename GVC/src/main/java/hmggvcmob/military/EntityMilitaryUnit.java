@@ -142,7 +142,8 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     public int uniform() { return dataWatcher.getWatchableObjectInt(UNIFORM) & 255; }
     public int uniformColor() { return dataWatcher.getWatchableObjectInt(UNIFORM) >>> 8; }
     public int appearance() { return dataWatcher.getWatchableObjectByte(APPEARANCE) & 7; }
-    public int appearanceDetails() { return dataWatcher.getWatchableObjectInt(PORTRAIT); }
+    public int appearanceDetails() { return dataWatcher.getWatchableObjectInt(PORTRAIT) & 0xffff; }
+    public int appearanceRank() { return dataWatcher.getWatchableObjectInt(PORTRAIT) >>> 16 & 15; }
     public boolean femaleAppearance() { return (dataWatcher.getWatchableObjectByte(APPEARANCE) & 64) != 0; }
 
     public int uniformRole() {
@@ -151,11 +152,21 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     }
 
     private void updateAppearance() {
-        int role = preset == null ? 0 : preset.rank > 0 ? 1
-                : preset.classification.equals("rifleman") ? (post == null ? 0 : 3) : 2;
-        int cut = !MilitaryRelations.CINDER.equals(faction()) && FactionUniforms.femaleAppearance(getUniqueID()) ? 64 : 0;
+        int role = 0;
+        if (!vehicleQualification.isEmpty()) role = 4;
+        else if (preset != null) {
+            if (preset.rank > 0) role = 1;
+            else switch (preset.classification) {
+                case "rifleman": role = post == null ? 0 : 3; break;
+                case "elite": case "special_forces": role = 5; break;
+                case "veteran": role = 6; break;
+                default: role = 2;
+            }
+        }
+        int cut = FactionUniforms.femaleAppearance(getUniqueID()) ? 64 : 0;
         dataWatcher.updateObject(APPEARANCE, (byte)(cut | role << 3 | Math.floorMod(getUniqueID().hashCode(), 8)));
-        dataWatcher.updateObject(PORTRAIT, FactionUniforms.appearanceDetails(getUniqueID()));
+        int rank = preset == null ? 0 : preset.rank;
+        dataWatcher.updateObject(PORTRAIT, FactionUniforms.appearanceDetails(getUniqueID()) | rank << 16);
     }
 
 
@@ -168,6 +179,12 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     }
 
     void updateUniform() {
+        if (NpcAppearance.serviceContext(this) == 0 && post != null) {
+            Occupation home = hmggvcmob.world.WorldSavedData_Flag.get(worldObj).byId(post);
+            if (home != null) dataWatcher.updateObject(NpcAppearance.SERVICE_WATCHER,
+                    NpcAppearance.atHome(worldObj, home, getUniqueID()));
+        }
+        NpcAppearance.initializeService(this);
         int terrain = FactionUniforms.variant(MilitarySites.biome(worldObj,
                 net.minecraft.util.MathHelper.floor_double(posX), net.minecraft.util.MathHelper.floor_double(posZ)), getUniqueID());
         UUID patron = territorialOwner == null ? owner : territorialOwner;
@@ -260,7 +277,10 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     }
 
     String vehicleQualification() { return vehicleQualification; }
-    void qualifyForVehicle(String type) { vehicleQualification = type; }
+    void qualifyForVehicle(String type) {
+        vehicleQualification = type;
+        updateAppearance();
+    }
 
     void assignGroundVehicle(UUID vehicle, int seat) {
         assignGroundVehicle(vehicle, seat, false);

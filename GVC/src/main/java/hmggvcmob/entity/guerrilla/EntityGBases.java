@@ -19,6 +19,7 @@ import handmadevehicle.entity.parts.turrets.WeaponCategory;
 import handmadevehicle.entity.prefab.Prefab_Seat;
 //import handmadevehicle.entity.prefab.Prefab_Vehicle_Base;
 import hmggvcmob.GVCMobPlus;
+import hmggvcmob.military.NpcAppearance;
 import hmggvcmob.ai.newai.AIAttackManager;
 import hmggvcmob.entity.*;
 import hmggvcmob.ai.*;
@@ -146,6 +147,7 @@ public class EntityGBases extends EntityMob implements IGVCmob, IFF ,IflagBattle
 
 	public void onLivingUpdate()
 	{
+        NpcAppearance.initializeService(this);
 		this.updateArmSwingProgress();
 		float f = this.getBrightness(1.0F);
 
@@ -220,6 +222,8 @@ public class EntityGBases extends EntityMob implements IGVCmob, IFF ,IflagBattle
 	public void readEntityFromNBT(NBTTagCompound p_70037_1_)
 	{
 		super.readEntityFromNBT(p_70037_1_);
+        dataWatcher.updateObject(NpcAppearance.SERVICE_WATCHER,
+                p_70037_1_.getInteger(NpcAppearance.TAG));
 		this.moveToPositionMng.getMoveToPos().set(this.posX,this.posY
 				,this.posZ);
 		if (p_70037_1_.hasKey("canDespawn")) canDespawn = p_70037_1_.getBoolean("canDespawn");
@@ -231,11 +235,14 @@ public class EntityGBases extends EntityMob implements IGVCmob, IFF ,IflagBattle
 	public void writeEntityToNBT(NBTTagCompound p_70014_1_)
 	{
 		super.writeEntityToNBT(p_70014_1_);
+        p_70014_1_.setInteger(NpcAppearance.TAG,
+                NpcAppearance.serviceContext(this));
 		p_70014_1_.setBoolean("canDespawn",canDespawn);
 		PlatoonOBJ.save(this, p_70014_1_);
 	}
 	protected void entityInit() {
 		super.entityInit();
+        dataWatcher.addObject(NpcAppearance.SERVICE_WATCHER, 0);
 	}
 
 

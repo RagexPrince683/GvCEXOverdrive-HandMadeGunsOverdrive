@@ -170,6 +170,8 @@ A player charter used when an unaffiliated commander secures a site. Its militar
 
 ## Heraldry and flag compositions
 
+See [NPC appearance](npc-appearance.md) for how the faction's civilian clothing, service uniforms and miniature insignia are selected.
+
 The full emblems, service badges and banners serve different purposes. The heraldic emblems are 128 × 128, service and subdued badges are 64 × 64, directory icons are 32 × 32 and radar icons are 16 × 16. Flags are 120 × 72 and banners are 60 × 100. Open any of the ten SVG source sheets and edit its individual artboards. Run `python docs/gvc/faction-art/export.py` with Pillow and resvg-py to regenerate the PNG assets and both review sheets.
 
 | Faction | Minecraft charge and heraldic influence | Flag and inherited symbolism |

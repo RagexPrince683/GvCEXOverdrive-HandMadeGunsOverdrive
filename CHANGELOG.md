@@ -302,3 +302,11 @@ Group new districts around civic streets and shoreline approaches. Add street ma
 Use the curated Minecraft builds to shape street-facing volumes, roof profiles, overhangs and recessed entrances. Add barrel hangars, low hardened shelters, a cantilevered control cab with an attached operations wing, layered commercial frontages, stepped tower crowns and protected hospital arrivals. Retain the recorded plot dimensions and circulation paths.
 
 Remove automatic centerlines from roads, yards and runways. Existing centerline blocks use the plain asphalt texture. Crosswalks and helipad markings remain available on their dedicated variants.
+
+2026-12-12 03:53 — Rebuild NPC wardrobes and Cinder Raider appearance
+
+Compose civilian clothing from independent garment, footwear and accessory art. Add climate and cultural wardrobes, civilian workwear, tailored outfits, warm layers, dresses, skirts and occasional adult beachwear. Keep the approved adult female hair profiles and add cropped, gathered and braided styles. Give civilians classic or slim arms.
+
+Give each military faction distinct field, crew, service and cold-weather clothing with miniature heraldry. Show existing rank and specialist differences on the uniform. Cinder Raiders use living pigman faces, snouts and ears that move with the head, and foundry-inspired uniforms. Legacy human infantry use the same wardrobe system.
+
+Save regional wardrobe context and synchronize it to observers. Existing residents retain their culture under occupation. Save migration preserves entity identity and gameplay equipment.

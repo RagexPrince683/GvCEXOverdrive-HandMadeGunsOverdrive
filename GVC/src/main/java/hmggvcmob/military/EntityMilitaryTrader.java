@@ -15,6 +15,7 @@ import java.util.UUID;
 
 public final class EntityMilitaryTrader extends EntityCreature {
     private static final int DISPLAY_FACTION = 20, DISPLAY_ROLE = 21, CLOTHING = 22, PORTRAIT = 23;
+    private static final int WARDROBE = 24, ORIGIN = 25;
     private UUID postId;
     private String station = "main";
 
@@ -30,6 +31,7 @@ public final class EntityMilitaryTrader extends EntityCreature {
         station = location.key;
         updateIdentity(post.traderFaction(location), location.role);
         updateClothing(location);
+        setWardrobe(post);
     }
 
     @Override
@@ -39,6 +41,8 @@ public final class EntityMilitaryTrader extends EntityCreature {
         dataWatcher.addObject(DISPLAY_ROLE, "");
         dataWatcher.addObject(CLOTHING, (byte)0);
         dataWatcher.addObject(PORTRAIT, 0);
+        dataWatcher.addObject(WARDROBE, 0);
+        dataWatcher.addObject(ORIGIN, "");
     }
 
     private void updateIdentity(String faction, String role) {
@@ -52,6 +56,15 @@ public final class EntityMilitaryTrader extends EntityCreature {
     public int appearance() { return (dataWatcher.getWatchableObjectByte(CLOTHING) >>> 4) & 7; }
     public int appearanceDetails() { return dataWatcher.getWatchableObjectInt(PORTRAIT); }
     public boolean femaleAppearance() { return (dataWatcher.getWatchableObjectByte(CLOTHING) & 128) != 0; }
+    public int wardrobeContext() { return dataWatcher.getWatchableObjectInt(WARDROBE); }
+    public String culturalOrigin() { return dataWatcher.getWatchableObjectString(ORIGIN); }
+
+    private void setWardrobe(Occupation post) {
+        if (wardrobeContext() == 0) {
+            dataWatcher.updateObject(WARDROBE, NpcAppearance.atHome(worldObj, post, getUniqueID()));
+            dataWatcher.updateObject(ORIGIN, post.civilization());
+        }
+    }
 
     private void updateClothing(Occupation.TraderLocation location) {
         int climate = FactionUniforms.variant(MilitarySites.biome(worldObj, location.x, location.z), getUniqueID());
@@ -135,6 +148,10 @@ public final class EntityMilitaryTrader extends EntityCreature {
                 return;
             }
             updateIdentity(faction(), location.role);
+            if (wardrobeContext() == 0) {
+                Occupation post = WorldSavedData_Flag.get(worldObj).byId(postId);
+                if (post != null) setWardrobe(post);
+            }
             double x = location.x + .5;
             double z = location.z + .5;
             if (getDistanceSq(x, location.y, z) > .15) setPositionAndUpdate(x, location.y, z);
@@ -161,6 +178,8 @@ public final class EntityMilitaryTrader extends EntityCreature {
         postId = MilitaryEconomy.parseUuid(tag.getString("MilitaryPost"));
         if (tag.hasKey("MilitaryStation", 8)) station = tag.getString("MilitaryStation");
         dataWatcher.updateObject(CLOTHING, appearanceCode(tag.getByte("Clothing")));
+        dataWatcher.updateObject(WARDROBE, tag.getInteger(NpcAppearance.TAG));
+        dataWatcher.updateObject(ORIGIN, tag.getString("WardrobeOrigin"));
     }
 
     @Override
@@ -169,6 +188,8 @@ public final class EntityMilitaryTrader extends EntityCreature {
         if (postId != null) tag.setString("MilitaryPost", postId.toString());
         tag.setString("MilitaryStation", station);
         tag.setByte("Clothing", (byte)clothing());
+        tag.setInteger(NpcAppearance.TAG, wardrobeContext());
+        tag.setString("WardrobeOrigin", culturalOrigin());
     }
 
     @Override protected String getLivingSound() { return NpcVoice.IDLE; }

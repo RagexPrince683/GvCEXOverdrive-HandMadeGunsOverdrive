@@ -41,6 +41,7 @@ public final class EntityCivilian extends EntityCreature {
         dataWatcher.addObject(24, "");
         dataWatcher.addObject(25, 0);
         dataWatcher.addObject(26, "resident");
+        dataWatcher.addObject(27, 0);
     }
 
     @Override protected void applyEntityAttributes() {
@@ -64,6 +65,7 @@ public final class EntityCivilian extends EntityCreature {
     public int climate() { return dataWatcher.getWatchableObjectInt(25) >> 6 & 7; }
     public int appearanceDetails() { return dataWatcher.getWatchableObjectInt(25) >>> 9; }
     public String occupation() { return dataWatcher.getWatchableObjectString(26); }
+    public int wardrobeContext() { return dataWatcher.getWatchableObjectInt(27); }
     UUID settlement() { return settlement; }
     int slot() { return slot; }
 
@@ -77,6 +79,7 @@ public final class EntityCivilian extends EntityCreature {
         dataWatcher.updateObject(25, category | (identity & 15) << 2 | homeClimate(post) << 6
                 | FactionUniforms.appearanceDetails(getUniqueID()) << 9);
         dataWatcher.updateObject(26, category >= 2 ? "child" : adultOccupation(post, residentSlot));
+        dataWatcher.updateObject(27, NpcAppearance.atHome(worldObj, post, getUniqueID()));
         resize();
         setCustomNameTag(MilitaryQuests.providerName(this));
         setHome(post);
@@ -157,6 +160,7 @@ public final class EntityCivilian extends EntityCreature {
                 int climate = homeClimate(post);
                 if (climate != 0) dataWatcher.updateObject(25, dataWatcher.getWatchableObjectInt(25) | climate << 6);
             }
+            if (wardrobeContext() == 0) dataWatcher.updateObject(27, NpcAppearance.atHome(worldObj, post, getUniqueID()));
             if (!hasHome()) setHome(post);
             if (worldObj.getClosestPlayer(posX, posY, posZ, 64) != null) moveAround(post);
         }
@@ -264,6 +268,7 @@ public final class EntityCivilian extends EntityCreature {
         tag.setInteger("CivilianSlot", slot);
         tag.setString("Civilization", faction());
         tag.setInteger("Appearance", dataWatcher.getWatchableObjectInt(25));
+        tag.setInteger(NpcAppearance.TAG, wardrobeContext());
         tag.setString("Occupation", occupation());
     }
 
@@ -276,6 +281,7 @@ public final class EntityCivilian extends EntityCreature {
                 | FactionUniforms.appearanceDetails(getUniqueID()) << 9);
         checkSavedClimate = climate() == 0;
         dataWatcher.updateObject(26, tag.getString("Occupation"));
+        dataWatcher.updateObject(27, tag.getInteger(NpcAppearance.TAG));
         resize();
     }
 

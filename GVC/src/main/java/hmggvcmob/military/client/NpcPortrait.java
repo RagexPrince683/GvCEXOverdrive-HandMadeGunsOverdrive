@@ -1,5 +1,6 @@
 package hmggvcmob.military.client;
 
+import hmggvcmob.military.NpcAppearance;
 import java.awt.image.BufferedImage;
 
 /** Selects independent, server-synchronized portrait details from a pair of pixel-art masks. */
@@ -8,29 +9,46 @@ final class NpcPortrait {
     private static final int[] HAIR = {0x352527, 0x29262b, 0x563c31, 0x835836, 0xa36b46, 0x59403c, 0x9b8676, 0x68554b};
     private static final int[] EYES = {0x332928, 0x554032, 0x594e36, 0x414e35, 0x36474d, 0x41596a, 0x42362d, 0x50615d};
     private static final int HEAD_WIDTH = 96, HAIR_ON_TORSO_WIDTH = 24, TORSO_HEIGHT = 12;
+    private static final int[] CURLS = {5, 4, 2, 2, 2, 3, 4, 5};
+    private static final int[] SWEEP = {4, 3, 1, 0, 1, 2, 3, 4};
+    private static final int[] RECEDING = {3, 2, 1, 0, 0, 1, 2, 3};
     // Keep the original identity bits and resolve retired adult cuts to approved profiles.
     private static final int[] ADULT_FEMALE = {0, 0, 2, 3, 4, 2, 3, 4};
     static final String ASSET = "portraits";
+    static final int BUN = 8, PONYTAIL = 9, PLAIT = 10;
 
-    final int skin, hair, accent, outfit;
+    final int skin;
+    private final int hair, accent;
     private final int eye, beard;
-    private final int faceRow, hairRow;
-    private final boolean female;
+    private final int faceRow, hairRow, variation;
+    private final boolean female, child;
     private final boolean civilianHair;
 
-    NpcPortrait(int category, int face, int details, boolean service) {
+    NpcPortrait(int category, int face, int details, boolean service, int flair) {
+        variation = flair & 15;
         female = (category & 1) != 0;
+        child = category >= 2;
         skin = SKIN[details >>> 3 & 7];
         int hairShade = details >>> 6 & 7;
-        hair = HAIR[category >= 2 && hairShade == 6 ? 4 : hairShade];
+        int natural = HAIR[child && hairShade == 6 ? 4 : hairShade];
+        int dye = flair >>> 4;
+        hair = dye == 0 ? natural : NpcClothing.tint(natural, dye == 1 ? 0x905772 : 0x526f8c, 9);
         eye = EYES[details >>> 9 & 7];
         beard = category == 0 ? details >>> 12 & 3 : 0;
-        outfit = details >>> 14 & 3;
+        int outfit = details >>> 14 & 3;
         accent = 0xff000000 | new int[]{0xb18b69, 0x798d86, 0xa87369, 0x84829a}[outfit];
         faceRow = (category * 8 + (category == 1 ? ADULT_FEMALE[face] : face)) * 16;
         int cut = haircut(category, details, service);
         hairRow = (category * 8 + cut) * 16;
         civilianHair = category == 1 && !service;
+    }
+
+    static int flair(int category, boolean service, int context) {
+        if (category >= 2 || service) return 0;
+        int variation = NpcAppearance.draw(context, 71, 8);
+        if (category == 1 && variation >= 6) variation = 6 + NpcAppearance.draw(context, 72, 5);
+        int dyed = NpcAppearance.draw(context, 78, 96);
+        return variation | (dyed < 2 ? (dyed + 1) << 4 : 0);
     }
 
     static int haircut(int category, int details, boolean service) {
@@ -52,13 +70,61 @@ final class NpcPortrait {
             if ((sprite.getRGB(x, y) >>> 24) != 0) continue;
             int pixel = x < 32 ? atlas.getRGB(x, faceRow + y) : 0;
             if (x < 32 || !headwear) {
-                int strand = atlas.getRGB(x + 32, hairRow + y);
+                int strand = adultHair(atlas, x, y);
                 if (strand >>> 24 != 0) pixel = strand;
             }
             if (pixel >>> 24 != 0) sprite.setRGB(x, y, shade(pixel));
         }
-        NpcHair.texture(sprite, 0xff000000 | hair, accent);
-        if (civilianHair && atlas.getWidth() > HEAD_WIDTH) paintHairOnTorso(sprite, atlas);
+        if (child) NpcHair.texture(sprite, 0xff000000 | hair, accent);
+        if (civilianHair && variation < 6 && atlas.getWidth() > HEAD_WIDTH) paintHairOnTorso(sprite, atlas);
+        if (civilianHair && !headwear && variation >= BUN) tiedHair(sprite);
+        if (variation == 5 && !headwear) {
+            // One quiet feature on an otherwise unchanged portrait.
+            for (int x : new int[]{9, 14}) sprite.setRGB(x, 13, tone(skin, -19));
+        }
+    }
+
+    private int adultHair(BufferedImage atlas, int x, int y) {
+        if (variation < 6) return atlas.getRGB(x + 32, hairRow + y);
+        if (!female && variation == 7) return 0; // Bald, with the underlying face and ears intact.
+        boolean overlay = x >= 32;
+        x &= 31;
+        boolean top = y < 8 && x >= 8 && x < 16;
+        if (y < 8 && !top) return 0;
+        int face = x / 8, offset = x & 7, row = y - 8;
+        int[] fringe = female ? variation == 6 ? CURLS : SWEEP : RECEDING;
+        int end;
+        if (face == 1) end = fringe[offset];
+        else if (face == 3) end = female ? (variation == BUN ? 5 : 7) : 3;
+        else end = offset < 3 ? 3 : 5;
+        if (!top && row >= end) return 0;
+        boolean detail = variation == 6 ? (offset + y * 2 + face) % 4 < 2 : (offset + y / 2) % 5 == 1;
+        if (overlay && (!detail || top && offset > 5 || !top && row >= end - 1)) return 0;
+        return 0xfffd0180 + (detail ? 13 : offset % 3 == 0 ? -7 : 2);
+    }
+
+    private void tiedHair(BufferedImage sprite) {
+        if (variation == BUN) {
+            for (int y = 0; y < 6; y++) for (int x = 0; x < 10; x++) {
+                sprite.setRGB(204 + x, 36 + y, tone(hair, (x + y) % 4 == 2 ? 13 : -3));
+            }
+            return;
+        }
+        boolean plait = variation == PLAIT;
+        int headX = plait ? 29 : 27;
+        int bodyX = plait ? 33 : 35;
+        for (int y = 13; y < 16; y++) {
+            sprite.setRGB(headX, y, tone(hair, y == 14 ? 12 : 0));
+            sprite.setRGB(headX + 1, y, tone(hair, 4));
+        }
+        int length = plait ? 9 : 6;
+        for (int y = 0; y < length; y++) {
+            int x = bodyX + (plait && y > 4 ? -1 : 0);
+            int strand = tone(hair, plait && (y & 1) == 0 ? 11 : -3);
+            sprite.setRGB(x, 20 + y, strand);
+            if (y < length - 1) sprite.setRGB(x + 1, 20 + y, tone(hair, 4));
+            sprite.setRGB(x, 36 + y, y == length - 3 ? accent : strand);
+        }
     }
 
     private void paintHairOnTorso(BufferedImage sprite, BufferedImage atlas) {

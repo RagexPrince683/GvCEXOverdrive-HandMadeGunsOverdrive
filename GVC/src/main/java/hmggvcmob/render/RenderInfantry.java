@@ -36,11 +36,13 @@ public abstract class RenderInfantry extends RenderBiped {
         } else {
             super.renderEquippedItems(entity, partialTick);
         }
-        if (!entity.isInvisible() && !entity.isChild()) {
+        if (!entity.isInvisible() && !entity.isChild() && showEquipmentInsignia(entity)) {
             FactionInsignia badge = FactionInsignia.of(MilitaryRelations.faction(entity));
             if (badge != null) badge.drawBand(infantryModel.bipedLeftArm, entity.getEquipmentInSlot(3) != null);
         }
     }
+
+    protected boolean showEquipmentInsignia(EntityLiving entity) { return true; }
 
     private static class HmgHandFrame {
         static void render(EntityLiving entity, Runnable equipment) {

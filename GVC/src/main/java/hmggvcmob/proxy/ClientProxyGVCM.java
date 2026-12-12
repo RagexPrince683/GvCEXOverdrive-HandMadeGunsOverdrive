@@ -113,18 +113,18 @@ public class ClientProxyGVCM extends CommonSideProxyGVCM {
 		super.initSome();
         RenderMilitaryWire.register();
         RenderArchitectureFurniture.register();
-		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrilla.class, new GVCRenderGuerrilla());
-		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrilla_Flamer.class, GVCRenderGuerrilla.onlyoneTexture("guerrilla_f"));
+		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrilla.class, new RenderMilitaryUnit("insurgency", 0));
+		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrilla_Flamer.class, new RenderMilitaryUnit("insurgency", 2));
 		//RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrilla.class, new GVCRenderGuerrillaobj());
 		
-		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrillaSP.class, GVCRenderGuerrilla.onlyoneTexture("guerrillasp"));
-		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrillaRPG.class, GVCRenderGuerrilla.onlyoneTexture("guerrillarpg"));
-		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrillaSG.class, GVCRenderGuerrilla.onlyoneTexture("guerrillasg"));
-		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrillaMG.class, GVCRenderGuerrilla.onlyoneTexture("guerrillamg"));
+		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrillaSP.class, new RenderMilitaryUnit("insurgency", 2));
+		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrillaRPG.class, new RenderMilitaryUnit("insurgency", 2));
+		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrillaSG.class, new RenderMilitaryUnit("insurgency", 2));
+		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrillaMG.class, new RenderMilitaryUnit("insurgency", 2));
 		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrillaBM.class, GVCRenderGuerrilla.onlyoneTexture("bommer"));
-		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrillaP.class, GVCRenderGuerrilla.onlyoneTexture("guerrillaP"));
+		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrillaP.class, new RenderMilitaryUnit("insurgency", 2));
 		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrillaSkeleton.class, GVCRenderGuerrilla.onlyoneTexture("skeleton_guerrilla"));
-		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrilla_ender.class, GVCRenderGuerrilla.onlyoneTexture("guerrillasp_sky"));
+		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrilla_ender.class, new RenderMilitaryUnit("insurgency", 2));
 		
 		RenderingRegistry.registerEntityRenderingHandler(GVCEntityGuerrillaM.class, new GVCRenderGuerrillaM());
 		
@@ -162,16 +162,16 @@ public class ClientProxyGVCM extends CommonSideProxyGVCM {
 		
 		
 		
-		RenderingRegistry.registerEntityRenderingHandler(GVCEntityPMC.class, new GVCRenderPMC());
+		RenderingRegistry.registerEntityRenderingHandler(GVCEntityPMC.class, new RenderMilitaryUnit("free_company", 0));
         RenderMilitaryUnit regionalPeople = new RenderMilitaryUnit();
         RenderingRegistry.registerEntityRenderingHandler(EntityMilitaryUnit.class, regionalPeople);
         RenderingRegistry.registerEntityRenderingHandler(EntityMilitaryTrader.class, regionalPeople);
         RenderingRegistry.registerEntityRenderingHandler(EntityCivilian.class, new RenderCivilian());
         RenderingRegistry.registerEntityRenderingHandler(hmggvcmob.military.EntityTraderMarker.class,
                 new hmggvcmob.military.client.RenderTraderMarker());
-		RenderingRegistry.registerEntityRenderingHandler(GVCEntityPMCSP.class, new GVCRenderPMCSP());
-		RenderingRegistry.registerEntityRenderingHandler(GVCEntityPMCMG.class, new GVCRenderPMCMG());
-		RenderingRegistry.registerEntityRenderingHandler(GVCEntityPMCRPG.class, new GVCRenderPMCRPG());
+		RenderingRegistry.registerEntityRenderingHandler(GVCEntityPMCSP.class, new RenderMilitaryUnit("free_company", 2));
+		RenderingRegistry.registerEntityRenderingHandler(GVCEntityPMCMG.class, new RenderMilitaryUnit("free_company", 2));
+		RenderingRegistry.registerEntityRenderingHandler(GVCEntityPMCRPG.class, new RenderMilitaryUnit("free_company", 2));
 		
 //		RenderingRegistry.registerEntityRenderingHandler(GVCEntityPMCTank.class, new GVCRenderPMCTankobj());
 //		RenderingRegistry.registerEntityRenderingHandler(GVCEntityPMCT90Tank.class, new GVCRenderTankT90PMC());
@@ -184,10 +184,10 @@ public class ClientProxyGVCM extends CommonSideProxyGVCM {
 		RenderingRegistry.registerEntityRenderingHandler(GVCEntityFriendGK.class, new GVCRenderFriendGK());
 		
 		
-		RenderingRegistry.registerEntityRenderingHandler(GVCEntitySoldier.class, new GVCRenderSoldier());
-		RenderingRegistry.registerEntityRenderingHandler(GVCEntitySoldierSP.class, new GVCRenderSoldierSP());
-		RenderingRegistry.registerEntityRenderingHandler(GVCEntitySoldierMG.class, new GVCRenderSoldierMG());
-		RenderingRegistry.registerEntityRenderingHandler(GVCEntitySoldierRPG.class, new GVCRenderSoldierRPG());
+		RenderingRegistry.registerEntityRenderingHandler(GVCEntitySoldier.class, new RenderMilitaryUnit("maritime", 0));
+		RenderingRegistry.registerEntityRenderingHandler(GVCEntitySoldierSP.class, new RenderMilitaryUnit("maritime", 2));
+		RenderingRegistry.registerEntityRenderingHandler(GVCEntitySoldierMG.class, new RenderMilitaryUnit("maritime", 2));
+		RenderingRegistry.registerEntityRenderingHandler(GVCEntitySoldierRPG.class, new RenderMilitaryUnit("maritime", 2));
 		
 //		RenderingRegistry.registerEntityRenderingHandler(GVCEntitySoldierTank.class, new GVCRenderSoldierTankobj());
 //		RenderingRegistry.registerEntityRenderingHandler(GVCEntitySoldierHeli.class, new GVCRenderSoldierHeliobj());
