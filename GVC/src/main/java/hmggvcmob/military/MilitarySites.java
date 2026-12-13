@@ -206,8 +206,8 @@ public final class MilitarySites implements IWorldGenerator {
         if (chunk == null) return;
         ModularSettlements settlements = ModularSettlements.get(world);
         if (settlements.surveyExisting(world, chunk)) return;
-        int reach = 3;
         for (Tier tier : Tier.values()) {
+            int reach = (tier == Tier.FRONTIER || tier == Tier.MINOR ? 80 : 128) / 16 + 1;
             if (tier == Tier.FRONTIER && (!MilitaryConfig.borderWorks || !MilitaryConfig.fieldworks)) continue;
             int grid = tier.grid();
             for (int cellX = Math.floorDiv(chunkX - reach, grid); cellX <= Math.floorDiv(chunkX + reach, grid); cellX++) {
@@ -226,10 +226,11 @@ public final class MilitarySites implements IWorldGenerator {
                         }
                         continue;
                     }
-                    int extent = reach(candidate.site);
+                    int extent = (DistrictPlanner.reach(candidate.site) + 15) / 16;
                     if (Math.abs((plan.x >> 4) - chunkX) > extent || Math.abs((plan.z >> 4) - chunkZ) > extent
                             || losesSpacing(world, regions, plan, candidate)) continue;
-                    if (settlements.start(world, chunk, plan.x, plan.z, candidate.rotation, candidate.site, candidate.faction)) return;
+                    if (settlements.start(world, chunk, plan.x, plan.z, candidate.rotation, candidate.site, candidate.faction,
+                            candidate.zone)) return;
                 }
             }
         }
@@ -237,16 +238,7 @@ public final class MilitarySites implements IWorldGenerator {
 
     private static boolean legacyWater(Definition site) { return "RIG".equals(site.layout) || "DERELICT_RIG".equals(site.layout); }
 
-    private static int reach(Definition site) {
-        switch (site.category()) {
-            case CITY: return 2;
-            case TOWN: return site.width > 32 ? 2 : 1;
-            case SMALL_FORTIFIED_POSITION: return site.width < 15 ? 0 : 1;
-            default: return site.width < 22 ? 1 : 2;
-        }
-    }
-
-    private static int territoryHalf(Definition site) { return legacyWater(site) ? site.width / 2 : 8 + reach(site) * 16; }
+    private static int territoryHalf(Definition site) { return legacyWater(site) ? site.width / 2 : DistrictPlanner.reach(site); }
 
     private static Plan plan(World world, Tier tier, int cellX, int cellZ) {
         Random random = random(world, cellX, cellZ, SITE_SALT ^ tier.salt);
@@ -280,32 +272,35 @@ public final class MilitarySites implements IWorldGenerator {
         if (!assigned && "ocean".equals(biome) && plan.tier == Tier.INSTALLATION && nearCoast(world, x, z)) {
             // Legacy offshore rigs are installations, separate from coastal land homelands.
             faction = MilitaryRelations.available("free_company") ? "free_company" : "";
-            Definition rig = chooseSite(faction, biome, plan.random, plan.tier, false, false);
-            return rig == null ? null : new Candidate(x, z, plan.random.nextInt(4), rig, faction);
+            Definition rig = chooseSite(faction, biome, plan.random, plan.tier, SettlementDevelopment.Zone.INTERIOR, false);
+            return rig == null ? null : new Candidate(x, z, plan.random.nextInt(4), rig, faction, SettlementDevelopment.Zone.INTERIOR);
         }
         if (!assigned && excludedHomeland(biome)) return null;
         boolean local = assigned || faction.isEmpty() || homelandAffinity(MilitaryRelations.definition(faction), biome) > 0;
         Random random = plan.random;
-        if (plan.tier == Tier.INSTALLATION && MilitaryConfig.abandonedSites && random.nextInt(100) < 8 && authored == null
-                && !MilitaryRelations.permanentlyHostile(faction)) faction = "";
-        if (faction.isEmpty() && !MilitaryConfig.abandonedSites) return null;
+        SettlementDevelopment.Zone zone = SettlementDevelopment.zone(world, regions, regionKey, faction, x, z);
+        if (faction.isEmpty()) {
+            if (!MilitaryConfig.abandonedSites || random.nextInt(100) >= SettlementDevelopment.ruins(zone, true)) return null;
+        } else if (plan.tier == Tier.INSTALLATION && MilitaryConfig.abandonedSites && authored == null
+                && !MilitaryRelations.permanentlyHostile(faction) && random.nextInt(100) < SettlementDevelopment.ruins(zone, false)) {
+            faction = "";
+        }
         if (MilitaryRelations.permanentlyHostile(faction) && protectedStartingArea(world, x, z)) return null;
-        boolean frontier = NoMansLand.hostileEdge(world, regions, x, z, Math.min(72, regions.width(regionKey) / 8));
         if (plan.tier == Tier.FRONTIER) {
-            if (!local || !frontier || !MilitaryRelations.available(faction) || "ocean".equals(biome)
-                    || protectedStartingArea(world, x, z) || !NoMansLand.contestedAt(world, x, z)) return null;
+            if (!local || zone != SettlementDevelopment.Zone.FRONTIER || !MilitaryRelations.available(faction)
+                    || protectedStartingArea(world, x, z)) return null;
             Definition works = frontierSite(faction);
             if (works != null && MilitaryConfig.modularCategoryWeights[works.category().ordinal()] == 0) return null;
-            return works == null ? null : new Candidate(x, z, random.nextInt(4), works, faction);
+            return works == null ? null : new Candidate(x, z, random.nextInt(4), works, faction, zone);
         }
-        Definition site = local || faction.isEmpty() ? chooseSite(faction, biome, random, plan.tier, frontier, developed) : null;
+        Definition site = local || faction.isEmpty() ? chooseSite(faction, biome, random, plan.tier, zone, developed) : null;
         if (site == null && (plan.tier == Tier.INSTALLATION || !local) && !region.neighbour.equals(faction) && authored == null
                 && !faction.isEmpty() && !MilitaryRelations.permanentlyHostile(faction) && !MilitaryRelations.permanentlyHostile(region.neighbour)
                 && homelandAffinity(MilitaryRelations.definition(region.neighbour), biome) > 0) {
             faction = region.neighbour;
-            site = chooseSite(faction, biome, random, plan.tier, frontier, developed);
+            site = chooseSite(faction, biome, random, plan.tier, zone, developed);
         }
-        return site == null ? null : new Candidate(x, z, random.nextInt(4), site, faction);
+        return site == null ? null : new Candidate(x, z, random.nextInt(4), site, faction, zone);
     }
 
     private static Definition frontierSite(String faction) {
@@ -319,7 +314,7 @@ public final class MilitarySites implements IWorldGenerator {
     }
 
     private static boolean losesSpacing(World world, MilitaryRegions regions, Plan plan, Candidate site) {
-        int maxSpacing = territoryHalf(site.site) + 40 + MilitaryConfig.modularSpacing;
+        int maxSpacing = territoryHalf(site.site) + 128 + MilitaryConfig.modularSpacing;
         for (FixedSite fixed : overrides.sites) {
             if (fixed.dimension == world.provider.dimensionId && withinSpacing(site, fixed.x, fixed.z, DEFINITIONS.get(fixed.site).width / 2)) return true;
         }
@@ -383,13 +378,15 @@ public final class MilitarySites implements IWorldGenerator {
         final int x, z, rotation;
         final Definition site;
         final String faction;
+        final SettlementDevelopment.Zone zone;
 
-        Candidate(int x, int z, int rotation, Definition site, String faction) {
+        Candidate(int x, int z, int rotation, Definition site, String faction, SettlementDevelopment.Zone zone) {
             this.x = x;
             this.z = z;
             this.rotation = rotation;
             this.site = site;
             this.faction = faction;
+            this.zone = zone;
         }
     }
 
@@ -518,23 +515,36 @@ public final class MilitarySites implements IWorldGenerator {
         return false;
     }
 
-    private static int siteWeight(Definition site, String biome, String faction, Tier tier, boolean frontier, boolean developed) {
+    private static int siteWeight(Definition site, String biome, String faction, Tier tier, SettlementDevelopment.Zone zone,
+                                  boolean developed) {
         if (site.tier() != tier || !matches(site, biome, faction)) return 0;
-        int weight = site.weight * MilitaryConfig.modularCategoryWeights[site.category().ordinal()];
-        if (tier == Tier.TOWN) return frontier ? 0 : site.urban() ? weight * 4 : weight;
-        if (frontier && (site.fieldwork || "TRENCH_NETWORK".equals(site.layout) || "CHECKPOINT".equals(site.layout) || "FORWARD_BASE".equals(site.layout))) return weight * 3;
-        if (developed && ("FARM".equals(site.layout) || "DEPOT".equals(site.layout) || "MARKET".equals(site.layout))) return weight * 3;
-        return weight;
+        SettlementCategory category = site.category();
+        int weight = site.weight * MilitaryConfig.modularCategoryWeights[category.ordinal()];
+        SettlementDevelopment.Profile profile = SettlementDevelopment.profile(faction);
+        switch (category) {
+            case CITY:
+                if (zone == SettlementDevelopment.Zone.FRONTIER || zone == SettlementDevelopment.Zone.TRANSITION) return 0;
+                int land = "hills".equals(biome) || "swamp".equals(biome) ? 1 : 2;
+                return weight * profile.urban / 100 * land * (zone == SettlementDevelopment.Zone.HEARTLAND ? 3 : 1);
+            case TOWN:
+                if (zone == SettlementDevelopment.Zone.FRONTIER && (site.width > 29 || "REGIONAL_TOWN".equals(site.layout))) return 0;
+                return weight * profile.rural / 100 * (zone == SettlementDevelopment.Zone.FRONTIER ? 1 : 3);
+            default:
+                if (zone == SettlementDevelopment.Zone.FRONTIER) return weight * profile.military / 40;
+                if (zone == SettlementDevelopment.Zone.TRANSITION || developed && "DEPOT".equals(site.layout)) return weight * profile.military / 75;
+                return weight * profile.military / 125;
+        }
     }
 
-    private static Definition chooseSite(String faction, String biome, Random random, Tier tier, boolean frontier, boolean developed) {
+    private static Definition chooseSite(String faction, String biome, Random random, Tier tier, SettlementDevelopment.Zone zone,
+                                         boolean developed) {
         List<Definition> options = POOLS.get(faction);
         if (options == null) return null;
         int weight = 0;
-        for (Definition site : options) weight += siteWeight(site, biome, faction, tier, frontier, developed);
+        for (Definition site : options) weight += siteWeight(site, biome, faction, tier, zone, developed);
         if (weight == 0) return null;
         int draw = random.nextInt(weight);
-        for (Definition site : options) if ((draw -= siteWeight(site, biome, faction, tier, frontier, developed)) < 0) return site;
+        for (Definition site : options) if ((draw -= siteWeight(site, biome, faction, tier, zone, developed)) < 0) return site;
         return null;
     }
 

@@ -73,11 +73,9 @@ Save a normal backup before updating any modpack. Existing populated chunks, str
 | Arid regions | Sandstone and compact flat-roofed architecture complement dry regions. |
 | Frontier | Smaller strongpoints and connected trenches remain available along eligible regional borders. |
 
-Maritime settlements use brick and stone street fronts. Boreal buildings use timber and masonry with steep roofs. Dunewatch favors sandstone and flat roofs. Orkhon uses plastered masonry, taller civic blocks and dark pitched roofs on smaller buildings. Other homelands use the applicable local timber, standardized military or cinder palettes. Capture changes the flag, personnel and services through the existing occupation system. The buildings keep their founding style.
+Founding cultures influence development weights, district selection, building forms, façade and roof design. The same culture adapts to different climates. Capture changes the flag, personnel and services through the existing occupation system. Buildings retain their founding design.
 
-Outposts, field encampments, forward operating bases, permanent bases, armored bases, logistics depots, helicopter bases, airfields, naval bases and fortified complexes have separate building programs. Airfields reserve a straight five-chunk strip away from their support buildings. Each runway section must fit a single surveyed grade. Helicopter, aircraft and naval stock from compatible MCHeli doctrines requires the corresponding completed facility. Air and boat operations are player-operated. Ground vehicle pads use MCHeli's native footprint and collision checks against the actual bay before deploying compatible roster vehicles.
-
-Hamlets, farm towns, fishing villages, frontier settlements and market towns use smaller programs. Commercial, industrial, waterfront and garrison cities combine residential and civic buildings with different combinations of offices, apartments, high-rises, parks, factories, warehouses, markets and military facilities. Barracks, clinics, schoolrooms, command buildings, homes and workshops use purpose-specific furnishings. Field lockers, work counters and privacy screens are craftable decorative blocks.
+The planner surveys land boundaries and reserves shared routes before assigning parcels. Fortified positions concentrate along frontier land while major civilian programs favor the interior. Airfields reserve a level runway and connected apron. Waterfront programs require surveyed water and a usable approach. Specialized MCHeli stock requires the corresponding completed infrastructure. See [settlement architecture](architecture.md) for programs and vehicle envelopes.
 
 #### Generation settings and diagnostics
 
@@ -86,18 +84,32 @@ Hamlets, farm towns, fishing villages, frontier settlements and market towns use
 | Setting | Effect |
 | --- | --- |
 | `minimumClearanceBlocks` | Adds clear space between planning areas. |
-| `cityMinPlots`, `cityMaxPlots` | Set the planned range before density and terrain checks. |
-| `buildingDensityPercent` | Reduces planned optional plots. Zero keeps the core only. |
-| `localGradeLimitBlocks` | Caps foundation or road grading. Airside and parking modules use a stricter bound. |
+| `cityMinPlots`, `cityMaxPlots` | Set the scale of optional city district expansion before density and terrain checks. |
+| `buildingDensityPercent` | Reduces optional buildings and city expansion. Required infrastructure and the core remain. |
+| `localGradeLimitBlocks` | Sets the ordinary building grade tolerance. Main streets and defense works have additional tolerance. Aviation pavement requires a common surveyed grade. |
 | `personnelPerFormation`, `groundDeploymentSlots` | Cap the site's original personnel allocation and vehicle deployment pads. Zero disables the corresponding allocation. Existing regional staffing rules still apply. |
 | `specialInstallationPercent`, `waterfrontPercent` | Weight specialized military and waterfront layouts. Zero disables the corresponding selection. |
 | `cityWeight`, `townWeight`, `military_installationWeight`, `large_fortified_positionWeight`, `small_fortified_positionWeight` | Set the relative template selection weight by category. Zero disables that category for new plans. |
 | `architecturalVariation`, `streets`, `defensiveBarriers` | Control optional variants, surfaced streets and barriers. Turning off streets keeps narrow access paths. |
-| `disabledOptionalFamilies` | List optional building IDs, such as `tower_block`, `helipad` or `naval_dock`, to skip in new plans. |
+| `disabledOptionalFamilies` | List optional building IDs, such as `tower_block`, to omit. Disable specialized programs through faction archetype weights or the global specialty percentage. |
 
-Use `/militaryadmin structure locate <category|definition|archetype|building>` to find completed facilities and `/militaryadmin structure plan [x z]` to see the plan in a chunk, its founding faction, individual building choices and the reason a plot was omitted. `Military.Diagnostics.debugLogging` adds logs for registered sites and declined core plots.
+The `Military.Settlements.Development` section controls the geography and detail of new plans.
 
-In a disposable development world, enable `gvcoShowcase` and run `/militaryadmin structure modularpreview <definition> <archetype> <x> <z> confirm`. The tool uses loaded and populated terrain and writes real blocks without activating a capture point or spawning a population. Reissue the command after loading additional preview chunks. Preview generation changes the blocks in that development world.
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `frontierDepthPercent`, `transitionDepthPercent`, `heartlandDepthPercent` | 12, 25, 38 | Border, transition and heartland thresholds as percentages of homeland width. |
+| `unclaimedDevelopmentPercent`, `frontierRuinsPercent`, `interiorRuinsPercent` | 16, 3, 1 | Abandoned generation weights by geographical context, subject to the existing abandoned-sites switch. |
+| `ordinaryScalePercent`, `maximumExtentBlocks`, `exceptionalBuildingPercent` | 100, 288, 8 | District scale, maximum development extent and chance of a larger program where its parcel fits. |
+| `exteriorDetail`, `furnishingDetail`, `landscapeDetail` | 2 each | Choose detail levels from 0 to 2. Structural floors, walls and stairs are present at every setting. |
+| `earthworkTransitionBlocks`, `earthworkCutFillBlocks` | 6, 12 | Set the maximum horizontal blend into surrounding terrain and the vertical cut or fill for engineered terraces and pavement. Setting the transition width to zero selects the previous grading behavior for new plans. |
+| `constructionChunksPerTick` | 2 | Maximum architectural district slices built in one world tick. Each slice belongs to one loaded chunk. |
+| `profileAliases` | Empty | Entries such as `custom_faction=orkhon` reuse an existing founding culture profile. |
+
+Use the corresponding faction subsection to configure `scalePercent`, `urbanWeight`, `militaryWeight`, `coastalWeight` and `ruralWeight`. The `districts`, `archetypeWeights` and `buildingWeights` lists accept comma-separated names or `name=weight` entries. Zero excludes an optional choice. Essential settlement services have required core programs. Changes apply when a site is reserved.
+
+Use `/militaryadmin structure locate <category|definition|archetype|building>` to find completed facilities and `/militaryadmin structure plan [x z]` to see the plan in a chunk, its founding faction, districts, chunk progress and the reason a district was omitted. `Military.Diagnostics.debugLogging` adds logs for registered sites and declined core plots.
+
+In a disposable development world, enable `gvcoShowcase` and run `/militaryadmin structure modularpreview <definition> <archetype> <x> <z> confirm`. The tool uses loaded and populated terrain and writes real blocks without activating a capture point or spawning a population. Explore or pre-generate the preview bounds to supply additional chunks. A district starts when its surveyed terrain supports its required access and buildings. Preview generation changes the blocks in that development world.
 
 A generated site registers once per dimension in the existing settlement save. The record keeps the settlement ID, founding affiliation, current controller, geographic components, trader stations, military roster and recovery state. The Field Atlas uses this information even when the objective and its occupants are unloaded. The settlement registry also supplies the operational influence query. Raid supply beacons retain their existing gameplay rules.
 

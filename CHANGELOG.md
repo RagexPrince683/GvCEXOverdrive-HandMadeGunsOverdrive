@@ -324,3 +324,14 @@ Add creative spawn eggs for military presets, civilians and traders. Egg-placed 
 Add regional civilian outfits for farms, rail yards, markets, ports and towns, with separate child clothing. Tailor military outfits as complete combinations of garments and footwear. Standing armies retain recognizable issued uniforms, while regional forces, the Insurgency and the Free Company use clothing suited to their supply and institutions. Officers and vehicle crews use distinct cuts where their duties warrant it. Preserve Cinder faces, snouts, ears and tusks.
 
 Fit cloth masks, gaiters, balaclavas and respirators to the portrait's eye height. Refine headwear, sleeve and footwear shapes, split coat panels and hair layers. Keep the previous portrait and wardrobe context when converting saved military appearances to the new outfit format. Record and synchronize the selected outfit and cosmetic equipment independently of gameplay armor.
+
+
+2026-12-13 05:07 — Plan regional development and rebuild new GVCO settlements
+
+Use founding-region depth to favor frontier strongpoints, interior towns and cities, and coastal development where surveyed water supports it. Give founding cultures separate development weights, districts, materials and building forms. Reduce abandoned development in inhabited regions.
+
+Plan connected streets and service lanes, then place attached frontages, housing courts, institutions, works, farms and installation compounds. Generate building rooms, stairs, façades and roofs from the parcel program. Construct new districts in saved chunk slices. Require usable pavement and shore access for specialized sites and fall back when the terrain cannot support them.
+
+Blend developed ground into existing slopes with graded banks and retaining edges. Let airfields choose a separate pavement grade with a connected taxi approach. Carve shallow shore lips and berth beds where an existing navigable channel can support the waterfront.
+
+Keep existing buildings, occupancy records and legacy construction plans. Continue to use the settlement registry for capture, homeland, footprints, faction services, discovery and maps.

@@ -1,37 +1,42 @@
-# Modular architecture and construction
+# Settlement architecture and construction
 
-GVC Overdrive 1.5.1 on Minecraft 1.7.10 uses the previously established settlement catalogue, terrain surveys and occupancy systems. Newly reserved settlements use the modular building library. A construction plan records its library when reserved. Older unfinished plans resume with their existing footprints and routes. Unbuilt plots assigned to the modular library use the latest exteriors. Existing buildings and player blocks are never rebuilt by the architecture version change.
+GVC Overdrive 1.6.0 generates new regional settlements as districts connected by streets and paths. A district can contain attached street fronts, apartment courts, institutions and public space, industrial bays, farmyards, military accommodation, or a waterfront or aviation facility. Districts share one settlement identity and occupation record.
 
-## Building inventory
+## Geography and settlement programs
 
-| Family | New construction | Selected library references |
-| --- | --- | --- |
-| Housing and lodging | Offset cottage wings, recessed townhouse frontage, rooms with bed space and recognizable domestic fixtures, stepped apartment floors and mixed-use upper housing. Dedicated stairs and circulation link floors. | #3386 cross-gable house, #3394 porch and garage variation, #3398 recessed balconies, #3432 apartment bay depth, #3391 domestic room. |
-| Commercial and civic | Open market stalls, glazed retail frontage, cafe seating, library and community-room wings, reception desks, municipal frontage, school rows, security office and two-bay fire station. | #3410 café frontage, #3411 masonry shop, #3396 service bays, #3397 recessed civic entry, #3428 school court. |
-| Clinics and hospitals | Recessed arrival court, canopy and medical marker, side treatment rooms, cots, privacy screens, waiting side and storage. Larger hospitals use paired wings and an upper floor. | #3384 linked hospital wings, #3385 roof and forecourt, #3415 compact treatment entrance, #3421 waiting corridor, #3430 emergency canopy. |
-| Industry and agriculture | Ribbed wide-span warehouses, low sawtooth industrial roofs, loading and freight furniture, workshops, fuel canopies, agricultural storage, gabled barns, glass growing houses and irrigated plots. | #3 rail-side works, #3377 canopy repetition, #3426 handling quay, #3380 heavy bay, #2622 farm scale. |
-| Headquarters and barracks | Command wings around recessed entries, consoles, records and a separate lodging or mess plot. Barracks use clear aisles between beds and lockers. Raised observation decks use narrow supporting cores. | #3379 tower and command wing, #3382 barracks street, #3423 institutional gallery, #3424 mess seating. |
-| Field camps and defenses | Low ridge tents with poles and room-specific fixtures, dedicated treatment tents, separate field storage, sloped bunker masses, timbered changes of alignment in trench paths, covered dugouts and checkpoint canopies. | #8 recessed bunker, #3407 organized yard, #3424 institutional seating, #6 open shelters. |
-| Vehicle and aviation | Open maneuvering yards, deep side-bay sheds and distinct roof profiles for hardened and ordinary hangars. Asphalt markings, helipads, a taxiway plot and widened five-part strips. | #5 vehicle service court, #3380 garage bay, #2 aircraft shelters, #3404 apron separation, #3405 support tanks and apron. |
-| Waterfront and offshore | Distinct inland river and ocean tagging, shore-facing layout, working quays with bollards and slip openings, a timber boathouse and retained offshore rigs with revised work and service fixtures. | #632 coastal pile buildings, #3426 working quay, #3427 sheltered waterside access, #11 marina ramps and grade changes. |
+The planner samples distance to the edges of the original faction regions, including warped boundaries and adjacent land. Land boundaries between founding cultures and unclaimed land favor fortified positions and smaller settlements. Interior development favors towns, cities and institutions. Open-water edges can support waterfront programs. A waterfront must connect a dry approach to usable water. Airfields must fit a level strip and a connected hangar and apron. Failed coastal and aviation surveys select an inland or permanent-base program. Unclaimed land and remote locations retain some abandoned development.
 
-Reference numbers resolve through the existing curated master index. The building silhouettes, entries, window patterns and room programs above were drawn from the selected reference images.
+Roads and district blocks reserve land before buildings receive their parcels. Large blocks can have a loop around their service side, attached frontages with rear walks, or homes grouped around shared green space. Institutions and industrial facilities place larger programs around accessible front courts and loading aprons. Farm settlements reserve fields with drainage and access beside their work buildings.
 
-## Exterior construction
+Surveyed cuts and fills extend into the immediate surroundings of developed parcels. The generator blends these banks back into the original slope and adds masonry where a steep edge needs retaining. Airport plans can select a runway grade above or below the settlement's street datum and connect it with a graded taxi approach. Their immediate flight surfaces and shoulders clear conflicting vegetation. Waterfronts can cut a short low bank or deepen shallow beds where the surveyed berth opens into naturally navigable water.
 
-| Minecraft reference | Implementation technique |
+## Building programs
+
+| Program | Rooms and exterior |
 | --- | --- |
-| #2, #3404, #3405 aircraft aprons | Ordinary hangars use repeated barrel ribs and a recessed glazed head over the bay. Hardened shelters sit lower, with projecting blast-wall shoulders. The apron bands give each opening a clear approach. |
-| #3379, #3380, #3382 military frontages | The control tower rises from a narrow shaft with an attached low operations wing and a cantilevered glazed cab. Vehicle sheds use thin canopies projecting ahead of deep door openings. Barracks use an elongated dormitory roof and a separate ground-floor vestibule. |
-| #3386, #3394 house fronts | Pitched housing uses intersecting roof slopes, low annexes, slab eaves, planted margins and covered entries. Flat-roofed arid housing steps back behind its shaded side wing. |
-| #3398, #3399, #3418, #3432 urban elevations | Taller housing and offices use a broad base, recessed upper bays, projecting slab and pier frames, upper setbacks and distinct service crowns. Mixed-use blocks put the shop hall beneath the overhang. |
-| #3384, #3385, #3415, #3430 treatment and civic fronts | Hospital wings enclose a deeper arrival court. One hospital wing stops below the other and carries a medical roof marker. Inset glazing and a low drop-off canopy distinguish the public entrance. |
-| #3410, #3412 retail fronts | The shop and café openings sit behind the canopy piers. The upper storey overhangs the entrance and the café retains a small seating area beside it. |
-| #3, #8, #3377, #3426 industrial and defensive silhouettes | Works combine thin roof ribs, glazed sawtooth slots and separate chimney volumes. Bunkers frame the recessed portal with stepped shoulders, while the quay uses elevated gantries to identify the navigable edge. |
+| Housing and lodging | Detached houses and farmhouses, narrow attached addresses, mixed-use buildings, inns, apartment houses and towers. Central and side circulation separate dwelling units from entrances and stairs. |
+| Commercial | Street-facing shops and food service, lodge arrivals, market halls, ground-floor mixed-use suites, offices and working waterfront trade. |
+| Civic | School rooms and side corridors, clinic and hospital reception and care, libraries and offices, town halls and civic courts. The room program determines the wing layout and entrance. |
+| Industry and farming | Wide bays, raised and repeated roof profiles, open service aprons, workshops, barns, glass growing houses and workable plots. |
+| Installations and fieldworks | Barracks and service quarters, command buildings, tents and dugouts, road posts, armories, vehicle yards, hangars and hardstands. |
+| Air and waterfront | Common-grade pavement and unobstructed openings for aviation. Piers, quay walks and supporting programs use the surveyed shoreline and depth. |
 
-## Faction traditions
+## Founding cultures
 
-Maritime steps buildings back above regular frontage bays. The Insurgency uses uneven quarry-side wings. Company yards use concrete and corrugated frames with wider industrial doors. Crossroads buildings use galleries and separate covered waterside volumes. Dunewatch forms shaded front courts and terraces around recessed entries. Northline uses steep roofs and cross-wing forms. Boreal uses slab rhythm and parallel industrial buildings. Orkhon uses axial entrances and stepped roofs. Cinder combines bastion wall shoulders with Nether masonry, gantries and salvage yards. A personal charter continues to inherit the founding settlement's construction.
+| Culture | Development and form |
+| --- | --- |
+| Maritime | Brick street fronts, attached mixed-use addresses, service alleys and higher waterfront and warehouse weights. |
+| Boreal Directorate | Apartment courts and housing slabs, shared green space and stronger industrial and institutional development. |
+| Northline | Smaller town programs, pitched timber housing, planted parcels and lower tower weights. |
+| Orkhon Crown | Axial civic approaches, formal forecourts and tiered hall roofs alongside courtyard housing, steppe farms and contemporary buildings. |
+| Dunewatch | Compact courtyards, flat roofs, light masonry and denser market and housing frontages. |
+| Crossroads | Commercial streets, galleries, warehouses and freight, with connected agricultural outskirts. |
+| Insurgency | Regional homes and infill, farm and workshop reuse, with more compact military facilities. |
+| Free Company | Concrete and framed structures, work yards, freight blocks and practical accommodation. |
+| Cinder Raiders | Nether-brick and obsidian fortifications, deep openings, bastion wings, works and barracks. No normal Cinder civilian or trade program. |
+
+Climate conditions affect terrain work, vegetation and selected roof treatments independently of the founding culture. Captured settlements keep their original plans and buildings.
+See [architecture references](architecture-references.md) for the precedents that informed the original construction rules.
 
 ## Architecture creative tab
 
@@ -42,10 +47,12 @@ The tab contains seven construction entries and 28 furniture designs across dome
 - **Civic and service** includes the reception desk, display shelves, blackboard, writing desk, field cot, treatment cot, medical cabinet and radio console.
 - **Works and street** includes the tool bench, pallet, drum, freight rack, bench, planter, notice board and bollard. The shop compressor, roller table, exhaust hood and electrical cabinet draw on the readable machinery forms in Ragex’s Nuclear Tech. GVCO uses original, static models for these fixtures.
 
-## Generation and compatibility
+## Existing worlds and construction
 
-Buildable sites retain the existing grade solver and recorded chunk-local routes. Developed land uses different surfaces and layouts for gravel approaches, civic streets, field access and shore structures. Failed optional plots can use compact or climatologically suitable alternatives. A ruined installation retains its separate program. The discrete authored and external schematic paths remain available. Phase 5A.1 flag ownership, territorial influence and faction IDs stay in their existing systems.
+New plans use a versioned record in `gvco_modular_settlements.dat`. It stores districts, roads, parcel programs, local levels, and terrain rules, plus terrain samples and completed chunk slices while needed. World generation and chunk reloads supply terrain without forcing neighboring chunks to load. Construction uses a server-tick budget and writes only in the loaded chunk slice. Construction can resume after restart or during later exploration as the remaining surveyed chunks become available.
 
-New surveyed aviation strips are 15 blocks wide. Covered hangars are compact modules and their open aprons handle larger silhouettes. The installed MCHeli Stryker's widest hull segment is about 3.4 blocks, the HEMTT hull extends roughly nine blocks nose to tail, and the J-11B wing boxes extend beyond nine blocks from its center. The latter aircraft needs open terrain beyond a compact strip or shed to maneuver. The surveyed berth is sized for small craft such as the RHIB. Larger vessels such as the Project 1204 require clear adjacent water.
+Unfinished legacy plans use their recorded component library. Existing occupation and capture data, services, vehicles, footprints and homeland remain in the existing settlement and faction systems. New plans protect registered settlements, authored exclusions and previously populated chunks encountered during surveying. Old buildings are left in place.
 
-Use `/militaryadmin structure plan <x> <z>` to inspect a plan and `/militaryadmin structure modularpreview <site> <archetype> <x> <z> confirm` in a disposable showcase world to preview a settlement program.
+The ordinary paved runway reserves 27 × 104 blocks. The fixed-wing hangar opening provides 22 clear blocks across and nine high in the standard design. Those dimensions reflect the installed MCHeli J-11B bounding boxes. Ground bay dimensions and service-road widths account for the Stryker and HEMTT hull references. Actual movement depends on the vehicle and local terrain. Berths fit small boats first, with deeper water required for naval and industrial programs. Site deployment uses native vehicle collision checks.
+
+See the [generation settings and preview commands](military.md#generation-settings-and-diagnostics).

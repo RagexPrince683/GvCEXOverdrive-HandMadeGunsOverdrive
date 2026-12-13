@@ -21,7 +21,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 
@@ -34,22 +33,8 @@ public final class ModularSettlements extends WorldSavedData {
     private static final String NAME = "gvco_modular_settlements";
     static final int MAX_REACH = 2;
     private static final int WAITING = 0, PLANNED = 1, BUILT = 2, REJECTED = 3;
-    // Ordered outward from the core. Every later district has an earlier cardinal neighbor.
-    private static final int[][] DISTRICTS = {{0,0},{0,1},{1,0},{0,-1},{-1,0},{1,1},{1,-1},{-1,-1},{-1,1},
-            {0,2},{2,0},{0,-2},{-2,0},{1,2},{2,1},{2,-1},{1,-2},{-1,-2},{-2,-1},{-2,1},{-1,2},
-            {2,2},{2,-2},{-2,-2},{-2,2}};
-    private static final int[][] STREET_DISTRICTS = {
-            {0,0},{1,0},{-1,0},{0,1},{0,-1},{1,1},{-1,1},{-1,-1},{1,-1},{2,0},{-2,0},
-            {0,2},{0,-2},{2,1},{-2,1},{1,2},{-1,2},{1,-2},{-1,-2},{2,-1},{-2,-1},
-            {2,2},{-2,2},{2,-2},{-2,-2}
-    };
-    private static final int[][] COAST_DISTRICTS = {
-            {0,0},{0,1},{1,0},{-1,0},{1,1},{0,2},{-1,1},{-1,2},{0,-1},{1,-1},{-1,-1},
-            {2,0},{2,1},{2,2},{-2,0},{-2,1},{-2,2},{0,-2},{1,2},{1,-2},{-1,-2},{2,-1},
-            {-2,-1},{2,-2},{-2,-2}
-    };
-    private static final int[][] AIRFIELD_DISTRICTS = {{0,0},{0,1},{0,-1},{-1,0},{-1,1},{-1,-1},{0,2},{0,-2},
-            {-1,2},{-1,-2},{-2,0},{1,0},{1,1},{1,-1},{1,2},{1,-2}};
+    private static final int LEGACY_PLOT_LIMIT = 25;
+    private final DistrictConstruction districts = new DistrictConstruction(this);
     private final Map<Long, Site> sites = new LinkedHashMap<>();
     private final Map<Long, Site> byChunk = new HashMap<>();
     private final Map<UUID, Site> bySettlement = new HashMap<>();
@@ -72,6 +57,7 @@ public final class ModularSettlements extends WorldSavedData {
     static void chunkLoaded(World world, Chunk chunk) {
         if (world.perWorldStorage == null || !chunk.isTerrainPopulated) return;
         ModularSettlements plans = get(world);
+        plans.districts.loaded(world, chunk);
         Site site = plans.byChunk.get(key(chunk.xPosition, chunk.zPosition));
         if (site != null && site.needsWork()) plans.scheduled.add(site);
     }
@@ -94,6 +80,7 @@ public final class ModularSettlements extends WorldSavedData {
     static void tick(World world) {
         if (world.perWorldStorage == null) return;
         ModularSettlements plans = get(world);
+        plans.districts.tick(world);
         for (int budget = 0; budget < 2 && !plans.scheduled.isEmpty(); budget++) {
             Site next = plans.scheduled.iterator().next();
             plans.scheduled.remove(next);
@@ -102,51 +89,20 @@ public final class ModularSettlements extends WorldSavedData {
     }
 
     boolean surveyExisting(World world, Chunk chunk) {
+        if (districts.survey(world, chunk)) return true;
         Site site = byChunk.get(key(chunk.xPosition, chunk.zPosition));
         if (site == null) return false;
         survey(world, site, chunk);
         return true;
     }
 
-    boolean start(World world, Chunk chunk, int x, int z, int rotation, MilitarySites.Definition definition, String faction) {
-        int cx = x >> 4, cz = z >> 4;
-        long id = key(cx, cz);
-        Site site = sites.get(id);
-        if (site == null) {
-            Random random = MilitarySites.random(world, x, z, 0x21A308D2D45B3CFAL);
-            String climate = MilitarySites.biome(world, x, z);
-            int coastDirection = shoreDirection(world, x, z, "ocean");
-            int inlandDirection = shoreDirection(world, x, z, "inland");
-            SettlementArchetype archetype = SettlementArchetype.select(definition, climate,
-                    coastDirection >= 0, coastDirection >= 0 || inlandDirection >= 0, random);
-            if (archetype == SettlementArchetype.NAVAL_BASE || archetype == SettlementArchetype.COASTAL_CITY
-                    || archetype == SettlementArchetype.FISHING_VILLAGE) {
-                int shore = coastDirection >= 0 ? coastDirection : inlandDirection;
-                if (shore >= 0) rotation = (shore + 2) & 3;
-            }
-            site = new Site(cx, cz, rotation, definition, faction, climate, archetype, random);
-            if (site.plot(chunk.xPosition, chunk.zPosition) == null) return false;
-            for (Plot plot : site.plots) if (byChunk.containsKey(key(plot.cx, plot.cz))) return false;
-            indexSite(site);
-            markDirty();
-        }
-        if (site.plot(chunk.xPosition, chunk.zPosition) == null) return false;
-        survey(world, site, chunk);
-        return true;
-    }
+    boolean hasLegacyPlan(long key) { return byChunk.containsKey(key); }
 
-    private static int shoreDirection(World world, int x, int z, String kind) {
-        for (int dir = 0; dir < 4; dir++) {
-            int ax = DX[dir], az = DZ[dir];
-            int hits = 0;
-            for (int range : new int[]{12, 24, 38, 52}) for (int offset : new int[]{-8, 0, 8}) {
-                int sx = x + ax * range + az * offset, sz = z + az * range + ax * offset;
-                if ("ocean".equals(kind) ? kind.equals(MilitarySites.biome(world, sx, sz))
-                        : "river".equals(MilitarySites.biome(world, sx, sz))) hits++;
-            }
-            if (hits >= ("ocean".equals(kind) ? 5 : 4)) return dir;
-        }
-        return -1;
+    int[] takeSurvey(long key) { return undecorated.remove(key); }
+
+    boolean start(World world, Chunk chunk, int x, int z, int rotation, MilitarySites.Definition definition, String faction,
+                  SettlementDevelopment.Zone zone) {
+        return districts.start(world, chunk, x, z, rotation, definition, faction, zone);
     }
 
     private void survey(World world, Site site, Chunk chunk) {
@@ -390,14 +346,20 @@ public final class ModularSettlements extends WorldSavedData {
 
     static boolean matches(World world, Occupation post, String filter) {
         if (world.perWorldStorage == null || !"modular".equals(post.registrationSource())) return false;
-        Site site = get(world).bySettlement.get(post.id);
+        ModularSettlements plans = get(world);
+        Boolean modern = plans.districts.matches(post, filter);
+        if (modern != null) return modern;
+        Site site = plans.bySettlement.get(post.id);
         return site != null && (site.archetype.id().equals(filter)
                 || site.plots.stream().anyMatch(plot -> plot.status == BUILT && plot.family.id().equals(filter)));
     }
 
     static Set<String> vehicleCapabilities(World world, Occupation post) {
+        ModularSettlements plans = get(world);
+        Set<String> modern = plans.districts.capabilities(post);
+        if (modern != null) return modern;
         Set<String> result = new LinkedHashSet<>();
-        Site site = get(world).bySettlement.get(post.id);
+        Site site = plans.bySettlement.get(post.id);
         if (site != null) for (Plot plot : site.plots) if (plot.status == BUILT) {
             if (plot.family.parking()) result.add("ground");
             switch (plot.family) {
@@ -412,6 +374,7 @@ public final class ModularSettlements extends WorldSavedData {
 
     static void chart(World world, List<Occupation> visible, NBTTagList roads) {
         ModularSettlements plans = get(world);
+        plans.districts.chart(visible, roads);
         for (Occupation post : visible) {
             Site site = plans.bySettlement.get(post.id);
             if (site == null || !site.roads) continue;
@@ -431,6 +394,8 @@ public final class ModularSettlements extends WorldSavedData {
 
     static List<String> describe(World world, int x, int z) {
         ModularSettlements plans = get(world);
+        List<String> modern = plans.districts.describe(x, z);
+        if (modern != null) return modern;
         Site site = plans.byChunk.get(key(x >> 4, z >> 4));
         List<String> lines = new ArrayList<>();
         if (site == null) { lines.add("No modular settlement plan at that chunk."); return lines; }
@@ -448,27 +413,9 @@ public final class ModularSettlements extends WorldSavedData {
         ModularSettlements plans = get(world);
         MilitarySites.Definition definition = MilitarySites.definition(type);
         if (definition == null) return java.util.Collections.singletonList("Unknown settlement definition " + type);
-        int cx = x >> 4, cz = z >> 4;
-        Site site = plans.byChunk.get(key(cx, cz));
-        if (site == null) {
-            site = new Site(cx, cz, 0, definition, definition.faction, MilitarySites.biome(world, x, z), archetype,
-                    MilitarySites.random(world, x, z, 0x21A308D2D45B3CFAL));
-            for (Plot plot : site.plots) if (plans.byChunk.containsKey(key(plot.cx, plot.cz))) {
-                return java.util.Collections.singletonList("Preview overlaps a reserved plan.");
-            }
-            site.preview = true;
-            plans.indexSite(site);
-        }
-        if (!site.preview || !type.equals(site.type) || site.archetype != archetype) {
-            return java.util.Collections.singletonList("This chunk is reserved for another plan.");
-        }
-        for (Plot plot : site.plots) if (plot.status == WAITING && plot.survey.length == 0) {
-            Chunk chunk = MilitarySites.loadedChunk(world, plot.cx, plot.cz);
-            if (chunk != null && chunk.isTerrainPopulated) plot.survey = ModularSiteLayout.sample(world, chunk, site.rotation);
-        }
-        plans.markDirty();
-        plans.scheduled.add(site);
-        return java.util.Collections.singletonList("Preview scheduled in loaded chunks. Use /militaryadmin structure plan to inspect progress.");
+        if (plans.hasLegacyPlan(key(x >> 4, z >> 4)))
+            return java.util.Collections.singletonList("This chunk is reserved for a previous generation plan.");
+        return plans.districts.preview(world, definition, archetype, x, z);
     }
 
     private void indexSite(Site site) {
@@ -483,12 +430,14 @@ public final class ModularSettlements extends WorldSavedData {
             try { indexSite(new Site(rows.getCompoundTagAt(i))); }
             catch (IllegalArgumentException malformed) { FMLLog.warning("[GVCO generation] Invalid settlement plan at entry %d: %s", i, malformed.getMessage()); }
         }
+        districts.read(tag.getTagList("DistrictPlans", 10));
     }
 
     @Override public void writeToNBT(NBTTagCompound tag) {
         NBTTagList rows = new NBTTagList();
         for (Site site : sites.values()) rows.appendTag(site.save());
         tag.setTag("Plans", rows);
+        tag.setTag("DistrictPlans", districts.save());
     }
 
     private static long key(int x, int z) { return ChunkCoordIntPair.chunkXZ2Int(x, z); }
@@ -505,46 +454,6 @@ public final class ModularSettlements extends WorldSavedData {
         boolean staffed, changed, preview, approachesChanged;
         int runwayGrade;
         MilitaryLoot.SiteStock stock;
-
-        Site(int cx, int cz, int rotation, MilitarySites.Definition definition, String faction, String climate,
-             SettlementArchetype archetype, Random random) {
-            this.cx = cx; this.cz = cz; this.rotation = rotation; this.type = definition.id; this.faction = faction;
-            this.climate = climate; this.archetype = archetype;
-            revisedArchitecture = true;
-            style = ModularBuildings.Style.design(faction, climate);
-            roads = MilitaryConfig.modularRoads; walls = MilitaryConfig.modularDefenses;
-            adaptation = MilitaryConfig.modularGrade; personnel = MilitaryConfig.modularPersonnel; vehicles = MilitaryConfig.modularVehicles;
-            disabled = new LinkedHashSet<>(MilitaryConfig.modularDisabledFamilies);
-            int count = plotLimit(definition, random);
-            List<Family> modules = archetype.buildings(count, MilitaryConfig.modularVariation, random);
-            int[][] districts;
-            switch (archetype) {
-                case COMMERCIAL_CITY: case INDUSTRIAL_CITY: case GARRISON_CITY: case MARKET_TOWN:
-                    districts = STREET_DISTRICTS; break;
-                case COASTAL_CITY: case FISHING_VILLAGE: case NAVAL_BASE:
-                    districts = COAST_DISTRICTS; break;
-                default: districts = DISTRICTS; break;
-            }
-            if (archetype == SettlementArchetype.AIRFIELD && count >= 6) {
-                districts = AIRFIELD_DISTRICTS;
-                Family strip = climate.equals("plains") && random.nextBoolean() ? Family.RUNWAY : Family.DIRT_STRIP;
-                if (!disabled.contains(strip.id())) {
-                    // Reserve an elongated strip independently of its support facilities. Survey every segment before grading any.
-                    while (modules.size() < 11) modules.add(Family.TRAINING_YARD);
-                    for (int i = 0; i < 5; i++) modules.add(strip);
-                }
-            }
-            for (int i = 0; i < modules.size(); i++) {
-                int dx = districts[i][0], dz = districts[i][1];
-                int x = cx + MilitarySiteLayout.rotateX(dx, dz, rotation), z = cz + MilitarySiteLayout.rotateZ(dx, dz, rotation);
-                int parent = -1, direction = -1;
-                for (int p = 0; p < i && parent < 0; p++) for (int d = 0; d < 4; d++) {
-                    if (modules.get(i).runway() && i > 11 && p < 11) continue;
-                    if (districts[p][0] + DX[d] == dx && districts[p][1] + DZ[d] == dz) { parent = p; direction = d; break; }
-                }
-                plots.add(new Plot(x, z, parent, direction, modules.get(i), MilitaryConfig.modularVariation ? random.nextInt(12) : 0));
-            }
-        }
 
         boolean surveyRunway() {
             int low = 1, high = 245;
@@ -565,17 +474,6 @@ public final class ModularSettlements extends WorldSavedData {
                 pieces++;
             }
             return pieces >= 5;
-        }
-
-        private static int plotLimit(MilitarySites.Definition def, Random random) {
-            int base;
-            switch (def.category()) {
-                case CITY: base = MilitaryConfig.modularCityMin + random.nextInt(1 + MilitaryConfig.modularCityMax - MilitaryConfig.modularCityMin); break;
-                case TOWN: base = def.width > 32 ? 10 : 6; break;
-                case SMALL_FORTIFIED_POSITION: base = def.width < 15 ? 1 : 4; break;
-                default: base = def.width < 22 ? 6 : 14; break;
-            }
-            return Math.max(1, base * MilitaryConfig.modularDensity / 100);
         }
 
         Plot plot(int x, int z) {
@@ -692,7 +590,7 @@ public final class ModularSettlements extends WorldSavedData {
             staffed = row.getBoolean("Staffed"); preview = row.getBoolean("Preview"); changed = true;
             runwayGrade = row.getInteger("RunwayGrade");
             NBTTagList list = row.getTagList("Plots", 10);
-            for (int i = 0; i < Math.min(DISTRICTS.length, list.tagCount()); i++) {
+            for (int i = 0; i < Math.min(LEGACY_PLOT_LIMIT, list.tagCount()); i++) {
                 Plot plot = new Plot(list.getCompoundTagAt(i));
                 if (Math.abs(plot.cx - cx) > MAX_REACH || Math.abs(plot.cz - cz) > MAX_REACH || plot.parent >= i
                         || i == 0 && plot.parent != -1 || i > 0 && (plot.parent < 0 || plot.direction < 0 || plot.direction > 3)) {
@@ -731,11 +629,6 @@ public final class ModularSettlements extends WorldSavedData {
         int[] survey = {}, routes = {}, lengths = {};
         boolean west, vehiclePlaced;
         String reason = "";
-
-        Plot(int cx, int cz, int parent, int direction, Family requested, int variant) {
-            this.cx = cx; this.cz = cz; this.parent = parent; this.direction = direction;
-            this.variant = variant; this.requested = requested; this.family = requested;
-        }
 
         Placement building(int rotation, boolean revised) { return placement(cx, cz, rotation, floor, family, variant, west, revised); }
 

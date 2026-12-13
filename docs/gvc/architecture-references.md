@@ -22,3 +22,20 @@ I inspected all 13 images in the supplied `Military ref` folder. Several show ho
 - `18406612_l.webp`, `18407630_l.webp`, `8c92a833a6e2b39bc5e7621ba0e89bf1.webp`, and `9f867a78a30571c0c28cd273c4d6d54b.webp` show segmented curved roofs and strongly framed openings. Those shapes informed the barrel profiles and bay faces.
 - `2013-12-21_001006_6849834.jpg`, `7lgppfvicfsg1.webp`, and `19233566_l.webp` show industrial aprons, repeated door bays, ribbed roofs, and visible utility structures. Those cues informed Company yard and depot frontage.
 - `Greenville1.png`, `Greenville2.png`, `Greenvill3.png`, `19951810-pack_l.webp`, and the two `picsart_09-04` images show contrasts between residential rhythm, low service wings, and larger administrative masses. Those contrasts informed the height and frontage of buildings within existing plots.
+
+
+## Phase 5A planning precedents
+
+Refkit package IDs refer to the local master catalog under `Military ref/Minecraft References`. These volumes were used to study their construction and site relationships. Broad or geometry-inferred labels were used only for visible form. GVCO builds original layouts from its own blocks and furnishing components.
+
+| Precedent | Application |
+| --- | --- |
+| Oskol apartment court `4f19575412f9a1a5db51` and restored context `bulk-2b7e78fe6da3bd239be4` | Shared green space, connected side corridors and repeated dwelling bays with separate entries. |
+| Lynmouth block `bulk-4ea7536f82cad51f4b0d` and Gr?nderzeit passage `41580127b7eed3b11450` | Continuous masonry address fronts, rear service lanes and building heights that vary within the block. |
+| Newisle Central Hospital `bulk-cb60563d31562534cded`, Briar Valley Hall `bulk-3cd37456a403c65185e2`, Newisle University `bulk-0d257b05a3f4c83e70a7` | Separate arrival, classroom, patient and administrative programs around a central hall or side corridors. |
+| Joint Base bunk room `bulk-d64a9597b7ed21ec8906` and airside apron `bulk-aa1698f9637ad0675f03` | Repeatable bunk groupings with clear approaches, and broad apron connections between runway and shed. |
+| Canal-edge block `bulk-c4f0174c0c04383e57a6`, retained canal `bulk-1a979422d810a759fe41`, and beach route `bulk-8f73b0a76180306cf68a` | Connect an inland route to waterside circulation and retain navigable water beside the structure. |
+| Cultivated parcels `bulk-af7b3f4b5d68b20d8254`, retaining edge `bulk-bebb84a5fb7fdf76a9f2`, and wooded lakeside `bulk-9805e39b72d2bdf25323` | Field access and tending space, retaining lines behind graded parcels, and planted open spaces around retained woods. |
+| Curated photo references #31, #314, #632, #664, #806, #807, #1446 and #1471 | Domestic annexes, modest rural institutions, pile-supported access, industrial roof repeats, dining aisles and clear hangar spans. |
+| Sükhbaatar Square, Chinggis Khaan Museum and the Winter Palace of Bogd Khan | Orkhon combines a formal public approach with a separate tiered hall profile. Ordinary housing and workshops use quieter proportions. [Municipality of Ulaanbaatar visitor guide](https://tourism.ub.gov.mn/wp-content/uploads/Ulaanbaatar-english-2025-hewleh_compressed.pdf#page=36) |
+| Minecraft 1.7.10 Nether brick, bridge supports, dark portals and controlled light | Cinder construction uses layered bastion volumes, recessed entrances, walls and concentrated foundry accents. |

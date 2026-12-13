@@ -191,6 +191,7 @@ public final class MilitaryConfig {
         }
         modularDisabledFamilies = new java.util.LinkedHashSet<>(Arrays.asList(config.getStringList("disabledOptionalFamilies", generation,
                 new String[0], "Optional building IDs to skip in new settlement plans.")));
+        SettlementDevelopment.load(config);
         groundVehicles = config.getBoolean("enabled", "Military.GroundVehicles", true, "Enable the optional MCHeli Overdrive ground vehicle integration.");
         autoCrewAtSites = config.getBoolean("siteCrews", "Military.GroundVehicles", true, "Staff eligible new faction site vehicles with real faction personnel.");
         operateGroundVehicles = config.getBoolean("crewControls", "Military.GroundVehicles", true, "Allow autonomous operation of native MCHeli ground vehicles.");
