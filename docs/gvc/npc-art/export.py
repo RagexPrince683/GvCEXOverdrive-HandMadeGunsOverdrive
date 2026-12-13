@@ -3,6 +3,8 @@ import json
 from pathlib import Path
 
 from PIL import Image
+from civilian_recipes import add_civilian_recipes
+from field_recipes import HEMS, PARKAS, field_outfits
 
 ROOT = Path(__file__).resolve().parents[3]
 ASSETS = ROOT / "GVC/src/main/resources/assets/gvcmob/appearance"
@@ -66,6 +68,7 @@ class Pattern:
         self.long = Box(128, 0, w, 5 if child else 11, 5)
         self.parka = Box(128, 16, w, 5 if child else 7, 5)
         self.boot = Box(128, 32, n, 4, n)
+        self.split_hem = Box(128, 48, n, 5 if not child else 3, 5)
         self.scarf = Box(90, 32, 6, 2, 5)
         self.cap = Box(156, 0, 8, 3, 9)
         self.brim = Box(212, 48, 10, 1, 10)
@@ -178,6 +181,13 @@ def bottoms(p, cut):
         if cut in {"jeans", "chinos"}:
             leg.ink(p.image, 5, 0, 2, 2, 2, base, -13)
             leg.ink(p.image, 3, 2 if i else 0, 0, 2, 1, TRIM, -13)
+        if cut == "jeans":
+            outer = 2 if i == 0 else 4
+            leg.ink(p.image, outer, 1, 1, 1, length-1, LINING, 11)
+            leg.ink(p.image, 3, 1, 3, 2, length-5, LINING, 9)
+            leg.ink(p.image, 5, 1, 2, 2, 1, TRIM, -17)
+            leg.ink(p.image, 5, 1, 3, 2, 1, LINING, -12)
+            leg.ink(p.image, 5, 1, 4, 1, 1, LINING, -8)
         if cut in {"cargo", "field_trousers", "field_light_trousers", "coverall_pants"}:
             outward = 2 if i == 0 else 4
             leg.ink(p.image, outward, 0, 3, p.limb, 3, base, -15)
@@ -197,11 +207,16 @@ def shoes(p, style):
         if style == "sandals":
             leg.ink(p.image, 3, 1, p.height-2, 2, 1, SKIN, 7)
         if style == "trainers":
-            leg.ink(p.image, 3, 1, p.height-2, 2, 1, TRIM, 18)
+            leg.ink(p.image, 3, 1, p.height-2, 2, 1, METAL, 6)
     if height == 4:
         p.boot.fill(p.image, LEATHER, weave=canvas)
-        p.boot.ink(p.image, 3, 1, 0, 2, 1, METAL, -48)
-        p.boot.ink(p.image, 3, 1, 2, 2, 1, METAL, -45)
+        p.boot.ink(p.image, 3, 1, 0, 2, 1, LEATHER, 22)
+        p.boot.ink(p.image, 3, 1, 2, 2, 1, LEATHER, 29)
+        for side in (2, 4):
+            p.boot.ink(p.image, side, 1, 1, 2, 1, LEATHER, 10)
+        if style == "winter_boots":
+            for side in (2, 3, 4, 5):
+                p.boot.ink(p.image, side, 0, 0, p.limb, 1, LINING, -6)
         for side in (2, 3, 4, 5):
             p.boot.ink(p.image, side, 0, 3, p.limb, 1, LEATHER, -22)
 
@@ -242,7 +257,7 @@ def garment(p, style):
     # Match the waist and upper leg to the hem when a leg swings clear.
     if style not in {"winter_coat", "anorak", "overcoat", "steppe_coat", "desert_robe"}:
         for leg in p.legs:
-            leg.fill(p.image, fabric, last=4 if long else 3, weave=pleats, faces=[0, 2, 3, 4, 5])
+            leg.fill(p.image, fabric, last=min(p.height-2, 7 if long else 4), weave=pleats, faces=[0, 2, 3, 4, 5])
 
 
 def apron(p, style):
@@ -517,6 +532,207 @@ def uniform(faction, cut, hat, desert, palette, cold, hot, tropical):
                                       "tropical": tropical, "nether": hot}.items()})
 
 
+def mask_straps(head, image, join, channel):
+    # These UV islands run in opposite directions away from the face.
+    for distance in range(8):
+        y = join - min(2, distance // 2)
+        for side, x in ((2, 7-distance), (4, distance)):
+            head.ink(image, side, x, y, 1, 1, channel, -17)
+            if distance in (2, 4):
+                head.ink(image, side, x, y+1, 1, 1, channel, -17)
+    head.ink(image, 5, 0, join-2, 8, 1, channel, -17)
+    head.ink(image, 5, 5, join-2, 1, 1, channel, 6)
+
+
+def field_component(p, name, low_eyes=False):
+    im = p.image
+    if name in {"civil_jacket", "surplus_jacket", "tactical_shirt", "softshell", "regional_shirt"}:
+        cut = {"civil_jacket": "denim", "surplus_jacket": "field_jacket", "tactical_shirt": "camp",
+               "softshell": "fleece", "regional_shirt": "tunic"}[name]
+        top(p, cut)
+        front = p.body if cut in {"tunic", "camp"} else p.jacket
+        if name == "softshell":
+            front.ink(im, 3, 4, 0, 1, p.height-1, LINING, -16)
+            front.stencil(im, ["..7..7..", ".5....5.", ".5....5."], METAL, y=3)
+            front.stencil(im, ["5......5", ".5....5.", "........", "55....55"], LINING, side=5)
+        elif name == "tactical_shirt":
+            # Contrast raglan shoulder and reinforced rolled cuffs.
+            for arm in p.arms:
+                arm.fill(im, LINING, first=1, last=3, weave=canvas, faces=[2, 3, 4, 5])
+            front.ink(im, 3, 4, 1, 1, 4, LINING, -19)
+        elif name == "civil_jacket":
+            front.stencil(im, ["77....77", "........", ".5....5.", ".55..55."], METAL, y=2)
+        elif name == "surplus_jacket":
+            for sleeve in p.sleeves:
+                sleeve.stencil(im, ["56..", ".655", "..55", "5..6"], LINING, y=1)
+            front.stencil(im, ["55..55..", "..55..55", "5.55...5"], LINING, side=5)
+        else:
+            for side in (2, 3, 4, 5):
+                front.ink(im, side, 0, p.height-3, 8, 1, TRIM, -9)
+                front.stencil(im, ["6.6.6.6."], TRIM, side=side, y=p.height-2)
+    elif name in {"surplus_pants", "combat_pants"}:
+        bottoms(p, "cargo")
+        for i, leg in enumerate(p.legs):
+            if name == "combat_pants":
+                leg.stencil(im, [".55.", "5665", "5665", ".55."], LEATHER, y=5)
+                leg.ink(im, 2 if i == 0 else 4, 0, 5, 1, 3, LINING, -21)
+            else:
+                for side in (2, 3, 4, 5):
+                    leg.stencil(im, ["5...", ".55.", "...5", "5..5", "....", "..55", "55..", ".55."],
+                                PRIMARY, side=side, y=1 + (side + i) % 2)
+    elif name == "insulated_boots":
+        shoes(p, "winter_boots")
+        for side in (2, 3, 4, 5):
+            p.boot.ink(im, side, 0, 0, p.limb, 1, LINING, 7)
+    elif name == "gloves":
+        for arm, sleeve in zip(p.arms, p.sleeves):
+            arm.fill(im, LEATHER, first=p.height-2, weave=canvas, faces=[1, 2, 3, 4, 5])
+            sleeve.ink(im, 3, 0, p.height-2, p.limb, 1, LEATHER, 5)
+            sleeve.ink(im, 3, 1, p.height-2, 2, 1, METAL, -29)
+    elif name == "lowered_hood":
+        p.hood_down.fill(im, PRIMARY, -5, weave=canvas)
+        p.hood_down.ink(im, 5, 1, 1, 4, 1, LINING, -14)
+    elif name in {"patrol_cap", "baseball_cap", "boonie", "beret", "high_cut", "head_wrap", "winter_helmet"}:
+        if name in {"patrol_cap", "baseball_cap", "boonie"}:
+            cap = p.cap
+            cap.fill(im, PRIMARY, -4, weave=canvas)
+            cap.ink(im, 3, 3, 1, 2 if name == "patrol_cap" else 1, 1, TRIM, 17)
+            brim = p.brim if name == "boonie" else Box(156, 51, 7, 1, 4)
+            brim.fill(im, LINING, -10, weave=canvas)
+            if name == "baseball_cap":
+                for side in (0, 1):
+                    u, v, w, d = brim.faces[side]
+                    for x in (0, w-1):
+                        for y in range(2):
+                            im.putpixel((u+x, v+y), (0, 0, 0, 0))
+                cap.ink(im, 3, 3, 1, 1, 1, TRIM, 9)
+            cap.ink(im, 5, 2, 1, 4, 1, LEATHER, -6)
+        elif name == "beret":
+            cap = Box(178, 48, 9, 3, 8)
+            cap.fill(im, LINING, -16, weave=knit)
+            cap.stencil(im, ["..6......", "..76....."], TRIM, y=1)
+            cap.ink(im, 3, 0, 2, 9, 1, LEATHER, -23)
+        elif name == "head_wrap":
+            p.hood.fill(im, LINING, 3, weave=canvas)
+            head = Box(0, 0, 8, 8, 8)
+            for side in (2, 3, 4, 5):
+                u, v, w, h = p.hood.faces[side]
+                for y in range(3, h):
+                    for x in range(w):
+                        if not (side == 5 and (x in (1, 2) and y < 7) or side == 4 and x == 7 and y < 6):
+                            im.putpixel((u+x, v+y), (0, 0, 0, 0))
+                head.ink(im, side, 0, 0, 8, 2, LINING, -2)
+            p.hood.stencil(im, ["..56565.", ".656565."], TRIM, y=1)
+        else:
+            accessory(p, "helmet")
+            if name == "high_cut":
+                for side in (2, 4):
+                    u, v, w, h = p.helmet.faces[side]
+                    for x in range(2, 8):
+                        im.putpixel((u+x, v+h-1), (0, 0, 0, 0))
+                    p.helmet.ink(im, side, 2, 2, 5, 1, METAL, -31)
+                p.helmet.ink(im, 3, 4, 2, 1, 2, LEATHER, -18)
+            else:
+                for side in (2, 3, 4, 5):
+                    p.helmet.ink(im, side, 0, 3, 9, 2, LINING, -12)
+                p.helmet.ink(im, 5, 2, 1, 5, 2, METAL, -24)
+    elif name in {"face_scarf", "cloth_mask", "balaclava", "gaiter", "neck_wrap", "respirator", "dust_wrap"}:
+        head = Box(0, 0, 8, 8, 8)
+        channel = LEATHER if name in {"balaclava", "gaiter", "respirator"} else LINING
+        if name == "balaclava":
+            head.fill(im, channel, -7, weave=knit)
+            u, v, w, _ = head.faces[3]
+            opening = 4 if low_eyes else 2
+            for y in range(opening, opening+3):
+                for x in range(w):
+                    if y != opening or 0 < x < w-1:
+                        im.putpixel((u+x, v+y), (0, 0, 0, 0))
+            head.ink(im, 3, 1, opening+3, 6, 1, LEATHER, -20)
+            head.ink(im, 5, 4, 1, 1, 7, LINING, -17)
+        elif name in {"face_scarf", "dust_wrap", "gaiter"}:
+            hem = 7 if low_eyes or name == "gaiter" else 5
+            head.fill(im, channel, -4, first=hem, weave=knit, faces=[1, 2, 3, 4, 5])
+            for side in (2, 3, 4, 5):
+                head.ink(im, side, 0, hem, 8, 1, channel, 5)
+            if low_eyes and name != "gaiter":
+                # The taller eyes leave room at the nose bridge and outer cheeks.
+                for x, width in ((0, 1), (3, 2), (7, 1)):
+                    head.ink(im, 3, x, 6, width, 1, channel, -7)
+                for side in (2, 4, 5):
+                    head.ink(im, side, 0, 6, 8, 1, channel, -7)
+            if name == "dust_wrap":
+                head.ink(im, 3, 2, 7, 4, 1, channel, -16)
+                head.ink(im, 5, 5, 6, 3, 1, channel, -15)
+                head.ink(im, 5, 4, 7, 3, 1, channel, -15)
+            p.scarf.fill(im, channel, -6, weave=knit)
+            p.scarf.ink(im, 3, 1, 0, 4, 1, channel, 5)
+            p.jacket.stencil(im, ["...665..", "...654..", "...554.."], channel, y=1)
+        elif name in {"cloth_mask", "respirator"}:
+            join = 7 if low_eyes else 6
+            mask_straps(head, im, join, channel)
+            head.ink(im, 3, 0, join, 8, 1, channel, -17)
+            head.ink(im, 3, 1, join, 6, 1, channel, 3)
+            head.ink(im, 3, 3 if low_eyes else 1, join-1, 2 if low_eyes else 6, 1, channel, -5)
+            if not low_eyes:
+                head.ink(im, 3, 1, 7, 6, 1, channel, -10)
+            if name == "respirator":
+                mask = Box(232, 42, 6, 2, 2)
+                mask.fill(im, LEATHER, -9, weave=canvas)
+                for x in (0, 5):
+                    mask.ink(im, 3, x, 0, 1, 2, METAL, -50)
+                mask.ink(im, 3, 2, 1, 2, 1, LEATHER, 15)
+                for side in (2, 4):
+                    mask.ink(im, side, 0, 0, 2, 1, METAL, -47)
+        if name in {"balaclava", "neck_wrap"}:
+            p.jacket.stencil(im, [".666666.", "..5555..", "...55..."], channel)
+    elif name == "goggles":
+        frame = Box(156, 57, 7, 2, 1)
+        frame.fill(im, LEATHER, -19)
+        frame.stencil(im, ["765.567", "654.456"], METAL)
+        frame.ink(im, 3, 3, 0, 1, 2, LEATHER, -20)
+        head = Box(32, 0, 8, 8, 8)
+        for side in (2, 4, 5):
+            head.ink(im, side, 0, 5, 8, 1, LEATHER, -21)
+    elif name == "headset":
+        phones = Box(232, 32, 1, 3, 3)
+        phones.fill(im, LEATHER, -12, weave=canvas)
+        phones.ink(im, 2, 0, 1, 2, 1, METAL, -19)
+        phones.ink(im, 4, 0, 1, 2, 1, METAL, -19)
+    elif name == "radio":
+        radio = Box(241, 32, 2, 4, 2)
+        radio.fill(im, LEATHER, -16)
+        radio.stencil(im, ["7.", "55", ".7"], METAL, y=1)
+        p.jacket.ink(im, 3, 6, 1, 1, 3, LEATHER, -26)
+    else:
+        # Fabric straps on the body connect the raised equipment to the shoulders and belt.
+        p.jacket.stencil(im, [".5....5.", ".5....5.", ".5....5.", "..5..5.."], LEATHER)
+        p.jacket.stencil(im, ["5......5", ".5....5.", "..5..5..", "...55...", "..5..5.."], LEATHER, side=5)
+        p.jacket.ink(im, 3, 1, 9, 6, 1, LEATHER, -12)
+        if name == "harness":
+            p.jacket.stencil(im, [".77..77.", ".77..77.", ".66..66."], LEATHER, y=5)
+        else:
+            plate = Box(88, 0, 7, 6, 2)
+            plate.fill(im, LEATHER, -9 if name == "heavy" else 5, weave=canvas)
+            plate.stencil(im, [".66666.", ".77777.", "7666667", "7666667", ".55555."], LEATHER)
+            if name == "carrier":
+                plate.stencil(im, ["5.5.5.5", ".......", "5.5.5.5"], METAL, y=2)
+            else:
+                pouches = Box(106, 7, 6, 3, 2)
+                pouches.fill(im, LEATHER, 3, weave=canvas)
+                pouches.stencil(im, ["67.67.", "55.55.", "55.55."], LEATHER)
+
+
+for piece in """civil_jacket surplus_jacket tactical_shirt softshell regional_shirt surplus_pants combat_pants
+                insulated_boots gloves lowered_hood patrol_cap baseball_cap boonie beret high_cut head_wrap
+                winter_helmet face_scarf cloth_mask balaclava gaiter neck_wrap goggles headset radio
+                harness rig carrier heavy""".split():
+    register("field_" + piece, field_component, piece)
+for piece in ("respirator", "dust_wrap"):
+    register("field_" + piece, field_component, piece)
+for piece in ("face_scarf", "cloth_mask", "balaclava", "gaiter", "respirator", "dust_wrap"):
+    register("field_" + piece + "_low", field_component, piece, True)
+
+
 outfit("city_denim", "tee jeans trainers", extras="cap watch daypack")
 outfit("harbor_stripes", "stripe jeans trainers", extras="watch cap")
 outfit("polo_chinos", "polo chinos flats", extras="watch glasses")
@@ -697,6 +913,396 @@ uniform("orkhon", "imperial", "or_kettle", "field_cap", "576e59/455440/e0b762", 
 uniform("cinder_raiders", "foundry", "cinder_cap", "cinder_cap", "62313b/3e333b/e8ad51", "532f3f/463c48/e3b969", "743c3e/473239/df9548", "642f3e/413540/dea353")
 
 
+# These masks describe the visible cut before equipment is layered. Upper-case marks are
+# hardware or seam highlights; lower-case marks are fabric, inset panels and shadows.
+CUTS = {
+    # form, texture, front construction, back construction
+    "marine_patrol": ("jacket", canvas, "ll....ll/.ll..ll./...s..../.LLs.LL./.pps.pp./...s....", "llllllll/.s....s./........"),
+    "deck_jacket": ("jacket", canvas, "l......l/.llllllll/..llsl../...ls.../..p...p./..p...p./...s....", "llllllll/llllllll/ss....ss/.s....s."),
+    "storm_shell": ("hood", seam, "ll....ll/.ll..ll./lllsslll/...ss.../..s..s../.s....s./.s....s.", "llllllll/.llllll./..l..l../..s..s."),
+    "bridge_coat": ("coat", seam, "ll....ll/.l..s.l./..l..l../..L..L../...s..../..L..L../...s..../..L..L..", "......../.s....s./..s..s../..s..s."),
+    "bridge_overcoat": ("coat", canvas, "llllllll/.llllll./..lssl../..LssL../...ss.../..LssL../...ss.../..LssL..", "llllllll/......../.s....s./..s..s."),
+    "marine_parka": ("hood", canvas, "lll..lll/..lssl../...ss.../.LLssLL./.ppsspp./..s..s../.s....s.", "llllllll/llllllll/......../.s....s."),
+    "naval_coverall": ("coverall", seam, "ll....ll/.lllSll./....s.../.LL.s.../.pp.s.../....s.../..p.s.p.", "llllllll/......../...s..../...s...."),
+    "rail_jacket": ("jacket", canvas, "ll...lll/.lls..l./.LLsLL../.ppspp../...s..../...s..../LL.s.LL.", "......../.s....s./.s....s./...s...."),
+    "rail_sentry": ("jacket", canvas, "llllllll/.ll..ll./...s..../...s..../.p.s..p./.p.s..p./...s....", "llllllll/......../...s..../...s...."),
+    "board_greatcoat": ("coat", knit, "ll....ll/lll..lll/.llssll./..LssL../...ss.../..LssL../pp.ss.pp/..LssL..", "llllllll/.s....s./..s..s../...ss..."),
+    "rail_summer": ("rolled", seam, "ll....ll/.lls.ll./.LLsLL../.ppspp../...s..../...s....", "......../.s....s./........"),
+    "board_officer": ("coat", seam, "lll..lll/...Ls.../...Ls.../LL..s.LL/pp..s.pp/....s.../....s...", "llllllll/......../...s..../...s...."),
+    "rail_coverall": ("coverall", canvas, "ll....ll/.lllsll./lll.s.ll/LL..s.LL/pp..s.pp/....s.../....s...", "llllllll/lll..lll/........"),
+    "relay_jacket": ("jacket", seam, "LLL..LLL/.ll.Lll./.....s../.....s../.pp..s../.....s../.....s..", "l......l/.l....l./..l..l../........"),
+    "saddle_coat": ("wrap", weave, "llllLLLL/...ls.../..ls..../.ls...../.s....p./s.....p./........", "......../.s....s./..s..s../...ss..."),
+    "relay_summer": ("rolled", seam, "l.....ll/.l....l./..l..s../...lls../.....s../LL...s..", "L......L/.s....s./........"),
+    "crown_wrap": ("wrap", knit, "LLLLllll/llls..ll/..ls..../.ls...../.s....p./s....pp./........", "llllllll/......../.s....s./..s..s."),
+    "banner_coat": ("wrap", seam, "LLLLLLLL/...Lss../...Lss../..Lss.../..Lss.p./.Lss..p./.Ls.....", "l......l/.l....l./..l..l../...ll..."),
+    "banner_winter": ("wrap", knit, "LLLLLLLL/lllLssll/lllsslll/..Lss.../.LLs..p./.Ls...p./.Ls.....", "llllllll/llllllll/......../...s...."),
+    "tanker_wrap": ("coverall", canvas, "ll...lll/.ll.Lll./....Ls../.....s../p....spp/p....spp/.....s..", "l......l/.l....l./..llll../..s..s.."),
+    "trail_shell": ("hood", canvas, "ll....ll/.l..s.l./..l.s.../L...s..L/.L..s.L./.p..s.p./....s...", "llllllll/.l....l./..l..l../........"),
+    "pass_vest": ("vest", knit, "l......l/ll....ll/lll..lll/lllsslll/.ppsspp./...ss...", "ll....ll/llllllll/llllllll/........"),
+    "flannel": ("rolled", weave, "ll....ll/.lls.ll./.l.s.l../llllllll/.l.s.l../llllllll/.l.s.l..", "l..l..l./l..l..l./llllllll/l..l..l."),
+    "pass_parka": ("hood", canvas, "llllllll/.llllll./..lssl../L..ss..L/L..ss..L/.p.ss.p./...ss...", "llllllll/ll....ll/......../.s....s."),
+    "quilted_jacket": ("jacket", knit, "llllllll/...ss.../pppssppp/...ss.../pppssppp/...ss.../pppssppp", "llllllll/......../pppppppp/........"),
+    "covenant_jacket": ("coat", knit, "ll....ll/.ll..ll./..lssl../...ss.../.L.ss.L./.p.ss.p./...ss...", "l......l/.l....l./..l..l."),
+    "cistern_tunic": ("wrap", weave, "l......l/.l....l./..l..l../...Sl.../...s..../...s....", "......../......../.l....l./.s....s."),
+    "dust_shirt": ("rolled", seam, "ll....ll/.l....l./.L....L./.p....p./.p....p./...s....", "llllllll/.s....s./........"),
+    "vented_overcoat": ("wrap", weave, "ll....ll/.l....l./..l..l../.l.ll.l./.l....l./.l....l./.l....l.", "l......l/l......l/l......l/l......l"),
+    "sash_shirt": ("direct", weave, "ll....ll/.ll..ll./...s..../...s..../......../l......l/llllllll", "......../......../......../l......l"),
+    "caravan_coat": ("wrap", knit, "llllLLLL/.llsl.../..sl..../.sl..pp./sl...pp./s......./........", "llllllll/......../.s....s./.s....s."),
+    "warden_officer": ("wrap", weave, "llL..Lll/.l....l./..L..L../...LL.../..LsL.../.Ls...../Ls......", "l......l/.l....l./..l..l../...ll..."),
+    "well_coverall": ("coverall", seam, "l......l/.l.s..l./...s..../.L.s..L./.p.s..p./...s....", "llllllll/......../..s..s../..s..s."),
+    "striped_overalls": ("vest", weave, ".l....l./.l....l./.LLLLLL./.llllll./.l...ll./.llllll./.llllll.", ".l....l./..l..l../...ll.../..llll.."),
+    "ferry_slicker": ("hood", seam, "ll....ll/.l....l./......../llllllll/....s.../...ss.../..pssp..", "llllllll/llllllll/........"),
+    "blockprint": ("rolled", stripes, "l...l.../.l...l../..l...l./...l...l/l...l.../.l...l../..l...l.", "l...l.../.l...l../..l...l./...l...l"),
+    "harvest_overshirt": ("open", weave, "l......l/.l.p..l./..p.pp../..p.pp../..p.pp../.Lp.ppL./.pp.ppp.", "llllllll/l......l/........"),
+    "sleeveless": ("tank", weave, "ll....ll/l......l/l......l/......../........", "l......l/l......l/ll....ll"),
+    "steward_jacket": ("jacket", seam, "l......l/.l.L..l./..LSLL../...s..../.p.s..p./.p.s..p.", "l......l/.l....l./..l..l."),
+    "mill_jacket": ("jacket", canvas, "ll....ll/.l..s.l./....s.../.LL.sLL./.pp.spp./.pp.spp.", "llllllll/l......l/l......l/........"),
+    "leather_work": ("open", seam, "ll....ll/.l....l./..l..l../..p.pp../LLp.ppLL/ppp.pppp/....s...", "l......l/.l....l./..llll../...ss..."),
+    "wool_hood": ("hood", knit, "ll....ll/.ll..ll./..l..l../...ll.../......../.p....p./..pppp..", "llllllll/l......l/........"),
+    "range_shirt": ("direct", seam, "llll.llll/lll..lll/ll.S..ll/l..s...l/...s..../........", "llllllll/llllllll/l......l"),
+    "depot_bomber": ("jacket", knit, "ll....ll/lll..lll/.llLsll./....s.../....s.../..L.s.L./.pp.s.pp", "llllllll/l......l/........"),
+    "garage_suit": ("coverall", canvas, "l......l/l..L...l/..Ls..../.L.s.L../.p.s.p../...s....", "llllllll/llll..ll/........"),
+    "chapter_blazer": ("open", seam, "ll....ll/.l....l./..l..l../...LL.../...Ls.p./...Ls.../....s...", "l......l/.l....l./..l..l."),
+    "smelter_apron": ("vest", canvas, ".p....p./.L....L./.LLLLLL./.llllll./.l....l./.l.pp.l./.llllll.", "p......p/.p....p./..p..p../...pp..."),
+    "slag_coat": ("jacket", canvas, "L......L/LL....LL/llLsLlll/...s....../.p.s..p./...s....", "llllllll/L......L/........"),
+    "forge_waistcoat": ("vest", canvas, "l......l/.l....l./..Ls.L../..Ls.L../.p.s.p../...s....", "l......l/l......l/ll....ll"),
+    "ash_parka": ("coat", knit, "LLLLLLLL/lll.ssll/lll.ssll/...ss.../.LLssLL./.ppsspp./...ss...", "LLLLLLLL/llllllll/........"),
+    "captain_coat": ("wrap", canvas, "llllllll/..Ls.L../..Ls.L../..Ls.L../.ppsspp./...ss...", "l......l/llllllll/.s....s."),
+    "smelter_coverall": ("coverall", seam, "ll....ll/.lls.ll./LLLsLLLL/pppspppp/...s..../.p.s.p..", "llllllll/LLLLLLLL/........"),
+    "harbor_knit": ("direct", knit, "llllllll/lll..lll/lll..lll/......../llllllll/........", "llllllll/llllllll/........"),
+    "duffel_coat": ("coat", knit, "lll..lll/.ll..ll./...ss.../..LSLS../...ss.../..LSLS../.p.ss.p./..LSLS..", "llllllll/llllllll/.s....s./..s..s."),
+    "sheepskin": ("open", knit, "ll....ll/.l....l./..l..l../..l..l../..l..l../.pl..lp./.pl..lp.", "llllllll/.l....l./..llll../...ss..."),
+    "foundry_apron": ("vest", canvas, ".p....p./.S....S./.llllll./.llllll./.l....l./.l.pp.l./.llllll.", "p......p/.p....p./..p..p../...pp..."),
+    "board_clerk": ("jacket", seam, "ll....ll/.l.L..l./..lL.l../...s..../.LLs..p./.pps..p.", "llllllll/.s....s./..s..s."),
+    "day_wrap": ("wrap", seam, "llll..ll/.lll..l./...L.l../....L.../.....L../.....s..", "llllllll/l......l/........"),
+    "rider_shirt": ("direct", weave, "LLL..LLL/.ll..ll./..L..s../.....s../.pp..s../.....s..", "l......l/.l....l./..l..l."),
+    "collar_shirt": ("direct", seam, "LLL..LLL/.ll..ll./l...S.../l....S../l.....S./l......S", "l......l/.l....l./..l..l."),
+    "court_coat": ("wrap", canvas, "LLLLLLLL/...ll.../....Ls../....Ls../....Ls../.pp.Ls../....Ls..", "llllllll/......../...s..../...s...."),
+    "lodge_knit": ("direct", knit, "ll....ll/......../l.l..l.l/.l.ll.l./..l..l../........", "ll....ll/......../l.l..l.l/.l.ll.l./..l..l.."),
+    "board_overshirt": ("open", canvas, "ll....ll/.l....l./..l..l../......../.pp.pp../........", "llllllll/......../.s....s."),
+    "button_camp": ("rolled", weave, "ll....ll/.lls.ll./..ls.l../...S..../.lls..../...S..../...s..../...S....", "llllllll/.l....l./........"),
+    "print_camp": ("rolled", canvas, "ll....ll/.lls.ll./l.Ls.L.l/.L.sL.../L.Ls.L.L/.L.S..L./...s.L.L/.L.S....", ".L....L./L.L..L.L/.L..L.L./...L.L../L.L.L..L/.L.L...."),
+    "linen_collar": ("rolled", seam, "ll....ll/.l...ll./...ls.../...ls.../...s..../.p.s....", "lll..lll/.s....s./........"),
+    "cistern_trade_shirt": ("wrap", seam, "ll....ll/.lll..l./..ls.l../...s..../.p.s..../.p.s..../...s....", "......../.s....s./..s..s."),
+}
+
+HEMS.update(duffel_coat=2, sheepskin=2, day_wrap=4, court_coat=4, cistern_trade_shirt=4)
+
+
+def pattern_rows(box, image, face, rows, start=0):
+    ink = {"l": (LINING, 7), "L": (TRIM, 16), "s": (PRIMARY, -27),
+           "S": (METAL, -4), "p": (PRIMARY, -12)}
+    for y, row in enumerate(rows.split("/")):
+        for x, mark in enumerate(row):
+            if mark in ink:
+                box.ink(image, face, x, y+start, 1, 1, *ink[mark])
+
+
+def cultural_cut(p, name):
+    form, fabric, front, rear = CUTS[name]
+    image, h = p.image, p.height
+    direct = form in {"direct", "rolled", "tank", "wrap"}
+    outer = p.body if direct else p.jacket
+    p.body.fill(image, LINING if not direct else PRIMARY, -3, weave=fabric)
+    outer.fill(image, PRIMARY, weave=fabric)
+    if form == "open":
+        for y in range(1, h):
+            radius = y < 4
+            u, v, _, _ = outer.faces[3]
+            for x in range(p.width//2-1-radius, p.width//2+1+radius):
+                image.putpixel((u+x, v+y), (0, 0, 0, 0))
+        p.body.stencil(image, ["..6..6..", "...66...", "...77..."], LEATHER)
+    elif form in {"tank", "vest"}:
+        outer.ink(image, 3, 2, 0, 4, 2, SKIN if form == "tank" else LINING, -2)
+    elif form == "wrap":
+        outer.ink(image, 3, 3, 0, 2, 1, LINING, 11)
+    else:
+        outer.ink(image, 3, p.width//2-1, 0, 2, 1, SKIN if form == "rolled" else LINING, -2)
+
+    pattern_rows(outer, image, 3, front)
+    pattern_rows(outer, image, 5, rear)
+    sleeve_length = {"rolled": h//2, "direct": h-1, "tank": 0}.get(form, h-1)
+    if name == "board_overshirt":
+        sleeve_length = h//2
+    for arm, sleeve in zip(p.arms, p.sleeves):
+        if not sleeve_length:
+            continue
+        surface = arm if direct or form == "vest" else sleeve
+        surface.fill(image, LINING if form == "vest" else PRIMARY, last=sleeve_length,
+                     weave=fabric, faces=(0, 2, 3, 4, 5))
+        for face in (2, 3, 4, 5):
+            surface.ink(image, face, 0, sleeve_length-1, p.limb, 1, LINING, -9)
+            if form in {"jacket", "coat", "hood", "coverall"}:
+                surface.ink(image, face, 0, 1, p.limb, 1, PRIMARY, -11)
+            if name in {"bridge_coat", "board_officer", "banner_coat", "banner_winter", "captain_coat"}:
+                surface.ink(image, face, 0, sleeve_length-2, p.limb, 1, TRIM, 14)
+            if name == "print_camp":
+                pattern_rows(surface, image, face, "L..L/.L../..L.")
+
+    waist = h-2
+    if form in {"wrap", "coverall", "coat", "vest"} and name != "cistern_trade_shirt":
+        for face in (2, 3, 4, 5):
+            outer.ink(image, face, 0, waist, p.width, 1, LEATHER if form == "coverall" else LINING, -13)
+        outer.ink(image, 3, 3 if form != "wrap" else 5, waist, 2, 1, METAL, -9)
+    if form == "coverall":
+        outer.ink(image, 3, p.width//2, 0, 1, waist, LEATHER, -17)
+
+    hem = HEMS.get(name)
+    if hem or name in PARKAS:
+        box = p.split_hem if hem == 4 else p.long if hem == 2 else p.parka
+        trimmed = name == "cistern_trade_shirt"
+        box.fill(image, PRIMARY, weave=fabric, last=3 if trimmed else 99,
+                 faces=(0, 2, 3, 4, 5) if trimmed else range(6))
+        if hem == 4:
+            pattern_rows(box, image, 3, "...s/...s/...s" if trimmed else "..s./..s./..s./..s.")
+        else:
+            pattern_rows(box, image, 3, "...ss.../...ss.../...ss.../...ss...")
+        if not trimmed:
+            for face in (2, 3, 4, 5):
+                box.ink(image, face, 0, box.faces[face][3]-1, p.width, 1, LINING, -14)
+
+
+for cut in CUTS:
+    register(cut, cultural_cut, cut)
+
+
+TROUSER_CUTS = {
+    # Cloth, cuff and facing. Knee panels and pockets follow the actual cut.
+    "deck_trousers": (canvas, 2, "turnup"),
+    "board_trousers": (seam, 4, "straight"),
+    "insulated_trousers": (knit, 4, "quilted"),
+    "riding_trousers": (weave, 5, "riding"),
+    "light_linen": (weave, 2, "loose"),
+    "loose_trousers": (seam, 2, "sash"),
+    "trail_trousers": (seam, 2, "zip"),
+    "brush_trousers": (canvas, 3, "brush"),
+    "tanker_trousers": (weave, 2, "zip"),
+    "patched_canvas": (canvas, 2, "patched"),
+    "dock_cargo": (canvas, 2, "cargo"),
+    "armored_trousers": (canvas, 3, "armored"),
+    "foundry_trousers": (canvas, 4, "forge"),
+}
+
+
+def trouser_cut(p, name):
+    fabric, cuff, construction = TROUSER_CUTS[name]
+    for index, leg in enumerate(p.legs):
+        image, h = p.image, p.height
+        leg.fill(image, PRIMARY if name == "tanker_trousers" else LINING, last=h-1, weave=fabric)
+        outside = 2 if index == 0 else 4
+        leg.ink(image, 3, 0, 0, p.limb, 1, LEATHER if construction != "sash" else TRIM, -11)
+        leg.ink(image, 5, 0, 2, 2, 2, LINING, -13)
+        for face in (2, 3, 4, 5):
+            leg.ink(image, face, 0, h-cuff, p.limb, 1, LINING, 9 if construction in ("turnup", "loose") else -14)
+        if construction in {"brush", "cargo", "zip", "riding", "forge"}:
+            leg.ink(image, outside, 1, 2, 2, 3 if construction != "zip" else 5, LINING, -22)
+            leg.ink(image, outside, 1, 2, 2, 1, METAL, -12)
+        if construction in {"armored", "brush", "quilted", "forge"} or construction == "patched" and index == 0:
+            leg.ink(image, 3, 0, h//2-1, p.limb, 3, LEATHER if construction == "armored" else PRIMARY, -15)
+            leg.ink(image, 3, 1, h//2-1, 2, 1, METAL if construction in {"armored", "forge"} else LINING, 5)
+        if construction == "riding":
+            leg.ink(image, 4 if index == 0 else 2, 0, 1, 2, h-5, PRIMARY, -8)
+
+
+for cut in TROUSER_CUTS:
+    register(cut, trouser_cut, cut)
+
+
+def summer_fit(p, style):
+    image, h, w = p.image, p.height, p.width
+    if style == "ribbed_tank":
+        p.body.fill(image, PRIMARY, weave=pleats)
+        for side in (3, 5):
+            p.body.ink(image, side, 2, 0, w-4, 2 if side == 3 else 1, SKIN, 3)
+            p.body.ink(image, side, 3, 2, w-6, 1, LINING, 5)
+            for x in (0, w-1):
+                p.body.ink(image, side, x, 0, 1, 2, SKIN, 0)
+                p.body.ink(image, side, x, 2, 1, 3, LINING, 8)
+        for side in (2, 4):
+            p.body.ink(image, side, 0, 0, 4, 3, SKIN, -4)
+            p.body.ink(image, side, 0, 3, 4, 1, LINING, 8)
+        return
+
+    board = style == "board_shorts"
+    cargo = style == "knee_cargos"
+    length = h//2 + (1 if board or cargo else 0)
+    for i, leg in enumerate(p.legs):
+        faces = (0, 2, 3, 4, 5)
+        leg.fill(image, LINING, last=length, weave=canvas if cargo else seam, faces=faces)
+        outside = 2 if i == 0 else 4
+        for side in (2, 3, 4, 5):
+            leg.ink(image, side, 0, 0, p.limb, 1, LEATHER if cargo else LINING, -10)
+            leg.ink(image, side, 0, length-1, p.limb, 1, TRIM if board else LINING, 9)
+        if board:
+            leg.ink(image, 3, 3 if i == 0 else 0, 0, 1, 2, METAL, 8)
+            leg.ink(image, outside, 0, 1, 1, length-2, TRIM, 4)
+            leg.ink(image, 5, 1, 2, 2, 1, LINING, -13)
+        else:
+            leg.stencil(image, ["5...", ".5.."] if i else ["...5", "..5."], LINING, y=1)
+            if cargo:
+                leg.ink(image, outside, 0, 2, p.limb, 3, LINING, -14)
+                leg.ink(image, outside, 1, 2, 2, 1, TRIM, -4)
+            else:
+                leg.ink(image, 5, 1, 2, 2, 1, LINING, -16)
+
+
+for item in ("ribbed_tank", "board_shorts", "tailored_shorts", "knee_cargos"):
+    register(item, summer_fit, item)
+
+
+def summer_shoe(p, style):
+    for leg in p.legs:
+        image, h = p.image, p.height
+        leg.fill(image, LEATHER, first=h-2, weave=seam, faces=(1, 2, 3, 4, 5))
+        if style == "beach_sandals":
+            leg.ink(image, 3, 0, h-2, p.limb, 1, SKIN, 3)
+            leg.ink(image, 3, 1, h-2, 2, 1, LEATHER, 9)
+            leg.ink(image, 5, 1, h-2, 2, 1, SKIN, -3)
+        else:
+            leg.ink(image, 3, 1, h-2, 2, 1, METAL, 0)
+            for side in (2, 3, 4, 5):
+                leg.ink(image, side, 0, h-1, p.limb, 1, LINING, 13)
+
+
+for item in ("beach_sandals", "canvas_sneakers"):
+    register(item, summer_shoe, item)
+
+
+FOOTWEAR = {
+    # Height on the leg, leather channel, and construction above the sole.
+    "deck_shoes": (2, LEATHER, "boat"),
+    "service_shoes": (2, LEATHER, "polished"),
+    "light_boots": (3, LEATHER, "corded"),
+    "desert_boots": (3, LINING, "corded"),
+    "patrol_boots": (4, LEATHER, "laced"),
+    "mountain_boots": (4, LEATHER, "hook"),
+    "commercial_boots": (4, LEATHER, "molded"),
+    "levee_boots": (5, LEATHER, "rubber"),
+    "tall_service_boots": (6, LEATHER, "tall"),
+    "winter_patrol_boots": (6, LEATHER, "padded"),
+    "forge_boots": (5, LEATHER, "capped"),
+    "repairs_boots": (4, LEATHER, "mixed"),
+}
+
+
+def constructed_footwear(p, name):
+    height, leather, build = FOOTWEAR[name]
+    image = p.image
+    for i, boot in enumerate(p.legs):
+        boot.fill(image, leather, -3 if i and build == "mixed" else 12, first=p.height-height,
+                  weave=seam, faces=(1, 2, 3, 4, 5))
+        for face in (2, 3, 4, 5):
+            boot.ink(image, face, 0, p.height-1, p.limb, 1, LEATHER, -25)
+        if height == 2:
+            boot.ink(image, 3, 1, p.height-2, 2, 1, LINING if build == "boat" else METAL, 8)
+        elif height > 4:
+            boot.ink(image, 3, 0, p.height-height, p.limb, 2, LINING if build == "padded" else leather, -1)
+
+    if height < 3:
+        return
+    p.boot.fill(image, leather, 6, first=1 if height == 3 else 0, weave=seam, faces=(1, 2, 3, 4, 5))
+    if height >= 4:
+        p.boot.fill(image, leather, 7, faces=(0,))
+    sole = LEATHER
+    for face in (2, 3, 4, 5):
+        p.boot.ink(image, face, 0, 3, p.limb, 1, sole, -22)
+    if build in {"hook", "corded", "laced", "mixed"}:
+        p.boot.ink(image, 3, 1, 1, 2, 1, LEATHER, 29 if build == "hook" else 17)
+        p.boot.ink(image, 3, 1, 2, 2, 1, LEATHER, 25)
+    elif build in {"capped", "molded"}:
+        p.boot.ink(image, 3, 0, 2, p.limb, 1, METAL if build == "capped" else LEATHER, -45 if build == "capped" else 12)
+        p.boot.ink(image, 5, 1, 1, 2, 2, LEATHER, -14)
+    elif build in {"rubber", "tall", "padded"}:
+        p.boot.ink(image, 5, 1, 0, 2, 1, LINING, 15)
+
+
+for shoe in FOOTWEAR:
+    register(shoe, constructed_footwear, shoe)
+
+
+def dress_cut(p, name):
+    image, w, h = p.image, p.width, p.height
+    if name in {"panel_skirt", "woven_skirt", "pleated_wool"}:
+        cloth = p.hem if name == "panel_skirt" else p.long
+        cloth.fill(image, PRIMARY, weave=pleats if name != "woven_skirt" else weave)
+        for face in (2, 3, 4, 5):
+            cloth.ink(image, face, 0, 0, w, 1, LEATHER, 3)
+            if name == "woven_skirt":
+                cloth.stencil(image, ["6..66..6", ".66..66.", "6..66..6"], TRIM, side=face, y=cloth.faces[face][3]-4)
+        for leg in p.legs:
+            leg.fill(image, PRIMARY, last=min(p.height-2, 4 if name == "panel_skirt" else 7),
+                     weave=pleats, faces=(0, 2, 3, 4, 5))
+        return
+
+    cloth = p.long if name == "robe_day" else p.hem
+    p.body.fill(image, PRIMARY, weave=weave)
+    for sleeve in p.arms:
+        length = 0 if name == "sun_pleats" else 4 if name in {"boat_dress", "garden_day"} else h-2
+        if length:
+            sleeve.fill(image, PRIMARY, last=length, weave=weave, faces=(0, 2, 3, 4, 5))
+            sleeve.ink(image, 3, 0, length-1, p.limb, 1, LINING, 4)
+    if name == "boat_dress":
+        p.body.ink(image, 3, 1, 0, w-2, 1, SKIN, 3)
+        p.body.ink(image, 3, 1, 1, w-2, 1, LINING, 13)
+    elif name == "sun_pleats":
+        p.body.ink(image, 3, 0, 0, w, 2, SKIN, 0)
+        p.body.ink(image, 5, 0, 0, w, 2, SKIN, -5)
+        for face in (3, 5):
+            for x in (1, w-2):
+                p.body.ink(image, face, x, 0, 1, 2, PRIMARY, 5)
+    elif name == "garden_day":
+        p.body.stencil(image, [".6....6.", "..6666..", "...66..."], LINING)
+    else:
+        p.body.stencil(image, ["....77..", "...77...", "..77....", ".77.....", "77......"], TRIM)
+    for face in (2, 3, 4, 5):
+        p.body.ink(image, face, 0, h-3, w, 1, TRIM if name == "robe_day" else LINING, -6)
+    cloth.fill(image, PRIMARY, weave=pleats if name in ("sun_pleats", "garden_day") else stripes)
+    for face in (2, 3, 4, 5):
+        cloth.ink(image, face, 0, cloth.faces[face][3]-1, w, 1, TRIM, 4)
+    for leg in p.legs:
+        leg.fill(image, PRIMARY, last=min(p.height-2, 7 if name == "robe_day" else 4),
+                 weave=pleats, faces=(0, 2, 3, 4, 5))
+
+
+for item in ("panel_skirt", "woven_skirt", "pleated_wool", "boat_dress", "sun_pleats", "garden_day", "robe_day"):
+    register(item, dress_cut, item)
+
+
+def field_headwear(p, name):
+    image = p.image
+    if name == "naval_cap":
+        p.cap.fill(image, METAL, 24, weave=canvas)
+        p.cap.ink(image, 3, 3, 1, 2, 1, TRIM, 17)
+        for face in (2, 3, 4, 5):
+            p.cap.ink(image, face, 0, 2, 9, 1, LEATHER, -20)
+        Box(156, 51, 7, 1, 4).fill(image, LEATHER, -7)
+    elif name == "fur_cap":
+        p.cap.fill(image, LEATHER, 18, weave=knit)
+        p.cap.ink(image, 3, 1, 0, 6, 2, LINING, 13)
+        head = Box(0, 0, 8, 8, 8)
+        for face in (2, 4, 5):
+            head.ink(image, face, 1, 2, 6, 3, LEATHER, 8)
+            head.ink(image, face, 2, 4, 4, 1, LINING, 4)
+    elif name == "visor_helmet":
+        accessory(p, "crew_helmet")
+        visor = Box(232, 52, 8, 3, 2)
+        visor.fill(image, LEATHER, -9)
+        visor.stencil(image, ["56666665", ".555555.", "44444444"], LINING)
+    elif name == "headband":
+        head = Box(32, 0, 8, 8, 8)
+        for face in (2, 3, 4, 5):
+            head.ink(image, face, 0, 2, 8, 1, TRIM, -12)
+        head.ink(image, 5, 6, 3, 1, 2, TRIM, -15)
+    elif name == "bill":
+        Box(156, 51, 7, 1, 4).fill(image, LEATHER, 2)
+
+
+for item in ("naval_cap", "fur_cap", "visor_helmet", "headband", "bill"):
+    register("field_" + item, field_headwear, item)
+
+add_civilian_recipes(outfit, pool, OUTFITS, TILES)
+
+
 def export():
     ASSETS.mkdir(parents=True, exist_ok=True)
     atlas = Image.new("RGBA", (WIDTH*4, 2*HEIGHT*((len(TILES)+3)//4)))
@@ -711,6 +1317,9 @@ def export():
     used = {name for o in OUTFITS.values() for name in o["parts"] + o.get("accessories", [])}
     assert used <= TILES.keys(), used - TILES.keys()
     (ASSETS/"wardrobe.json").write_text(json.dumps(manifest, indent=2)+"\n", encoding="utf-8")
+    field = field_outfits(TILES)
+    (ASSETS/"field-outfits.json").write_text("[\n" + ",\n".join("  " + json.dumps(r) for r in field) +
+                                            "\n]\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

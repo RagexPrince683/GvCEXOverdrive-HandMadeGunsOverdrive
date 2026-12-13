@@ -368,6 +368,7 @@ public final class MilitaryConfig {
         factionFoundingCost = config.getInt("foundingCost", "Military.PlayerFactions", 0, 0, 1000000,
                 "Coins required to found a faction. Zero permits founding without a fee.");
         diagnostics = config.getBoolean("debugLogging", "Military.Diagnostics", false, "Log occupation changes and recruitment transactions.");
+        FieldAppearance.load(config);
     }
 
     private static boolean validDenominations(int[] values) {

@@ -9,7 +9,7 @@ import java.awt.image.BufferedImage;
 final class NpcHair {
     private static final int V = 16;
     private final ModelRenderer lock, bun, pony, sweep;
-    private final ModelRenderer waves, shoulder, frontLock, secondLock, plait, ponyLength;
+    private final ModelRenderer waves, shoulder, frontLock, secondLock, plait, ponyLength, hoodWaves, hoodShoulder, hoodPony;
 
     NpcHair(ModelBiped model) {
         this(model, false);
@@ -26,6 +26,9 @@ final class NpcHair {
         shoulder = drape(model, 94, -3, -.55F, 1.6F, 6, child ? 4 : 6, 2);
         plait = drape(model, 110, 2.95F, -.4F, -3.65F, 1, child ? 5 : 9, 1);
         ponyLength = drape(model, 114, -.9F, -.6F, 2.85F, 2, child ? 5 : 8, 1);
+        hoodWaves = overHood(model, 64, -3.5F, 7, 7, 2);
+        hoodShoulder = overHood(model, 94, -3F, 6, 5, 2);
+        hoodPony = overHood(model, 114, -.9F, 2, 6, 1);
     }
 
     private static ModelRenderer add(ModelBiped model, int u, float x, float y, float z, int width, int height, int depth) {
@@ -42,7 +45,14 @@ final class NpcHair {
         return part;
     }
 
-    void style(int cut, boolean female, boolean child, boolean covered, boolean service, boolean bodyHair) {
+    private static ModelRenderer overHood(ModelBiped model, int u, float x, int width, int height, int depth) {
+        ModelRenderer part = drape(model, u, x, 0, 0, width, height, depth);
+        part.setRotationPoint(0, -.55F, 5.35F - depth);
+        part.rotateAngleX = -.22F;
+        return part;
+    }
+
+    void style(int cut, boolean female, boolean child, boolean covered, boolean service, boolean bodyHair, boolean loweredHood) {
         // Adult female cuts use the skin layers. Service cuts use their compact versions.
         if (female && !child) cut = -1;
         lock.showModel = !covered && female && (cut == 0 || cut == 3 || cut == 4);
@@ -50,12 +60,15 @@ final class NpcHair {
         pony.showModel = !covered && !service && female && cut == 6;
         sweep.showModel = !covered && !service && !female && (cut == 2 || cut == 3 || cut == 4);
         boolean drape = !covered && !service && female && bodyHair;
-        waves.showModel = drape && cut == 4;
-        shoulder.showModel = drape && cut == 3;
+        waves.showModel = drape && cut == 4 && !loweredHood;
+        shoulder.showModel = drape && cut == 3 && !loweredHood;
         frontLock.showModel = drape && cut == 4;
         secondLock.showModel = drape && (cut == 3 || cut == 4);
         plait.showModel = drape && cut == 7;
-        ponyLength.showModel = drape && cut == 6;
+        ponyLength.showModel = drape && cut == 6 && !loweredHood;
+        hoodWaves.showModel = drape && cut == 4 && loweredHood;
+        hoodShoulder.showModel = drape && cut == 3 && loweredHood;
+        hoodPony.showModel = drape && cut == 6 && loweredHood;
     }
 
     static void texture(BufferedImage sprite, int hair, int tie) {

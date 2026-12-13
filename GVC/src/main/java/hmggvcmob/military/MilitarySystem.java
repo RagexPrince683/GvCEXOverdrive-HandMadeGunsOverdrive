@@ -57,6 +57,7 @@ public final class MilitarySystem implements IGuiHandler {
         MilitarySupplies.registerItems();
         MilitaryMaterials.register();
         TerritoryAtlas.register();
+        NpcSpawnEgg.register();
         FactionStandard.register();
         cpw.mods.fml.common.registry.GameRegistry.registerItem(new ItemStructurePlan(), "structure_plan");
         FieldManualItem.register("FieldManual", "gvco_field_manual", GVCMobPlus.tabgvcm, net.minecraft.init.Items.paper,

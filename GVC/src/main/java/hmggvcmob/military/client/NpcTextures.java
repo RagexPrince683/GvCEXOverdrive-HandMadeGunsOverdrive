@@ -3,6 +3,7 @@ package hmggvcmob.military.client;
 import hmggvcmob.military.EntityCivilian;
 import hmggvcmob.military.EntityMilitaryTrader;
 import hmggvcmob.military.EntityMilitaryUnit;
+import hmggvcmob.military.FieldAppearance;
 import hmggvcmob.military.NpcAppearance;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -54,7 +55,7 @@ final class NpcTextures implements IResourceManagerReloadListener {
 
     Person resident(EntityCivilian npc) {
         return person(npc, npc.faction(), npc.faction(), npc.occupation(), npc.wardrobeContext(),
-                npc.category(), npc.face(), npc.appearanceDetails(), -1, 0, 0, true);
+                npc.category(), npc.face(), npc.appearanceDetails(), -1, 0, 0, true, 0);
     }
 
     Person trader(EntityMilitaryTrader npc) {
@@ -66,7 +67,7 @@ final class NpcTextures implements IResourceManagerReloadListener {
                 : "medical".equals(role) ? Wardrobe.MEDICAL : "weapons".equals(role) || "ammunition".equals(role)
                 ? Wardrobe.ARMORER : Wardrobe.RECRUITMENT;
         return person(npc, faction, origin, merchant ? "shopkeeper" : role, npc.wardrobeContext(),
-                npc.femaleAppearance() ? 1 : 0, npc.appearance(), npc.appearanceDetails(), coat, 0, 0, false);
+                npc.femaleAppearance() ? 1 : 0, npc.appearance(), npc.appearanceDetails(), coat, 0, 0, false, 0);
     }
 
     Person service(EntityLiving npc, String faction, String style, int role, int tint) {
@@ -82,19 +83,23 @@ final class NpcTextures implements IResourceManagerReloadListener {
             category = unit.femaleAppearance() ? 1 : 0;
             rank = unit.appearanceRank();
         }
-        return person(npc, faction, style, "", context, category, face, details, role, rank, tint, false);
+        int selection = npc.getDataWatcher().getWatchableObjectInt(FieldAppearance.WATCHER);
+        if (selection == 0 && npc instanceof EntityMilitaryUnit && ((EntityMilitaryUnit)npc).usesPreviewPalette()) {
+            selection = FieldAppearance.select(style, context, role, rank, 1);
+        }
+        return person(npc, faction, style, "", context, category, face, details, role, rank, tint, false, selection);
     }
 
     private Person person(EntityLiving npc, String faction, String style, String occupation, int context,
-                          int category, int face, int details, int role, int rank, int tint, boolean allowSlim) {
+                          int category, int face, int details, int role, int rank, int tint, boolean allowSlim, int selection) {
         Person cached = people.get(npc);
         if (cached != null && cached.context == context && cached.category == category && cached.face == face
                 && cached.details == details && cached.role == role && cached.rank == rank
-                && cached.tint == tint && cached.faction.equals(faction)
+                && cached.selection == selection && cached.tint == tint && cached.faction.equals(faction)
                 && cached.style.equals(style) && cached.occupation.equals(occupation)) return cached;
         Wardrobe.Look look = role < 0 ? wardrobe.resident(style, occupation, category, context, allowSlim)
-                : wardrobe.service(style, role, context);
-        Person person = new Person(context, category, face, details, role, rank, tint, faction, style, occupation, look);
+                : wardrobe.field(style, role, context, selection);
+        Person person = new Person(context, category, face, details, role, rank, tint, faction, style, occupation, look, selection);
         people.put(npc, person);
         return person;
     }
@@ -108,12 +113,21 @@ final class NpcTextures implements IResourceManagerReloadListener {
     private BufferedImage paint(Person person) {
         BufferedImage sprite = new BufferedImage(NpcClothing.WIDTH, NpcClothing.HEIGHT, BufferedImage.TYPE_INT_ARGB);
         boolean child = person.category >= 2;
-        NpcPortrait portrait = new NpcPortrait(person.category, person.face, person.details, person.role >= 0, person.flair);
+        NpcPortrait portrait = new NpcPortrait(person.category, person.face, person.details & ~7 | person.hairCut,
+                person.role >= 0, person.flair);
         int skin = person.pig ? CinderPortrait.hide(person.details) : portrait.skin;
+        FieldAppearance.Face covering = FieldAppearance.face(person.look.field);
+        String loweredMask = "field_" + covering.name().toLowerCase(java.util.Locale.ROOT);
         compose(sprite, "body", person.look.colors, skin, child);
-        for (String piece : person.look.pieces) compose(sprite, piece, person.look.colors, skin, child);
+        for (String piece : person.look.pieces) {
+            String cut = person.category == 1 && piece.equals(loweredMask) && tiles.containsKey(piece + "_low") ? piece + "_low" : piece;
+            compose(sprite, cut, person.look.colors, skin, child);
+        }
         if (person.pig) CinderPortrait.paint(sprite, person.category == 1, person.face, person.details);
-        else if (NpcPortrait.valid(portraits)) portrait.paint(sprite, portraits, person.look.head == 2 || person.look.head == 3);
+        else if (NpcPortrait.valid(portraits)) portrait.paint(sprite, portraits, person.look.head == 2 || person.look.head == 3
+                || person.look.head == 7 || person.look.head == 8 || person.look.head == 9 || person.look.head == 10
+                || covering == FieldAppearance.Face.BALACLAVA,
+                person.look.hoodDown && (!child || person.look.head == 0 && !person.look.pack));
         if (person.role >= 0) badge(sprite, person);
         if (person.category == 1 && !person.pig) NpcChest.texture(sprite);
         if (person.look.slim) NpcClothing.slimArms(sprite);
@@ -207,13 +221,13 @@ final class NpcTextures implements IResourceManagerReloadListener {
     }
 
     static final class Person {
-        final int context, category, face, details, role, rank, tint, anatomy, flair;
+        final int context, category, face, details, role, rank, tint, anatomy, flair, selection, hairCut;
         final String faction, style, occupation, key;
         final Wardrobe.Look look;
         final boolean pig;
 
         Person(int context, int category, int face, int details, int role, int rank, int tint, String faction,
-               String style, String occupation, Wardrobe.Look look) {
+               String style, String occupation, Wardrobe.Look look, int selection) {
             this.context = context;
             this.category = category;
             this.face = face;
@@ -225,9 +239,13 @@ final class NpcTextures implements IResourceManagerReloadListener {
             this.style = style;
             this.occupation = occupation;
             this.look = look;
+            this.selection = selection;
             pig = "cinder_raiders".equals(style) || "cinder_raiders".equals(faction);
             anatomy = (details & 1) | ((category == 1 ? details >>> 2 & 1 : 1 ^ details >>> 2 & 1) << 1);
             flair = pig ? 0 : NpcPortrait.flair(category, role >= 0, context);
+            int originalCut = details & 7;
+            hairCut = category == 3 && look.pack && (originalCut == 3 || originalCut == 4 || originalCut == 6)
+                    ? 7 : originalCut;
             key = look.key + "/" + category + "/" + face + "/" + details + "/" + flair + "/" + anatomy
                     + (role < 0 ? "" : "/" + faction + "/" + role + "/" + rank + "/" + tint);
         }

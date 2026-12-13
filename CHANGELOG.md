@@ -310,3 +310,17 @@ Compose civilian clothing from independent garment, footwear and accessory art. 
 Give each military faction distinct field, crew, service and cold-weather clothing with miniature heraldry. Show existing rank and specialist differences on the uniform. Cinder Raiders use living pigman faces, snouts and ears that move with the head, and foundry-inspired uniforms. Legacy human infantry use the same wardrobe system.
 
 Save regional wardrobe context and synchronize it to observers. Existing residents retain their culture under occupation. Save migration preserves entity identity and gameplay equipment.
+
+2026-12-12 18:56 ? Diversify faction field clothing and add NPC spawn eggs
+
+Lower the swept civilian hairline and extend temple coverage. Fit girls' longer rear hair over lowered hoods and use a front plait with daypacks. Continue adult hair markings over lowered hood fabric.
+
+Select and save faction-specific field outfits, independent garment cuts, protective equipment and accessories. Give the Insurgency a broader civilian and surplus wardrobe and the Free Company personalized commercial gear. Adjust selection by assignment, rank, experience and climate. Preserve Cinder Raider anatomy, equipment behavior and the civilian wardrobe.
+
+Add creative spawn eggs for military presets, civilians and traders. Egg-placed civilians and traders persist independently of settlement population and service records.
+
+2026-12-13 00:57 — Give GVCO cultures distinct civilian wardrobes and military uniforms
+
+Add regional civilian outfits for farms, rail yards, markets, ports and towns, with separate child clothing. Tailor military outfits as complete combinations of garments and footwear. Standing armies retain recognizable issued uniforms, while regional forces, the Insurgency and the Free Company use clothing suited to their supply and institutions. Officers and vehicle crews use distinct cuts where their duties warrant it. Preserve Cinder faces, snouts, ears and tusks.
+
+Fit cloth masks, gaiters, balaclavas and respirators to the portrait's eye height. Refine headwear, sleeve and footwear shapes, split coat panels and hair layers. Keep the previous portrait and wardrobe context when converting saved military appearances to the new outfit format. Record and synchronize the selected outfit and cosmetic equipment independently of gameplay armor.

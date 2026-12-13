@@ -49,7 +49,8 @@ public final class RenderCivilian extends RenderLiving {
             NpcTextures.Person person = NpcTextures.INSTANCE.resident((EntityCivilian)entity);
             chest.showModel = person.category == 1 && !person.pig
                     && !person.look.pieces.contains("one_piece") && !person.look.pieces.contains("two_piece");
-            clothes.outfit(person.look, isRiding, false, false, false, false, person.pig, person.anatomy, person.flair);
+            clothes.outfit(person.look, isRiding, false, false, false, false, person.pig,
+                    person.anatomy, person.flair, person.category == 1);
             super.render(entity, time, stride, age, yaw, pitch, scale);
         }
     }
@@ -85,8 +86,10 @@ public final class RenderCivilian extends RenderLiving {
         @Override public void render(Entity entity, float time, float stride, float age, float yaw, float pitch, float scale) {
             isChild = false;
             NpcTextures.Person person = NpcTextures.INSTANCE.resident((EntityCivilian)entity);
-            clothes.outfit(person.look, isRiding, false, false, false, false, person.pig, person.anatomy, person.flair);
-            hair.style(person.details & 7, person.category == 3, true, person.look.head != 0 || person.pig, false, true);
+            clothes.outfit(person.look, isRiding, false, false, false, false, person.pig,
+                    person.anatomy, person.flair, person.category == 3);
+            hair.style(person.hairCut, person.category == 3, true, person.look.head != 0 || person.pig, false, true,
+                    person.look.hoodDown);
             super.render(entity, time, stride, age, yaw, pitch, scale);
         }
 

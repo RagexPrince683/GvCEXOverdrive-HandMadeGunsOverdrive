@@ -76,10 +76,10 @@ public final class RenderMilitaryUnit extends RenderInfantry {
             EntityLiving living = (EntityLiving)entity;
             NpcTextures.Person person = renderer.person(living);
             boolean armor = living.getEquipmentInSlot(3) != null;
-            chest.showModel = person.category == 1 && !armor && !person.pig;
+            chest.showModel = person.category == 1 && !armor && !person.pig && !NpcClothing.hasChestPanel(person.look);
             clothes.outfit(person.look, isRiding, armor, living.getEquipmentInSlot(2) != null,
                     living.getEquipmentInSlot(1) != null, living.getEquipmentInSlot(4) != null,
-                    person.pig, person.anatomy, person.flair);
+                    person.pig, person.anatomy, person.flair, person.category == 1);
             super.render(entity, time, stride, age, yaw, pitch, scale);
         }
     }

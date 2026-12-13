@@ -1552,3 +1552,14 @@ tile.gvc.architecture.shop_compressor.name=Shop Compressor
 tile.gvc.architecture.roller_table.name=Roller Table
 tile.gvc.architecture.vent_hood.name=Exhaust Hood
 tile.gvc.architecture.electrical_cabinet.name=Electrical Cabinet
+
+gvc.spawn_egg.name=Spawn %s %s
+gvc.spawn_egg.man=Civilian Man
+gvc.spawn_egg.woman=Civilian Woman
+gvc.spawn_egg.boy=Civilian Boy
+gvc.spawn_egg.girl=Civilian Girl
+item.military_unit_egg.name=Military Unit Spawn Egg
+item.civilian_egg.name=Civilian Spawn Egg
+item.military_trader_egg.name=Military Trader Spawn Egg
+gvc.military.gui.role.medical=Medic
+gvc.military.gui.role.logistics=Logistics Officer

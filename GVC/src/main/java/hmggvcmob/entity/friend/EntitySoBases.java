@@ -22,6 +22,7 @@ import handmadevehicle.entity.prefab.Prefab_Seat;
 //import handmadevehicle.entity.prefab.Prefab_Vehicle_Base;
 import hmggvcmob.GVCMobPlus;
 import hmggvcmob.military.NpcAppearance;
+import hmggvcmob.military.FieldAppearance;
 import hmggvcmob.ai.newai.AIAttackEntityByGun;
 import hmggvcmob.ai.newai.AIAttackEntityByTank;
 import hmggvcmob.ai.newai.AIAttackManager;
@@ -114,6 +115,7 @@ public abstract class EntitySoBases extends EntityCreature implements INpc ,  IF
 	protected void entityInit() {
 		super.entityInit();
         dataWatcher.addObject(NpcAppearance.SERVICE_WATCHER, 0);
+        dataWatcher.addObject(FieldAppearance.WATCHER, 0);
 	}
 	
     public void readEntityFromNBT(NBTTagCompound p_70037_1_)
@@ -121,6 +123,7 @@ public abstract class EntitySoBases extends EntityCreature implements INpc ,  IF
         super.readEntityFromNBT(p_70037_1_);
         dataWatcher.updateObject(NpcAppearance.SERVICE_WATCHER,
                 p_70037_1_.getInteger(NpcAppearance.TAG));
+        dataWatcher.updateObject(FieldAppearance.WATCHER, FieldAppearance.saved(p_70037_1_.getInteger(FieldAppearance.TAG)));
 	    this.moveToPositionMng.getMoveToPos().set(this.posX,this.posY
 			    ,this.posZ);
 		seatID = p_70037_1_.getInteger("seatID");
@@ -132,6 +135,7 @@ public abstract class EntitySoBases extends EntityCreature implements INpc ,  IF
         super.writeEntityToNBT(p_70014_1_);
         p_70014_1_.setInteger(NpcAppearance.TAG,
                 NpcAppearance.serviceContext(this));
+        p_70014_1_.setInteger(FieldAppearance.TAG, dataWatcher.getWatchableObjectInt(FieldAppearance.WATCHER));
 	    p_70014_1_.setBoolean("canDespawn",canDespawn);
 		p_70014_1_.setInteger("seatID", seatID);
 		PlatoonOBJ.save(this, p_70014_1_);

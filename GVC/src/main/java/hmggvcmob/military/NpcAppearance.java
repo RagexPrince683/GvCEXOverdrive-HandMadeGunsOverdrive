@@ -38,7 +38,9 @@ public final class NpcAppearance {
     }
 
     private static int at(World world, int x, int y, int z, UUID person, UUID settlement, String layout) {
-        BiomeGenBase biome = world.getWorldChunkManager().getBiomeGenAt(x, z);
+        BiomeGenBase biome = world.getChunkProvider().chunkExists(x >> 4, z >> 4)
+                ? world.getBiomeGenForCoords(x, z)
+                : world.getWorldChunkManager().getBiomeGenAt(x, z);
         String kind = MilitarySites.classify(biome);
         float temperature = biome == null ? .7F : biome.getFloatTemperature(x, y, z);
         boolean coast = "coast".equals(kind) || "ocean".equals(kind);
@@ -78,11 +80,19 @@ public final class NpcAppearance {
     }
 
     public static void initializeService(EntityLiving entity) {
-        if (!entity.worldObj.isRemote && serviceContext(entity) == 0) {
+        if (entity.worldObj.isRemote) return;
+        if (serviceContext(entity) == 0) {
             entity.getDataWatcher().updateObject(SERVICE_WATCHER, at(entity.worldObj,
                     MathHelper.floor_double(entity.posX), MathHelper.floor_double(entity.posY),
-                    MathHelper.floor_double(entity.posZ), entity.getUniqueID(), null, "FORWARD_BASE"));
+                    MathHelper.floor_double(entity.posZ), entity.getUniqueID(), null,
+                    entity instanceof EntityMilitaryUnit ? "" : "FORWARD_BASE"));
         }
+        FieldAppearance.initializeLegacy(entity, serviceContext(entity));
+    }
+
+    static int atPosition(EntityLiving entity) {
+        return at(entity.worldObj, MathHelper.floor_double(entity.posX), MathHelper.floor_double(entity.posY),
+                MathHelper.floor_double(entity.posZ), entity.getUniqueID(), null, "");
     }
 
     public static int legacyDetails(int context) {

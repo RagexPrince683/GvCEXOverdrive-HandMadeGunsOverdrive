@@ -3,6 +3,11 @@ package hmggvcmob.military.client;
 import static hmggvcmob.military.NpcAppearance.*;
 
 import com.google.gson.Gson;
+import hmggvcmob.military.FieldAppearance;
+import hmggvcmob.military.FieldWardrobes;
+import hmggvcmob.military.FieldAppearance.Hat;
+import hmggvcmob.military.FieldAppearance.Top;
+import hmggvcmob.military.FieldAppearance.Kit;
 import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.util.ResourceLocation;
 
@@ -57,6 +62,9 @@ final class Wardrobe {
             }
             requireTiles(outfit.parts);
             if (outfit.accessories != null) requireTiles(outfit.accessories);
+            if (outfit.mens != null && !outfits.containsKey(outfit.mens)) {
+                throw new IOException("Unknown men's outfit " + outfit.mens);
+            }
         }
         for (Culture culture : cultures.values()) {
             if (culture.colors.length == 0) throw new IOException("A faction needs at least one clothing palette");
@@ -98,11 +106,22 @@ final class Wardrobe {
         if (adult && work != null && draw(context, 29, 100) < profile.workWeight) {
             recipe = choose(work, context, 31, profile.workWeight >= 90 ? 0 : local);
         }
+        String culturalKey = "culture." + faction + ".";
+        String activity = job.equals("resident") ? place : job;
+        String[] cut = pools.get(culturalKey + activity + "." + group + "." + weather);
+        if (cut == null && adult) cut = pools.get(culturalKey + activity + ".adults." + weather);
+        if (cut == null && work == null) cut = pools.get(culturalKey + group + "." + weather);
+        if (cut == null && adult && work == null) cut = pools.get(culturalKey + "adults." + weather);
+        if (cut != null) recipe = choose(cut, context, 51, local);
         if (adult && "resident".equals(job) && coast(context) && ("temperate".equals(weather) || "tropical".equals(weather))
                 && draw(context, 16, 100) < profile.beachWeight) {
             recipe = choose(pools.get(female ? "beach.women" : "beach"), context, 25, local);
         }
         Outfit outfit = outfits.get(recipe);
+        if (adult && !female && outfit.mens != null) {
+            recipe = outfit.mens;
+            outfit = outfits.get(recipe);
+        }
         boolean issued = work != null && profile.workWeight >= 90 && Arrays.asList(work).contains(recipe);
         String[] colors = outfit.palette == null ? profile.colors : palettes.get(outfit.palette);
         int pigment = draw(context, 33, colors.length);
@@ -115,7 +134,9 @@ final class Wardrobe {
         if (extra.equals("cap") || extra.equals("beanie")) head = 1;
         else if (extra.equals("straw_hat")) head = 4;
         boolean slim = allowSlim && adult && draw(context, 40, 100) < (female ? 60 : 20);
-        return new Look(pieces, colors[paletteIndex], outfit.hem, head, outfit.flags, extra, slim);
+        String flags = extra.equals("daypack") ? outfit.flags + " pack" : outfit.flags;
+        String footwear = outfit.footwear == null ? "" : outfit.footwear;
+        return new Look(pieces, colors[paletteIndex], outfit.hem, head, flags, footwear, slim, 0, recipe);
     }
 
     Look service(String faction, int role, int context) {
@@ -175,6 +196,192 @@ final class Wardrobe {
         return new Look(pieces, palette, 0, head, flags, "", false);
     }
 
+    Look field(String faction, int role, int context, int selection) {
+        if (FieldAppearance.current(selection)) {
+            FieldWardrobes.Outfit outfit = FieldWardrobes.outfit(FieldAppearance.outfitId(selection));
+            boolean temporaryCrew = role == 4 && !"crew".equals(outfit.assignment);
+            int bits = temporaryCrew ? FieldAppearance.select(faction, context, 4, 0, 0) : selection;
+            if (temporaryCrew) outfit = FieldWardrobes.outfit(FieldAppearance.outfitId(bits));
+            if (tiles.keySet().containsAll(outfit.pieces)) return culturalUniform(faction, role, context, bits, outfit);
+            return service(faction, role, context);
+        }
+        // An older resource pack can still supply its previous service wardrobe.
+        if (!FieldAppearance.selected(selection) || FieldAppearance.dress(selection) || role == 4
+                || "cinder_raiders".equals(faction) || !tiles.containsKey("field_carrier")) {
+            return service(faction, role, context);
+        }
+        Uniform uniform = uniforms.getOrDefault(faction, uniforms.get("free_company"));
+        String weather = weather(context);
+        Top top = FieldAppearance.top(selection);
+        Hat hat = FieldAppearance.hat(selection);
+        Kit kit = FieldAppearance.kit(selection);
+        int extras = FieldAppearance.extras(selection);
+        boolean cold = climate(context) == COLD;
+        List<String> pieces = new ArrayList<>();
+        String[] tops = {uniform.field, uniform.light, "field_civil_jacket", "hoodie", "knit", "field_surplus_jacket",
+                "field_tactical_shirt", "field_softshell", "field_regional_shirt", uniform.winter};
+        String[] pants = {"field_trousers", "field_light_trousers", "cargo", "jeans", "chinos",
+                "field_surplus_pants", "field_combat_pants"};
+        pieces.add(tops[top.ordinal()]);
+        pieces.add(pants[FieldAppearance.pants(selection).ordinal()]);
+        pieces.add(cold ? "field_insulated_boots" : "field_boots");
+        String flags = top == Top.PARKA ? "boot parka" : "boot";
+        if (hat != Hat.HOOD && (top == Top.HOODIE || top == Top.PARKA || top == Top.SOFTSHELL)) {
+            pieces.add("field_lowered_hood");
+            flags += " hood";
+        }
+        if (kit != Kit.NONE) pieces.add(kit == Kit.ISSUED ? uniform.kit : "field_" + name(kit));
+        if (role == 3) pieces.add("garrison_band");
+        if (role == VETERAN) pieces.add("service_stripe");
+        if ((extras & FieldAppearance.GLOVES) != 0) pieces.add("field_gloves");
+        if ((extras & FieldAppearance.PACK) != 0) {
+            pieces.add("field_pack");
+            flags += " pack";
+        }
+        if ((extras & FieldAppearance.RADIO) != 0) pieces.add("field_radio");
+
+        String issued = climate(context) == ARID ? uniform.desert : uniform.head;
+        String[] hats = {"", issued, "field_patrol_cap", "field_beret", "helmet", "field_high_cut",
+                "field_boonie", "field_baseball_cap", "field_head_wrap", "winter_hood", "watch_cap", "field_winter_helmet"};
+        int[] heads = {0, issued.equals("desert_wrap") || issued.endsWith("_cap") || issued.endsWith("_hat") ? 1 : 2,
+                5, 6, 2, 7, 4, 5, 8, 3, 1, 2};
+        if (hat != Hat.NONE) pieces.add(hats[hat.ordinal()]);
+        int head = heads[hat.ordinal()];
+        if ((extras & FieldAppearance.HEADSET) != 0) pieces.add("field_headset");
+        if ((extras & FieldAppearance.GOGGLES) != 0) pieces.add("field_goggles");
+        switch (FieldAppearance.face(selection)) {
+            case NONE: break;
+            case SCARF:
+                if (top == Top.PARKA) pieces.add("field_neck_wrap");
+                else {
+                    pieces.add("field_scarf");
+                    flags += " scarf";
+                }
+                break;
+            default:
+                FieldAppearance.Face covering = FieldAppearance.face(selection);
+                pieces.add("field_" + name(covering));
+                if (hasNeckDrape(covering)) flags += " scarf";
+        }
+        String palette = fieldPalette(faction, uniform.colors.getOrDefault(weather, uniform.colors.get("temperate")),
+                selection, climate(context));
+        return new Look(pieces, palette, 0, head, flags, "", false, selection);
+    }
+
+    private Look culturalUniform(String faction, int role, int context, int bits, FieldWardrobes.Outfit outfit) {
+        Uniform uniform = uniforms.getOrDefault(faction, uniforms.get("free_company"));
+        Hat hat = FieldAppearance.hat(bits);
+        Kit kit = FieldAppearance.kit(bits);
+        int extras = FieldAppearance.extras(bits);
+        List<String> pieces = new ArrayList<>(outfit.pieces);
+        String flags = outfit.flags;
+        if (flags.contains("hood") && hat != Hat.HOOD) pieces.add("field_lowered_hood");
+        if (kit != Kit.NONE) pieces.add(kit == Kit.ISSUED ? uniform.kit : "field_" + name(kit));
+        if (role == VETERAN) pieces.add("service_stripe");
+        if ((extras & FieldAppearance.GLOVES) != 0) pieces.add("field_gloves");
+        if ((extras & FieldAppearance.PACK) != 0) {
+            pieces.add("field_pack");
+            flags += " pack";
+        }
+        if ((extras & FieldAppearance.RADIO) != 0) pieces.add("field_radio");
+        if ((extras & FieldAppearance.HEADSET) != 0) pieces.add("field_headset");
+        if ((extras & FieldAppearance.GOGGLES) != 0) pieces.add("field_goggles");
+        boolean pig = "cinder_raiders".equals(faction);
+        String issued = climate(context) == ARID ? uniform.desert : uniform.head;
+        if ("desert_wrap".equals(issued)) issued = "field_head_wrap";
+        int head;
+        switch (hat) {
+            case NONE:
+                head = 0;
+                if ("insurgency".equals(faction) && draw(context, 219, 5) == 0) pieces.add("field_headband");
+                break;
+            case ISSUED:
+                head = issued.equals("field_head_wrap") ? 8
+                        : issued.endsWith("_cap") ? 1 : issued.endsWith("_hat") ? 5 : 2;
+                pieces.add(issued);
+                if (head == 5) pieces.add("field_bill");
+                break;
+            case PATROL: head = 5; pieces.add("field_patrol_cap"); break;
+            case BERET: head = 6; pieces.add("field_beret"); break;
+            case HELMET: head = 2; pieces.add("helmet"); break;
+            case HIGH_CUT: head = 7; pieces.add("field_high_cut"); break;
+            case BOONIE: head = 4; pieces.add("field_boonie"); break;
+            case BASEBALL: head = 5; pieces.add("field_baseball_cap"); break;
+            case WRAP: head = 8; pieces.add("field_head_wrap"); break;
+            case HOOD: head = 3; pieces.add("winter_hood"); break;
+            case KNIT: head = 1; pieces.add("watch_cap"); break;
+            case WINTER_HELMET: head = 2; pieces.add("field_winter_helmet"); break;
+            case NAVAL: head = 9; pieces.add("field_naval_cap"); break;
+            case FUR: head = 1; pieces.add("field_fur_cap"); break;
+            case CREW: head = pig ? 1 : 2; pieces.add(pig ? "cinder_crew" : "crew_helmet"); break;
+            case VISOR: head = 10; pieces.add("field_visor_helmet"); break;
+            default: throw new IllegalStateException(hat.name());
+        }
+        FieldAppearance.Face covering = FieldAppearance.face(bits);
+        if (covering == FieldAppearance.Face.SCARF) {
+            pieces.add("field_scarf");
+            flags += " scarf";
+        } else if (covering != FieldAppearance.Face.NONE) {
+            pieces.add("field_" + name(covering));
+            if (hasNeckDrape(covering)) flags += " scarf";
+        }
+        String weather = weather(context);
+        String palette = uniform.colors.getOrDefault(weather, uniform.colors.get("temperate"));
+        return new Look(pieces, tailoredPalette(faction, palette, bits, outfit), outfit.hem, head, flags,
+                outfit.footwear, false, bits, outfit.name);
+    }
+
+    private static String tailoredPalette(String faction, String palette, int bits, FieldWardrobes.Outfit outfit) {
+        int pigment = FieldAppearance.pigment(bits);
+        if (pigment == 0 && !"jeans".equals(outfit.pieces.get(1))) return palette;
+        String[] channels = palette.split(" ");
+        String[] assembly = {"80754d", "58696c", "756445", "524557", "875748", "6d7158", "5d6f85"};
+        String[] commercial = {"576469", "465861", "967b65", "62756b", "61666c", "687078", "777056"};
+        String[] fabric = faction.equals("insurgency") ? assembly : commercial;
+        if (pigment != 0) {
+            channels[0] = blend(channels[0], fabric[pigment - 1], 12);
+            channels[1] = blend(channels[1], fabric[(pigment + 2) % fabric.length], 6);
+        }
+        if ("jeans".equals(outfit.pieces.get(1))) channels[1] = blend(channels[1], "43556d", 14);
+        return String.join(" ", channels);
+    }
+
+    private static String name(Enum<?> value) { return value.name().toLowerCase(java.util.Locale.ROOT); }
+
+    private static boolean hasNeckDrape(FieldAppearance.Face covering) {
+        return covering == FieldAppearance.Face.FACE_SCARF || covering == FieldAppearance.Face.DUST_WRAP
+                || covering == FieldAppearance.Face.GAITER;
+    }
+
+    private static String fieldPalette(String faction, String issued, int selection, int climate) {
+        int pigment = FieldAppearance.pigment(selection);
+        if (pigment == 0) return issued;
+        String[] paint = issued.split(" ");
+        String[] assembly = {"785342", "686c54", "576161", "776854", "6b4e49", "7d765b", "665f70"};
+        String[] contractor = {"49575b", "70776b", "87745c", "4f6974", "5e6268", "526052", "726455"};
+        String[] local = {"6d7360", "7e7055", "5f6255", "888067", "615a51", "576d6a", "756761"};
+        String[] fabric = "insurgency".equals(faction) ? assembly : "free_company".equals(faction) ? contractor : local;
+        Top top = FieldAppearance.top(selection);
+        if (top != Top.PARKA && top != Top.ISSUED && top != Top.LIGHT) {
+            paint[0] = blend(paint[0], fabric[pigment - 1], climate == ARID || climate == COLD ? 8 : 12);
+        }
+        switch (FieldAppearance.pants(selection)) {
+            case JEANS: paint[1] = blend("384a60", paint[1], 3); break;
+            case CHINOS: paint[1] = blend("82745c", paint[1], 4); break;
+            case CARGO: case SURPLUS: case COMBAT:
+                paint[1] = blend(paint[1], fabric[(pigment + 3) % fabric.length], 8);
+                break;
+            default: break;
+        }
+        return String.join(" ", paint);
+    }
+
+    private static String blend(String base, String alternate, int amount) {
+        int color = NpcClothing.tint(0xff000000 | Integer.parseInt(base, 16),
+                Integer.parseInt(alternate, 16), amount);
+        return Integer.toHexString(color).substring(2);
+    }
+
     static boolean serviceDress(int role) {
         return role == 1 || role == QUARTERMASTER || role == RECRUITMENT || role == MEDICAL || role == ARMORER;
     }
@@ -191,7 +398,7 @@ final class Wardrobe {
 
     private static final class Outfit {
         String[] parts, accessories;
-        String palette, flags = "";
+        String palette, footwear, mens, flags = "";
         int hem, head;
     }
 
@@ -209,25 +416,37 @@ final class Wardrobe {
     static final class Look {
         final List<String> pieces;
         final int[] colors;
-        final int hem, head;
+        final int hem, head, field;
         final boolean scarf, hoodDown, parka, pack, boot, slim;
-        final String key;
+        final String key, direction, footwear;
 
         Look(List<String> pieces, String colors, int hem, int head, String flags, String accessory, boolean slim) {
+            this(pieces, colors, hem, head, flags, accessory, slim, 0);
+        }
+
+        Look(List<String> pieces, String colors, int hem, int head, String flags, String accessory, boolean slim, int field) {
+            this(pieces, colors, hem, head, flags, accessory, slim, field, "");
+        }
+
+        Look(List<String> pieces, String colors, int hem, int head, String flags, String accessory, boolean slim,
+             int field, String direction) {
             this.pieces = pieces;
             String[] channels = colors.split(" ");
             this.colors = new int[channels.length];
             for (int i = 0; i < channels.length; i++) this.colors[i] = Integer.parseInt(channels[i], 16);
             this.hem = hem;
             this.head = head;
+            this.field = field;
             this.slim = slim;
+            this.direction = direction;
+            this.footwear = accessory;
             List<String> tokens = Arrays.asList(flags.split(" "));
             scarf = tokens.contains("scarf");
-            hoodDown = tokens.contains("hood");
             parka = tokens.contains("parka");
             pack = tokens.contains("pack") || accessory.equals("daypack");
+            hoodDown = tokens.contains("hood") && head != 3 && !pack;
             boot = tokens.contains("boot");
-            key = String.join(",", pieces) + "/" + colors + "/" + slim;
+            key = String.join(",", pieces) + "/" + colors + "/" + slim + "/" + head;
         }
     }
 }

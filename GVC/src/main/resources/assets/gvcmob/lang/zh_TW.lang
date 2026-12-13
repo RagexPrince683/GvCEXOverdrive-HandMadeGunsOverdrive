@@ -185,3 +185,14 @@ tile.gvc.architecture.shop_compressor.name=車間壓縮機
 tile.gvc.architecture.roller_table.name=滾筒臺
 tile.gvc.architecture.vent_hood.name=排風罩
 tile.gvc.architecture.electrical_cabinet.name=電氣櫃
+
+gvc.spawn_egg.name=??%s%s
+gvc.spawn_egg.man=????
+gvc.spawn_egg.woman=????
+gvc.spawn_egg.boy=??
+gvc.spawn_egg.girl=??
+item.military_unit_egg.name=?????
+item.civilian_egg.name=?????
+item.military_trader_egg.name=???????
+gvc.military.gui.role.medical=???
+gvc.military.gui.role.logistics=???

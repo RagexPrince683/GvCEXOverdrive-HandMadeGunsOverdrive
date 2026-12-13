@@ -18,6 +18,7 @@ public final class EntityMilitaryTrader extends EntityCreature {
     private static final int WARDROBE = 24, ORIGIN = 25;
     private UUID postId;
     private String station = "main";
+    private boolean placedFromEgg;
 
     public EntityMilitaryTrader(World world) {
         super(world);
@@ -32,6 +33,15 @@ public final class EntityMilitaryTrader extends EntityCreature {
         updateIdentity(post.traderFaction(location), location.role);
         updateClothing(location);
         setWardrobe(post);
+    }
+
+    void placeFromEgg(String faction, String role) {
+        placedFromEgg = true;
+        updateIdentity(faction, role);
+        dataWatcher.updateObject(CLOTHING, appearanceCode(FactionUniforms.variant(
+                MilitarySites.biome(worldObj, (int)Math.floor(posX), (int)Math.floor(posZ)), getUniqueID())));
+        dataWatcher.updateObject(WARDROBE, NpcAppearance.atPosition(this));
+        dataWatcher.updateObject(ORIGIN, faction);
     }
 
     @Override
@@ -83,6 +93,7 @@ public final class EntityMilitaryTrader extends EntityCreature {
     @Override
     public String getCustomNameTag() {
         String role = dataWatcher.getWatchableObjectString(DISPLAY_ROLE);
+        if (super.hasCustomNameTag()) return super.getCustomNameTag();
         if (role.isEmpty()) return super.getCustomNameTag();
         String roleKey = "gvc.military.gui.role." + role;
         return StatCollector.translateToLocalFormatted("gvc.military.trader.identity",
@@ -104,7 +115,7 @@ public final class EntityMilitaryTrader extends EntityCreature {
     }
 
     String faction() {
-        if (worldObj.isRemote) return displayFaction();
+        if (worldObj.isRemote || placedFromEgg) return displayFaction();
         Occupation post = post();
         Occupation.TraderLocation location = post == null ? null : post.trader(station);
         return location == null ? "" : post.traderFaction(location);
@@ -134,14 +145,14 @@ public final class EntityMilitaryTrader extends EntityCreature {
     public boolean interact(EntityPlayer player) {
         if (!worldObj.isRemote) {
             NpcDialogue.speak(player, this);
-            if (!player.isSneaking() && !MilitaryRelations.hostile(this, player)) MilitaryRecruitment.open(player, this);
+            if (!placedFromEgg && !player.isSneaking() && !MilitaryRelations.hostile(this, player)) MilitaryRecruitment.open(player, this);
         }
         return true;
     }
 
     @Override
     public void onLivingUpdate() {
-        if (!worldObj.isRemote && isEntityAlive() && (ticksExisted + getEntityId()) % 10 == 0) {
+        if (!worldObj.isRemote && !placedFromEgg && isEntityAlive() && (ticksExisted + getEntityId()) % 10 == 0) {
             Occupation.TraderLocation location = location();
             if (location == null || !getUniqueID().equals(location.entity)) {
                 setDead();
@@ -175,6 +186,8 @@ public final class EntityMilitaryTrader extends EntityCreature {
     @Override
     public void readEntityFromNBT(NBTTagCompound tag) {
         super.readEntityFromNBT(tag);
+        placedFromEgg = tag.getBoolean("PlacedFromEgg");
+        if (placedFromEgg) updateIdentity(tag.getString("PlacedFaction"), tag.getString("PlacedRole"));
         postId = MilitaryEconomy.parseUuid(tag.getString("MilitaryPost"));
         if (tag.hasKey("MilitaryStation", 8)) station = tag.getString("MilitaryStation");
         dataWatcher.updateObject(CLOTHING, appearanceCode(tag.getByte("Clothing")));
@@ -185,6 +198,11 @@ public final class EntityMilitaryTrader extends EntityCreature {
     @Override
     public void writeEntityToNBT(NBTTagCompound tag) {
         super.writeEntityToNBT(tag);
+        if (placedFromEgg) {
+            tag.setBoolean("PlacedFromEgg", true);
+            tag.setString("PlacedFaction", displayFaction());
+            tag.setString("PlacedRole", displayRole());
+        }
         if (postId != null) tag.setString("MilitaryPost", postId.toString());
         tag.setString("MilitaryStation", station);
         tag.setByte("Clothing", (byte)clothing());

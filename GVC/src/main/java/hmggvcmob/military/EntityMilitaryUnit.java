@@ -147,8 +147,11 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     public boolean femaleAppearance() { return (dataWatcher.getWatchableObjectByte(APPEARANCE) & 64) != 0; }
 
     public int uniformRole() {
-        return dataWatcher.getWatchableObjectByte(GROUND_OPERATOR) != 0 ? 4
-                : (dataWatcher.getWatchableObjectByte(APPEARANCE) >>> 3) & 7;
+        return dataWatcher.getWatchableObjectByte(GROUND_OPERATOR) != 0 ? 4 : assignedUniformRole();
+    }
+
+    int assignedUniformRole() {
+        return (dataWatcher.getWatchableObjectByte(APPEARANCE) >>> 3) & 7;
     }
 
     private void updateAppearance() {
@@ -185,6 +188,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
                     NpcAppearance.atHome(worldObj, home, getUniqueID()));
         }
         NpcAppearance.initializeService(this);
+        FieldAppearance.initializeUnit(this);
         int terrain = FactionUniforms.variant(MilitarySites.biome(worldObj,
                 net.minecraft.util.MathHelper.floor_double(posX), net.minecraft.util.MathHelper.floor_double(posZ)), getUniqueID());
         UUID patron = territorialOwner == null ? owner : territorialOwner;
@@ -280,6 +284,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     void qualifyForVehicle(String type) {
         vehicleQualification = type;
         updateAppearance();
+        if (!worldObj.isRemote) FieldAppearance.initializeUnit(this);
     }
 
     void assignGroundVehicle(UUID vehicle, int seat) {
@@ -445,6 +450,10 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
                 }
                 if (regionalExpiry > 0) RegionalForces.track(this);
                 else updateUniform();
+                if (regionalExpiry > 0) {
+                    if (NpcAppearance.serviceContext(this) == 0) updateUniform();
+                    else FieldAppearance.initializeUnit(this);
+                }
             }
             if ((ticksExisted + getEntityId()) % 20 == 0) {
                 Occupation home = post == null ? null : hmggvcmob.world.WorldSavedData_Flag.get(worldObj).byId(post);

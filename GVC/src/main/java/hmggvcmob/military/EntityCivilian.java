@@ -27,6 +27,7 @@ public final class EntityCivilian extends EntityCreature {
     private Entity recentAttacker;
     private int dangerUntil;
     private boolean checkSavedClimate;
+    private boolean placedFromEgg;
 
     public EntityCivilian(World world) {
         super(world);
@@ -85,6 +86,16 @@ public final class EntityCivilian extends EntityCreature {
         setHome(post);
     }
 
+    void placeFromEgg(String faction, int category) {
+        placedFromEgg = true;
+        dataWatcher.updateObject(24, faction);
+        dataWatcher.updateObject(25, category | (getUniqueID().hashCode() & 7) << 2
+                | FactionUniforms.appearanceDetails(getUniqueID()) << 9);
+        dataWatcher.updateObject(26, category >= 2 ? "child" : "resident");
+        dataWatcher.updateObject(27, NpcAppearance.atPosition(this));
+        resize();
+    }
+
     private int homeClimate(Occupation post) {
         String biome = MilitarySites.biome(worldObj, post.flagPos[0], post.flagPos[2]);
         return FactionUniforms.climate(biome);
@@ -141,13 +152,13 @@ public final class EntityCivilian extends EntityCreature {
     }
 
     @Override public void onDeath(DamageSource source) {
-        if (!worldObj.isRemote) CivilianPopulation.died(this);
+        if (!worldObj.isRemote && !placedFromEgg) CivilianPopulation.died(this);
         super.onDeath(source);
     }
 
     @Override public void onLivingUpdate() {
         resize();
-        if (!worldObj.isRemote && isEntityAlive() && (ticksExisted + getEntityId()) % 20 == 0) {
+        if (!worldObj.isRemote && !placedFromEgg && isEntityAlive() && (ticksExisted + getEntityId()) % 20 == 0) {
             Occupation post = home();
             Occupation.CivilianSlot record = post == null ? null : post.civilians.get(slot);
             if (record == null || !getUniqueID().equals(record.entity)) {
@@ -264,6 +275,7 @@ public final class EntityCivilian extends EntityCreature {
 
     @Override public void writeEntityToNBT(NBTTagCompound tag) {
         super.writeEntityToNBT(tag);
+        if (placedFromEgg) tag.setBoolean("PlacedFromEgg", true);
         if (settlement != null) tag.setString("Settlement", settlement.toString());
         tag.setInteger("CivilianSlot", slot);
         tag.setString("Civilization", faction());
@@ -274,6 +286,7 @@ public final class EntityCivilian extends EntityCreature {
 
     @Override public void readEntityFromNBT(NBTTagCompound tag) {
         super.readEntityFromNBT(tag);
+        placedFromEgg = tag.getBoolean("PlacedFromEgg");
         settlement = MilitaryEconomy.parseUuid(tag.getString("Settlement"));
         slot = tag.getInteger("CivilianSlot");
         dataWatcher.updateObject(24, tag.getString("Civilization"));
