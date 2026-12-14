@@ -42,6 +42,7 @@ public final class MilitaryConfig {
     public static int regionSize, siteSpacing, siteDensity, influenceStrength, spawnBuffer, reinforcementPercent;
     public static boolean fieldworks, borderWorks, factionRoads;
     public static int minorSiteSpacing, minorSitePercent, townSpacing, townPercent, developmentBonus;
+    static int minorSiteClearance;
     static int modularSpacing, modularCityMin, modularCityMax, modularDensity, modularGrade, modularPersonnel,
             modularVehicles, modularSpecialChance, modularCoastalChance;
     static boolean modularVariation, modularRoads, modularDefenses;
@@ -230,12 +231,14 @@ public final class MilitaryConfig {
         abandonedSites = config.getBoolean("abandonedSites", regions, true, "Include unoccupied ruins and abandoned industrial sites.");
         int legacyWidth = config.hasKey(regions, "regionSizeChunks") ? config.getInt("regionSizeChunks", regions, 48, 12, 512,
                 "Legacy homeland size setting. homelandSizeChunks controls new assignments.") : 48;
-        regionSize = config.getInt("homelandSizeChunks", regions, legacyWidth == 48 ? 36 : legacyWidth,
-                12, 512, "Width of newly assigned homelands in chunks. Established homelands retain their boundaries.");
+        regionSize = config.getInt("homelandSizeChunks", regions, config.hasKey(regions, "regionSizeChunks") ? legacyWidth : 64,
+                12, 512, "Founding region width in chunks for new worlds. Existing worlds retain their saved grid.");
         siteSpacing = config.getInt("siteGridChunks", regions, 8, 5, 48, "Grid spacing in chunks for functional installations.");
         siteDensity = config.getInt("candidatePercent", regions, 92, 0, 100, "Percentage of installation cells considered before terrain checks.");
         minorSiteSpacing = config.getInt("minorSiteGridChunks", regions, 4, 3, 16, "Grid spacing in chunks for small regional features.");
         minorSitePercent = config.getInt("minorSitePercent", regions, 76, 0, 100, "Base candidate percentage for small regional features.");
+        minorSiteClearance = config.getInt("minorSiteAdditionalClearanceBlocks", regions, 32, 0, 128,
+                "Additional clearance between pairs of minor features, beyond minimum settlement clearance.");
         townSpacing = config.getInt("townGridChunks", regions, 30, 14, 96, "Grid spacing in chunks for major towns and Cinder strongholds.");
         townPercent = config.getInt("townPercent", regions, 67, 0, 100, "Percentage of town cells considered before terrain checks.");
         developmentBonus = config.getInt("townDevelopmentBonus", regions, 20, 0, 50,
@@ -290,8 +293,8 @@ public final class MilitaryConfig {
         fieldworks = config.getBoolean("fieldworks", regions, true, "Add terrain-blended fortifications and tunnel sites to the regional pools.");
         borderWorks = config.getBoolean("frontlines", regions, true, "Generate opposing field positions where hostile regions meet.");
         borderPercent = config.getInt("frontlineCandidatePercent", regions, 42, 0, 100, "Chance per eligible border sector before the terrain survey.");
-        factionRoads = config.getBoolean("factionRoads", regions, true, "Link nearby faction sites with roads and trails on loaded terrain.");
-        roadLength = config.getInt("maximumRoadLength", regions, 320, 48, 384, "Maximum distance between supply road gates.");
+        factionRoads = config.getBoolean("factionRoads", regions, true, "Link nearby faction sites with saved regional roads and trails.");
+        roadLength = config.getInt("maximumRoadLength", regions, 512, 48, 1024, "Maximum distance between regional road gates.");
         roadsPerHub = config.getInt("roadsPerHub", regions, 4, 1, 6, "Maximum direct roads from a regional seat or settlement.");
         factionCapture = config.getBoolean("factionCapture", OCCUPATION, true, "Enable settlement conquest for players and eligible NPC factions.");
         occupationInterval = config.getInt("updateInterval", OCCUPATION, 20, 5, 100, "Ticks between staggered occupation updates.");
@@ -368,7 +371,8 @@ public final class MilitaryConfig {
         desertionIntervals = config.getInt("desertionIntervals", UPKEEP, 7, 1, 365, "Consecutive failed charges needed for desertion, after the grace period.");
         factionFoundingCost = config.getInt("foundingCost", "Military.PlayerFactions", 0, 0, 1000000,
                 "Coins required to found a faction. Zero permits founding without a fee.");
-        diagnostics = config.getBoolean("debugLogging", "Military.Diagnostics", false, "Log occupation changes and recruitment transactions.");
+        diagnostics = config.getBoolean("debugLogging", "Military.Diagnostics", false,
+                "Log occupation changes, recruitment, and regional generation decisions.");
         FieldAppearance.load(config);
     }
 

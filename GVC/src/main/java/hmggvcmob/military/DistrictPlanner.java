@@ -32,14 +32,16 @@ final class DistrictPlanner {
     static int reach(MilitarySites.Definition definition) {
         int maximum;
         switch (definition.category()) {
-            case CITY: maximum = 120; break;
-            case TOWN: maximum = 96; break;
+            case CITY: return networkReach();
+            case TOWN: return Math.min(144, networkReach());
             case SMALL_FORTIFIED_POSITION: maximum = 24; break;
             case LARGE_FORTIFIED_POSITION: maximum = 81; break;
             default: maximum = 112; break;
         }
         return Math.min(maximum, SettlementDevelopment.extent / 2) + 7;
     }
+
+    static int networkReach() { return SettlementDevelopment.networkExtent / 2 + 24; }
 
     static int shore(World world, int x, int z) {
         int best = 0, face = -1;
@@ -63,11 +65,28 @@ final class DistrictPlanner {
         String climate = MilitarySites.biome(world, x, z);
         Profile profile = SettlementDevelopment.profile(homeland);
         int shore = requested == null || coastal(requested) ? shore(world, x, z) : -1;
-        SettlementArchetype archetype = requested == null ? select(definition, profile, climate, zone, shore >= 0, random) : requested;
+        SettlementArchetype archetype = requested == null ? select(definition, profile, homeland, climate, zone, shore >= 0, random) : requested;
         if (coastal(archetype) && shore >= 0) rotation = shore;
+        if (requested == null && (archetype == AIRFIELD || archetype == HELICOPTER_BASE)) {
+            RegionalGeography terrain = RegionalGeography.of(world);
+            int best = Integer.MAX_VALUE;
+            for (int d = 0; d < 4; d++) {
+                int cx = x + DX[d] * 54, cz = z + DZ[d] * 54;
+                int score = terrain.siteCost(world, cx, cz, 23, false)
+                        + terrain.siteCost(world, cx + DZ[d] * 41, cz + DX[d] * 41, 8, false)
+                        + terrain.siteCost(world, cx - DZ[d] * 41, cz - DX[d] * 41, 8, false);
+                if (score < best) { best = score; rotation = d + 2 & 3; }
+            }
+        }
+        if (requested == null && (archetype == ROAD_CHECKPOINT || archetype == BORDER_CHECKPOINT)) {
+            RegionalGeography terrain = RegionalGeography.of(world);
+            int east = terrain.siteCost(world, x + 9, z, 3, false) + terrain.siteCost(world, x - 9, z, 3, false);
+            int north = terrain.siteCost(world, x, z + 9, 3, false) + terrain.siteCost(world, x, z - 9, 3, false);
+            rotation = (east < north ? 1 : 0) + (rotation & 2);
+        }
         DistrictPlan plan = new DistrictPlan(x, z, rotation, definition, homeland, climate, zone, requested != null,
                 archetype, profile.grammar);
-        new DistrictPlanner(plan, profile, random).layout(definition);
+        new DistrictPlanner(plan, profile, random).layout(world, definition);
         plan.index();
         return plan;
     }
@@ -77,7 +96,7 @@ final class DistrictPlanner {
                 || a == INDUSTRIAL_PORT || a == COASTAL_TOWN;
     }
 
-    private static SettlementArchetype select(MilitarySites.Definition site, Profile profile, String climate, Zone zone,
+    private static SettlementArchetype select(MilitarySites.Definition site, Profile profile, String homeland, String climate, Zone zone,
                                               boolean water, Random random) {
         if (site.classification == Occupation.Classification.ABANDONED) return SALVAGE_YARD;
         boolean severe = "hills".equals(climate) || "swamp".equals(climate) || "jungle".equals(climate);
@@ -96,19 +115,38 @@ final class DistrictPlanner {
                         FISHING_VILLAGE, coastal / 3, COASTAL_TOWN, coastal / 3, TRADING_PORT, coastal / 3);
             case LARGE_FORTIFIED_POSITION: return FORTIFIED_COMPLEX;
             case SMALL_FORTIFIED_POSITION:
-                return site.fieldwork || site.layout.contains("TRENCH") ? TRENCH_POSITION : OUTPOST;
+                if (site.borderOnly && random.nextInt(3) == 0) return BORDER_CHECKPOINT;
+                if (site.fieldwork || site.layout.contains("TRENCH")) return TRENCH_POSITION;
+                if (site.borderOnly) return BORDER_CHECKPOINT;
+                if (profile.grammar == Grammar.BASTION) return chooseOutpost(random, BUNKER_POST, OBSERVATION_POST, SUPPLY_POSITION);
+                if ("WAYSTATION".equals(site.layout)) return chooseOutpost(random, ROAD_CHECKPOINT, OBSERVATION_POST,
+                        "insurgency".equals(homeland) ? PATROL_SHELTER : SIGNAL_POST);
+                return chooseOutpost(random, profile.grammar == Grammar.IMPERIAL ? SIGNAL_POST : PATROL_SHELTER,
+                        BUNKER_POST, SUPPLY_POSITION);
             default:
                 if (profile.grammar == Grammar.BASTION) return FORWARD_BASE;
                 SettlementArchetype base = "FORWARD_BASE".equals(site.layout) ? FORWARD_BASE
                         : site.width < 25 ? ENCAMPMENT : PERMANENT_BASE;
+                if ("insurgency".equals(homeland)) base = ENCAMPMENT;
+                if (zone != Zone.FRONTIER && ("maritime".equals(homeland) || "boreal".equals(homeland)) && site.width >= 30)
+                    base = PERMANENT_BASE;
                 boolean depot = "DEPOT".equals(site.layout) || "CONTRACT_YARD".equals(site.layout);
-                return profile.select(random, base, base, 65, LOGISTICS_DEPOT, depot ? 45 : 5, ARMORED_BASE, depot ? 22 : 5,
-                        NAVAL_BASE, water ? special * profile.coastal / 100 : 0, AIRFIELD, severe ? 0 : special,
-                        HELICOPTER_BASE, special);
+                int navy = "maritime".equals(homeland) ? 4 : "boreal".equals(homeland) ? 2 : 1;
+                int aviation = "maritime".equals(homeland) || "boreal".equals(homeland) ? 3
+                        : "insurgency".equals(homeland) ? 0 : 1;
+                return profile.select(random, base, base, 52, LOGISTICS_DEPOT, depot || "boreal".equals(homeland) ? 40 : 7,
+                        ARMORED_BASE, depot ? 22 : 6, NAVAL_BASE, water ? navy * special * profile.coastal / 100 : 0,
+                        AIRFIELD, severe ? 0 : aviation * special, HELICOPTER_BASE, "free_company".equals(homeland) ? 2 * special : special,
+                        ENCAMPMENT, zone == Zone.FRONTIER || "free_company".equals(homeland) ? 24 : 10);
         }
     }
 
-    private void layout(MilitarySites.Definition definition) {
+    private static SettlementArchetype chooseOutpost(Random random, SettlementArchetype a, SettlementArchetype b, SettlementArchetype c) {
+        int roll = random.nextInt(5);
+        return roll < 2 ? a : roll < 4 ? b : c;
+    }
+
+    private void layout(World world, MilitarySites.Definition definition) {
         SettlementCategory category = definition.category();
         boolean city = category == SettlementCategory.CITY && plan.requested != AIRFIELD && plan.requested != HELICOPTER_BASE
                 && plan.requested != NAVAL_BASE;
@@ -118,6 +156,14 @@ final class DistrictPlanner {
         boolean helicopter = plan.requested == HELICOPTER_BASE;
         boolean coast = coastal(plan.requested);
         boolean military = category == SettlementCategory.MILITARY_INSTALLATION || air || helicopter || plan.requested == NAVAL_BASE;
+        if (small || large || plan.grammar == Grammar.BASTION || military && !air && !coast && !helicopter) {
+            militaryLayout(definition, small, large);
+            return;
+        }
+        if (!military && !coast && !plan.preview && plan.streets && plan.requested != SALVAGE_YARD) {
+            distributed(world, category);
+            return;
+        }
         int nominal = city ? 34 : small ? 16 : large ? 23 : military ? 28 : 26;
         int half = Math.max(small ? 12 : 20, nominal * SettlementDevelopment.scale * profile.scale / 10000);
         int extent = SettlementDevelopment.extent;
@@ -170,8 +216,6 @@ final class DistrictPlanner {
             if (spec.parent == -1 && (coast || helicopter || air)) links |= 1 << 2;
             Area area = new Area(new Box(spec.x * step - half, spec.z * step - half, step, step), spec.district, spec.parent, links);
             plan.districts.add(area);
-            if (small) outpost(area);
-            else neighborhood(area, city, large);
         }
 
         if (coast || air || helicopter) {
@@ -189,6 +233,103 @@ final class DistrictPlanner {
             }
             plan.districts.add(area);
         }
+        if (city && coast && plan.streets && !plan.preview) {
+            int limit = Math.min(SettlementDevelopment.networkExtent, plan.zone == Zone.HEARTLAND ? 1024 : 512);
+            int direction = random.nextInt(4);
+            for (District extra : new District[]{District.ROWS, District.GARDENS, District.WORKS, District.COMMON, District.COURTS})
+                if (!annex(world, extra, 23, limit, direction, true, 4)) break;
+        }
+        for (int i = 0; i < plan.districts.size(); i++) if (i != plan.special) neighborhood(plan.districts.get(i), city, large);
+    }
+
+    private void distributed(World world, SettlementCategory category) {
+        boolean city = category == SettlementCategory.CITY;
+        boolean hamlet = plan.requested == HAMLET || plan.requested == FRONTIER_TOWN;
+        int half = Math.max(13, Math.min(city ? 25 : 20, (city ? 24 : hamlet ? 15 : 19)
+                * SettlementDevelopment.scale * profile.scale / 10000));
+        int extent = Math.min(SettlementDevelopment.networkExtent, city ? (plan.zone == Zone.HEARTLAND ? 1024 : 512)
+                : hamlet ? 96 : 256);
+        District main = plan.requested == FARM_TOWN ? District.FARMS : District.CIVIC;
+        Area root = new Area(new Box(-half, -half, half * 2, half * 2), main, -1, 0);
+        plan.districts.add(root);
+        District homes = plan.grammar == Grammar.BOARD || plan.grammar == Grammar.SHADE || plan.grammar == Grammar.IMPERIAL
+                ? District.COURTS : District.ROWS;
+        District[] program = city ? new District[]{District.MARKET, homes, District.GARDENS,
+                plan.requested == INDUSTRIAL_CITY ? District.WORKS : District.CAMPUS, homes, District.COMMON,
+                District.FARMS, District.WORKS, homes, District.MARKET, District.GARDENS}
+                : hamlet ? new District[]{District.GARDENS} : new District[]{District.GARDENS, District.MARKET,
+                plan.requested == FARM_TOWN ? District.FARMS : District.COMMON, District.ROWS};
+        int target = city ? Math.min(program.length, 4 + (MilitaryConfig.modularCityMax + MilitaryConfig.modularCityMin) / 5)
+                : program.length;
+        int firstDirection = random.nextInt(4);
+        for (int n = 0; n < target; n++) {
+            if (!annex(world, program[n], half, extent, firstDirection, city, n)) break;
+        }
+        for (Area area : plan.districts) neighborhood(area, city, false);
+    }
+
+    private boolean annex(World world, District program, int half, int extent, int firstDirection, boolean city, int stage) {
+        RegionalGeography terrain = RegionalGeography.of(world);
+        Area best = null;
+        int bestDirection = 0, bestCost = Integer.MAX_VALUE;
+        DevelopmentRoad.Class road = city ? DevelopmentRoad.Class.MAIN : DevelopmentRoad.Class.RURAL;
+        for (int parent = 0; parent < plan.districts.size(); parent++) {
+            Area source = plan.districts.get(parent);
+            if (parent == plan.special) continue;
+            for (int j = 0; j < 4; j++) {
+                int direction = firstDirection + j & 3;
+                if ((source.links & 1 << direction) != 0) continue;
+                int[] entry = gate(plan, source.box, direction);
+                for (int gap : new int[]{16, 32, 56}) for (int offset : new int[]{0, -12, 12}) {
+                    int length = source.box.w / 2 + half + gap;
+                    int u = source.box.midX() + DX[direction] * length + DZ[direction] * offset;
+                    int v = source.box.midZ() + DZ[direction] * length + DX[direction] * offset;
+                    if (Math.max(Math.abs(u), Math.abs(v)) + half > extent / 2 + 12) continue;
+                    Box bounds = new Box(u - half, v - half, 2 * half, 2 * half);
+                    Box buffer = new Box(bounds.x - 10, bounds.z - 10, bounds.w + 20, bounds.d + 20);
+                    if (plan.districts.stream().anyMatch(a -> a.box.intersects(buffer))) continue;
+                    int x = plan.wx(u, v), z = plan.wz(u, v);
+                    if (!MilitarySites.proceduralAt(world, x, z) || MilitarySites.fixedOverlap(world, x - half, z - half, x + half, z + half)) continue;
+                    int coast = terrain.siteCost(world, x, z, half - 4, false);
+                    int cost = coast + gap / 3 + Math.abs(offset) / 2 + (stage < 3 ? parent * 10 : (parent == 0 ? 12 : 0));
+                    if (cost >= bestCost || coast > 170) continue;
+                    int side = direction + 2 & 3;
+                    int[] exit = gate(plan, bounds, side);
+                    DevelopmentRoad.Survey survey = (wx, wz) -> {
+                        int lx = plan.u(wx, wz), lz = plan.v(wx, wz);
+                        if (!MilitarySites.proceduralAt(world, wx, wz) || MilitarySites.fixedOverlap(world, wx, wz, wx, wz)) return 0;
+                        if (isGate(entry, wx, wz) || isGate(exit, wx, wz)) return terrain.column(world, wx, wz);
+                        if (bounds.contains(lx, lz)) return 0;
+                        for (Area prior : plan.districts) if (prior.box.contains(lx, lz)) return 0;
+                        return terrain.column(world, wx, wz);
+                    };
+                    int[] path = DevelopmentRoad.alignment(survey, entry[0], entry[1], exit[0], exit[1], 15, road);
+                    if (path == null || path.length > 2 * (gap + Math.abs(offset) + 32)) continue;
+                    DevelopmentRoad access = DevelopmentRoad.grade(road, path, survey,
+                            surface(survey.column(entry[0], entry[1])), surface(survey.column(exit[0], exit[1])));
+                    if (access == null) continue;
+                    best = new Area(bounds, program, parent, 1 << side);
+                    best.access = access;
+                    best.accessSide = side;
+                    bestDirection = direction;
+                    bestCost = cost;
+                }
+            }
+        }
+        if (best == null) return false;
+        plan.districts.get(best.parent).links |= 1 << bestDirection;
+        plan.districts.add(best);
+        return true;
+    }
+
+    private static boolean isGate(int[] gate, int x, int z) {
+        return Math.abs(gate[0] - x) <= 3 && Math.abs(gate[1] - z) <= 3;
+    }
+
+    private static int[] gate(DistrictPlan plan, Box b, int side) {
+        int u = side == 3 ? b.x : side == 1 ? b.endX() - 1 : b.midX();
+        int v = side == 0 ? b.z : side == 2 ? b.endZ() - 1 : b.midZ();
+        return new int[]{plan.wx(u, v), plan.wz(u, v)};
     }
 
     private District optional(Set<District> placed) {
@@ -212,13 +353,77 @@ final class DistrictPlanner {
         Spec(int x, int z, District district, int parent) { this.x = x; this.z = z; this.district = district; this.parent = parent; }
     }
 
-    private void outpost(Area area) {
-        int mid = area.box.midZ();
-        addSurface(area, Use.LOCAL, -2, mid - 1, 5, area.box.d / 2 + 1, true);
-        assign(area, new Box(-8, mid - 11, 17, 10), 2, plan.requested == TRENCH_POSITION ? TRENCH : GUARDHOUSE, true);
-        if (area.box.w >= 29) {
-            assign(area, new Box(-14, mid + 2, 10, 11), 1, plan.grammar == Grammar.BASTION ? BUNKER : GUARD_TOWER, false);
-            assign(area, new Box(4, mid + 2, 10, 11), 3, SUPPLY_TENT, false);
+    private void militaryLayout(MilitarySites.Definition definition, boolean small, boolean large) {
+        boolean trench = plan.requested == TRENCH_POSITION || large && plan.grammar != Grammar.BASTION;
+        if (small) {
+            boolean checkpoint = plan.requested == ROAD_CHECKPOINT || plan.requested == BORDER_CHECKPOINT;
+            int half = checkpoint || trench ? 13 : 10;
+            Area area = new Area(new Box(-half, -half, 2 * half, 2 * half), District.FORT, -1, checkpoint ? 5 : 0);
+            plan.districts.add(area);
+            addSurface(area, checkpoint ? Use.LOCAL : Use.WALK, -2, checkpoint ? -half : -4, 5,
+                    checkpoint ? 2 * half : half + 4, checkpoint);
+            Family duty;
+            switch (plan.requested) {
+                case ROAD_CHECKPOINT: case BORDER_CHECKPOINT: duty = CHECKPOINT; break;
+                case OBSERVATION_POST: duty = GUARD_TOWER; break;
+                case PATROL_SHELTER: duty = FIELD_BARRACKS; break;
+                case SIGNAL_POST: duty = SIGNAL_STATION; break;
+                case SUPPLY_POSITION: duty = SUPPLY_TENT; break;
+                case BUNKER_POST: duty = BUNKER; break;
+                case TRENCH_POSITION: duty = TRENCH; break;
+                default: duty = GUARDHOUSE;
+            }
+            Box position = checkpoint ? new Box(3, -7, 9, 13) : new Box(-9, -half + 1, 18, half - 1);
+            assign(area, position, checkpoint ? 3 : 2, duty, true);
+            if (plan.requested == BORDER_CHECKPOINT) assign(area, new Box(-12, -8, 9, 9), 1, GUARD_TOWER, true);
+            if (trench) assign(area, new Box(3, 1, 9, 11), 3, COVERED_TRENCH, false);
+            return;
+        }
+        if (plan.requested == SALVAGE_YARD) {
+            Area yard = new Area(new Box(-23, -23, 46, 46), District.FREIGHT, -1, 0);
+            plan.districts.add(yard);
+            neighborhood(yard, false, false);
+            return;
+        }
+        boolean camp = plan.requested == ENCAMPMENT || "insurgency".equals(plan.homeland);
+        int half = camp ? 22 : large || plan.grammar == Grammar.BASTION ? 30 : Math.min(32, Math.max(24, definition.width / 2 + 10));
+        Area area = new Area(new Box(-half, -half, 2 * half, 2 * half), trench ? District.FORT : District.ADMIN, -1, 5);
+        plan.districts.add(area);
+        selectMilitaryFacilities(area, half, trench, camp);
+    }
+
+    private void selectMilitaryFacilities(Area area, int half, boolean trench, boolean camp) {
+        int road = camp || trench ? 2 : 3;
+        addSurface(area, camp || trench ? Use.WALK : Use.SERVICE, -road, -half, 2 * road + 1, 2 * half, !camp && !trench);
+        int span = half - road - 3;
+        Box nw = new Box(-half + 2, -half + 2, span, span);
+        Box ne = new Box(road + 1, -half + 2, span, span);
+        Box sw = new Box(-half + 2, road + 1, span, span);
+        Box se = new Box(road + 1, road + 1, span, span);
+        if (trench) {
+            assign(area, nw, 2, COVERED_TRENCH, true);
+            assign(area, ne, 2, TRENCH, true);
+            assign(area, sw, 0, BUNKER, false);
+            assign(area, se, 0, GUARD_TOWER, false);
+        } else if (camp) {
+            assign(area, nw, 2, COMMAND_TENT, true);
+            assign(area, ne, 2, PERSONNEL_TENT, true);
+            assign(area, sw, 0, MEDICAL_TENT, false);
+            assign(area, se, 0, SUPPLY_TENT, true);
+            assign(area, new Box(-half + 1, -2, span - 1, 6), 1, MAINTENANCE_SHELTER, false);
+            if (plan.defenses) addSurface(area, Use.TERRACE, -half + 2, -half, span - 1, 1, false);
+        } else if (plan.requested == LOGISTICS_DEPOT) {
+            assign(area, nw, 2, QUARTERMASTER, true);
+            assign(area, ne, 2, WAREHOUSE, true);
+            assign(area, sw, 0, TRANSPORT_DEPOT, true);
+            space(area, Use.YARD, se, false, FREIGHT_YARD);
+        } else {
+            assign(area, nw, 2, HEADQUARTERS, true);
+            assign(area, ne, 2, BARRACKS, true);
+            assign(area, sw, 0, plan.grammar == Grammar.BASTION ? AMMUNITION_BUNKER : GARAGE, true);
+            assign(area, se, 0, plan.requested == ARMORED_BASE ? MAINTENANCE_SHELTER : MEDICAL_TENT, false);
+            if (plan.defenses && (plan.grammar == Grammar.BASTION || plan.grammar == Grammar.IMPERIAL))
+                defensiveFront(area, 0, 0, half);
         }
     }
 
@@ -236,7 +441,8 @@ final class DistrictPlanner {
                 int min = d == 0 || d == 3 ? -length : 0;
                 addSurface(a, d % 2 == 0 || work ? Use.STREET : Use.LOCAL, x + (d % 2 == 0 ? -halfRoad : min),
                         z + (d % 2 == 0 ? min : -halfRoad), d % 2 == 0 ? 2 * halfRoad + 1 : length + (d == 3 ? 1 : 0),
-                        d % 2 == 0 ? length + (d == 0 ? 1 : 0) : 2 * halfRoad + 1, true);
+                        d % 2 == 0 ? length + (d == 0 ? 1 : 0) : 2 * halfRoad + 1,
+                        a.access != null ? d == a.accessSide : exteriorAccess && (d == 2 || plan.preview) || linked && (a.parent >= 0 || plan.preview || plan.coast()));
             }
         }
         if (!urban && (a.links & 10) == 0) {
@@ -274,16 +480,17 @@ final class DistrictPlanner {
                 rows(a, nw, 2, choose(MIXED_USE, STORE, TOWNHOUSE));
                 rows(a, sw, 0, choose(CAFE, STORE, TOWNHOUSE));
                 assign(a, ne, 2, choose(INN, OFFICE, MARKET), false);
-                assign(a, se, 0, MARKET, false);
+                assign(a, se, 0, MARKET, city);
                 break;
             case ROWS:
-                rows(a, nw, 2, TOWNHOUSE);
+                if (city) assign(a, nw, 2, TOWNHOUSE, true);
+                else rows(a, nw, 2, TOWNHOUSE);
                 rows(a, ne, 2, TOWNHOUSE);
                 rows(a, se, 0, choose(TOWNHOUSE, MIXED_USE, STORE));
                 publicSpace(a, sw, true);
                 break;
             case COURTS:
-                assign(a, nw, 2, APARTMENTS, false);
+                assign(a, nw, 2, APARTMENTS, city);
                 assign(a, ne, 2, city ? choose(APARTMENTS, TOWER_BLOCK) : APARTMENTS, false);
                 assign(a, sw, 0, choose(APARTMENTS, TOWNHOUSE), false);
                 publicSpace(a, se, true);
@@ -323,7 +530,7 @@ final class DistrictPlanner {
                 assign(a, nw, 2, plan.requested == ENCAMPMENT ? COMMAND_TENT : HEADQUARTERS, root);
                 assign(a, ne, 2, QUARTERMASTER, false);
                 assign(a, sw, 0, choose(OFFICE_OF_RECRUITMENT, CLINIC, SECURITY_OFFICE), false);
-                publicSpace(a, se, false);
+                space(a, Use.YARD, se, false, TRAINING_YARD);
                 break;
             case BARRACKS:
                 assign(a, nw, 2, plan.requested == ENCAMPMENT ? PERSONNEL_TENT : BARRACKS, false);
@@ -451,7 +658,7 @@ final class DistrictPlanner {
         int distance = Math.max(Math.abs(u - a.box.midX()), Math.abs(v - a.box.midZ()));
         // The middle of a block stays on one terrace. Approaches meet at a shared datum.
         int runOut = Math.max(0, distance - a.box.w / 2 + 10);
-        if (runOut == 0 || a.level == plan.datum) return a.level;
+        if (runOut == 0 || a.level == plan.datum || a.access != null) return a.level;
         return a.level + Math.round((plan.datum - a.level) * Math.min(10, runOut + 1) / 10F);
     }
 }

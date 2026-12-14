@@ -1896,9 +1896,12 @@ final class MilitarySiteLayout {
     static int rotateZ(int x, int z, int turn) { return turn == 1 ? x : turn == 2 ? -z : turn == 3 ? -x : z; }
 
     static boolean vegetation(World world, int x, int y, int z) {
-        Block block = world.getBlock(x, y, z);
+        return vegetation(world, x, y, z, world.getBlock(x, y, z));
+    }
+
+    static boolean vegetation(World world, int x, int y, int z, Block block) {
         return vegetation(block) || block.isWood(world, x, y, z) || block.isLeaves(world, x, y, z)
-                || block instanceof net.minecraftforge.common.IPlantable;
+                || block instanceof net.minecraftforge.common.IPlantable && block.isReplaceable(world, x, y, z);
     }
 
     static boolean vegetation(Block block) {

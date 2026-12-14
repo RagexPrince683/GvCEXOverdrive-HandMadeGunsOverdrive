@@ -28,6 +28,7 @@ final class DistrictBlocks {
         DistrictEarthworks.build(plan, area, clip, this);
         for (Piece p : area.pieces) if (!p.omitted && p.box.intersects(clip) && p.use != Use.BUILDING) surface(p);
         for (Piece p : area.pieces) if (!p.omitted && p.box.intersects(clip) && p.use == Use.BUILDING) building(p);
+        if (area.access != null) area.access.place(world, chunk, (x, z) -> plan.terrain(plan.u(x, z), plan.v(x, z)));
         chunk.setChunkModified();
     }
 
@@ -39,7 +40,7 @@ final class DistrictBlocks {
         Box buildingClip = new Box(Math.min(MilitarySiteLayout.rotateX(u, v, inverse), MilitarySiteLayout.rotateX(uEnd, vEnd, inverse)),
                 Math.min(MilitarySiteLayout.rotateZ(u, v, inverse), MilitarySiteLayout.rotateZ(uEnd, vEnd, inverse)), 16, 16);
         boolean objective = area.parent == -1 && area.core() == p;
-        design(plan, p, new BuildingProgram.Fabric() {
+        design(plan, area, p, new BuildingProgram.Fabric() {
             @Override public void put(int x, int y, int z, Block block, int meta) {
                 set(p.u(x, z), p.elevation + y, p.v(x, z), block, meta);
             }
@@ -62,9 +63,9 @@ final class DistrictBlocks {
         }).build(buildingClip, objective);
     }
 
-    static BuildingProgram design(DistrictPlan plan, Piece p, BuildingProgram.Fabric sink) {
+    static BuildingProgram design(DistrictPlan plan, Area area, Piece p, BuildingProgram.Fabric sink) {
         return new BuildingProgram(p.family, p.width(), p.depth(), (plan.turn + p.face) & 3, p.variant, p.joined,
-                plan.grammar, plan.climate, plan.exterior, plan.furnishing, sink);
+                plan.grammar, area.climate.isEmpty() ? plan.climate : area.climate, plan.exterior, plan.furnishing, sink);
     }
 
     private void surface(Piece p) {
@@ -72,8 +73,9 @@ final class DistrictBlocks {
         for (int v = Math.max(b.z, clip.z); v < Math.min(b.endZ(), clip.endZ()); v++) {
             for (int u = Math.max(b.x, clip.x); u < Math.min(b.endX(), clip.endX()); u++) {
                 int y = DistrictTerrain.surfaceLevel(plan, area, p, u, v);
-                int offset = b.w >= b.d ? v - b.z : u - b.x;
-                int width = Math.min(b.w, b.d);
+                boolean roadAlongX = plan.version >= 4 && DistrictTerrain.road(p.use) ? p.roadAlongX() : b.w >= b.d;
+                int offset = roadAlongX ? v - b.z : u - b.x;
+                int width = roadAlongX ? b.d : b.w;
                 switch (p.use) {
                     case STREET: case LOCAL: case SERVICE: case WALK:
                         road(p, u, y, v, offset, width);
@@ -133,24 +135,33 @@ final class DistrictBlocks {
         Block pavement = !plan.streets || rural ? Blocks.gravel : shoulder || walk ? Blocks.stonebrick : ArchitectureMaterials.ASPHALT;
         int meta = 0;
         if (plan.streets && !rural && p.use == Use.STREET && !shoulder) {
-            boolean axisX = p.box.w > p.box.d;
+            boolean axisX = p.roadAlongX();
             int crossing = axisX ? u - area.box.midX() : v - area.box.midZ();
             if (Math.abs(crossing) >= 6 && Math.abs(crossing) <= 8 && offset % 2 == 0) meta = 2;
         }
         grade(u, v, y, 5, pavement, meta, false);
-        if (!shoulder && p.use != Use.WALK) {
-            boolean alongX = p.box.w > p.box.d;
+        if (!shoulder && (plan.version >= 4 || p.use != Use.WALK)) {
+            boolean alongX = p.roadAlongX();
             int forwardX = u + (alongX ? 1 : 0), forwardZ = v + (alongX ? 0 : 1);
             int backX = u - (alongX ? 1 : 0), backZ = v - (alongX ? 0 : 1);
-            if (p.box.contains(forwardX, forwardZ) && DistrictTerrain.level(plan, area, p, forwardX, forwardZ) == y + 1)
+            if (nextRoadGrade(p, forwardX, forwardZ) == y + 1)
                 set(u, y + 1, v, Blocks.stone_brick_stairs, new int[]{3, 0, 2, 1}[(plan.turn + (alongX ? 1 : 2)) & 3]);
-            else if (p.box.contains(backX, backZ) && DistrictTerrain.level(plan, area, p, backX, backZ) == y + 1)
+            else if (nextRoadGrade(p, backX, backZ) == y + 1)
                 set(u, y + 1, v, Blocks.stone_brick_stairs, new int[]{3, 0, 2, 1}[(plan.turn + (alongX ? 3 : 0)) & 3]);
         }
     }
 
+    private int nextRoadGrade(Piece road, int x, int z) {
+        if (road.box.contains(x, z)) return DistrictTerrain.level(plan, area, road, x, z);
+        if (plan.version >= 4 && road.gradeAxis >= 0) for (Piece p : area.pieces) {
+            if (!p.omitted && p.use == road.use && p.gradeAxis == road.gradeAxis && p.box.contains(x, z))
+                return DistrictTerrain.level(plan, area, p, x, z);
+        }
+        return Integer.MIN_VALUE;
+    }
+
     private static boolean onEdge(Piece p, int u, int v) {
-        return p.box.w > p.box.d ? u != p.box.x && u != p.box.endX() - 1 : v != p.box.z && v != p.box.endZ() - 1;
+        return p.roadAlongX() ? u != p.box.x && u != p.box.endX() - 1 : v != p.box.z && v != p.box.endZ() - 1;
     }
 
     private void hardstand(Piece p, int u, int y, int v) {
@@ -215,6 +226,7 @@ final class DistrictBlocks {
 
     private void landscape(Piece p, int u, int y, int v) {
         Box b = p.box;
+        if (plan.version >= 5 && p.use == Use.GREEN && water(plan.terrain(u, v)) > 0) return;
         if (p.use == Use.FIELD) {
             boolean edge = u <= b.x + 1 || v <= b.z + 1 || u >= b.endX() - 2 || v >= b.endZ() - 2;
             int x = u - b.x;
@@ -224,7 +236,8 @@ final class DistrictBlocks {
             return;
         }
         boolean path = Math.abs(u - b.midX()) <= 1 || Math.abs(v - b.midZ()) <= 1;
-        boolean dry = "desert".equals(plan.climate) || "mesa".equals(plan.climate) || plan.grammar == SettlementDevelopment.Grammar.SHADE;
+        String climate = area.climate.isEmpty() ? plan.climate : area.climate;
+        boolean dry = "desert".equals(climate) || "mesa".equals(climate) || plan.grammar == SettlementDevelopment.Grammar.SHADE;
         Block ground = path ? Blocks.gravel : dry ? Blocks.sandstone : plan.grammar == SettlementDevelopment.Grammar.BASTION ? Blocks.netherrack : Blocks.grass;
         boolean tree = !path && plan.landscaping > 0 && Math.floorMod(u - b.x + 1, 7) == 3 && Math.floorMod(v - b.z + 1, 9) == 4
                 && u >= b.x + 2 && v >= b.z + 2 && u < b.endX() - 2 && v < b.endZ() - 2;
@@ -240,7 +253,7 @@ final class DistrictBlocks {
         if (treeX - b.x < 2 || b.endX() - treeX < 3 || treeZ - b.z < 2 || b.endZ() - treeZ < 3
                 || Math.abs(treeX - b.midX()) <= 2 || Math.abs(treeZ - b.midZ()) <= 2) return;
         int range = Math.abs(u - treeX) + Math.abs(v - treeZ);
-        boolean spruce = plan.grammar == SettlementDevelopment.Grammar.TIMBER || "taiga".equals(plan.climate) || "snow".equals(plan.climate);
+        boolean spruce = plan.grammar == SettlementDevelopment.Grammar.TIMBER || "taiga".equals(climate) || "snow".equals(climate);
         int h = 4 + Math.floorMod(treeX + treeZ, 3);
         if (range == 0) for (int dy = 1; dy <= h; dy++) set(u, y + dy, v, Blocks.log, spruce ? 1 : 0);
         if (range > 0 && range <= 3 && plan.landscaping == 2) {
@@ -267,9 +280,10 @@ final class DistrictBlocks {
         for (int h = natural + 1; h < y; h++) set(u, h, v, fill, 0);
         for (int h = y + 1; h <= natural; h++) set(u, h, v, Blocks.air, 0);
         if (natural != y || clear) {
-            int topY = Math.min(natural + 15, chunk.getHeightValue(x & 15, z & 15));
+            int topY = Math.min(world.getActualHeight() - 1, chunk.getHeightValue(x & 15, z & 15));
             for (int h = Math.max(y, natural) + 1; h <= topY; h++) {
-                if (MilitarySiteLayout.vegetation(chunk.getBlock(x & 15, h, z & 15))) set(u, h, v, Blocks.air, 0);
+                Block existing = chunk.getBlock(x & 15, h, z & 15);
+                if (existing != Blocks.air && MilitarySiteLayout.vegetation(world, x, h, z, existing)) set(u, h, v, Blocks.air, 0);
             }
         }
         set(u, y, v, cover, meta);
@@ -281,13 +295,17 @@ final class DistrictBlocks {
         if (cell == 0) return;
         int old = ground(cell);
         int tx = plan.wx(u, v) & 15, tz = plan.wz(u, v) & 15;
-        int top = Math.min(world.getActualHeight() - 1, chunk.getHeightValue(tx, tz));
+        int top = Math.min(world.getActualHeight() - 1, Math.max(y + clearance, chunk.getHeightValue(tx, tz)));
         Block footing = block == Blocks.grass || block == Blocks.farmland || block == Blocks.water ? Blocks.dirt : Blocks.stonebrick;
         for (int i = Math.max(1, old + 1); i < y; i++) set(u, i, v, footing, 0);
         for (int i = y + 1; i <= old; i++) set(u, i, v, Blocks.air, 0);
-        for (int i = y + 1; i <= Math.min(top, y + Math.max(clearance, 12)); i++) {
+        for (int i = y + 1; i <= top; i++) {
             Block existing = chunk.getBlock(tx, i, tz);
-            if (!preserveTree && MilitarySiteLayout.vegetation(existing)) set(u, i, v, Blocks.air, 0);
+            if (existing == Blocks.air) continue;
+            if (!preserveTree && MilitarySiteLayout.vegetation(world, plan.wx(u, v), i, plan.wz(u, v), existing)) {
+                set(u, i, v, Blocks.air, 0);
+                continue;
+            }
             if (i <= y + clearance && (i <= DistrictPlan.surface(cell) || existing.isReplaceable(world, plan.wx(u, v), i, plan.wz(u, v))))
                 set(u, i, v, Blocks.air, 0);
         }
@@ -298,7 +316,8 @@ final class DistrictBlocks {
         if (!clip.contains(u, v) || y < 1 || y >= world.getActualHeight()) return;
         int x = plan.wx(u, v), z = plan.wz(u, v);
         Block old = chunk.getBlock(x & 15, y, z & 15);
-        if (old == block && chunk.getBlockMetadata(x & 15, y, z & 15) == meta
+        if (old == Blocks.bedrock || old.getMaterial() == net.minecraft.block.material.Material.lava
+                || old == block && chunk.getBlockMetadata(x & 15, y, z & 15) == meta
                 || old.hasTileEntity(chunk.getBlockMetadata(x & 15, y, z & 15))) return;
         world.setBlock(x, y, z, block, meta, 2);
     }

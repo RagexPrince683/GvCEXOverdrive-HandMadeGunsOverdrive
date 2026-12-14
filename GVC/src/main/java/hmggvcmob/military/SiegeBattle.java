@@ -98,8 +98,14 @@ final class SiegeBattle {
         int radius = radius(site);
         int low = site.underground ? 5 : 24;
         int high = site.underground ? 7 : 56;
-        return AxisAlignedBB.getBoundingBox(p[0] - radius, p[1] - low, p[2] - radius,
+        AxisAlignedBB bounds = AxisAlignedBB.getBoundingBox(p[0] - radius, p[1] - low, p[2] - radius,
                 p[0] + radius + 1, p[1] + high + 1, p[2] + radius + 1);
+        if (site.distributed()) for (SettlementFootprint part : site.bounds()) {
+            bounds.minX = Math.min(bounds.minX, part.minX); bounds.maxX = Math.max(bounds.maxX, part.maxX + 1);
+            bounds.minZ = Math.min(bounds.minZ, part.minZ); bounds.maxZ = Math.max(bounds.maxZ, part.maxZ + 1);
+            bounds.minY = Math.min(bounds.minY, part.minY); bounds.maxY = Math.max(bounds.maxY, part.maxY + 1);
+        }
+        return bounds;
     }
 
     static boolean objective(Occupation site, Entity entity) {
@@ -111,11 +117,11 @@ final class SiegeBattle {
         double y = entity.boundingBox.minY;
         int height = site.flagPos[1];
         if (objective(site, entity)) return true;
-        if (horizontal(site, entity) > radius(site) * radius(site)) return false;
-        for (SettlementFootprint component : site.bounds()) {
+        boolean nearCore = horizontal(site, entity) <= radius(site) * radius(site);
+        if (!nearCore && !site.distributed()) return false;
+        for (SettlementFootprint component : site.bounds())
             if (component.contains(entity.posX, y, entity.posZ)) return true;
-        }
-        if (site.underground) return false;
+        if (!nearCore || site.underground) return false;
         return y >= height - 12 && y <= height + 14;
     }
 

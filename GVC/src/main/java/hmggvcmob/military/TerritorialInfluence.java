@@ -68,13 +68,12 @@ public final class TerritorialInfluence {
         Map<Power, Integer> influence = new LinkedHashMap<>();
         Map<Power, Integer> control = new LinkedHashMap<>();
         Map<Power, Integer> positions = new LinkedHashMap<>();
-        for (Occupation site : registry.influenceCandidates(x, z, maximumReach())) {
+        for (Occupation site : registry.influenceCandidates(x, z, maximumReach() + 544)) {
             if (!projects(site)) continue;
             int base = radius(site);
             int radius = homeland.equals(site.faction()) ? base
                     : base * MilitaryRelations.definition(site.faction()).frontierReachPercent / 100;
-            long dx = (long)x - site.flagPos[0], dz = (long)z - site.flagPos[2];
-            long distance = dx * dx + dz * dz;
+            long distance = site.developmentDistance(x, z);
             if (radius == 0 || distance >= (long)radius * radius) continue;
             Power power = power(site);
             double fraction = Math.sqrt(distance) / radius;

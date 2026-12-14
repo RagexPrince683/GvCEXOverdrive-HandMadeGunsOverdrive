@@ -20,7 +20,7 @@ import static hmggvcmob.military.SettlementDevelopment.Zone;
 
 /** The architecture plan records local topology and build decisions. Block geometry is reconstructed on demand. */
 final class DistrictPlan {
-    static final int VERSION = 2;
+    static final int VERSION = 5;
     static final int WAITING = 0, READY = 1, OMITTED = 2;
     enum Use { STREET, LOCAL, WALK, SERVICE, SQUARE, GREEN, FIELD, YARD, RUNWAY, TAXIWAY, AIR_ACCESS,
         HELIPAD, BERTH, QUAY, PIER, WALL, TERRACE, BUILDING }
@@ -36,11 +36,14 @@ final class DistrictPlan {
     final List<Area> districts = new ArrayList<>();
     final Map<Long, int[]> survey = new LinkedHashMap<>();
     final Set<Long> reserved = new LinkedHashSet<>();
+    final Set<Long> protectedChunks = new LinkedHashSet<>();
     UUID settlement;
     MilitaryLoot.SiteStock stock;
     int datum, special = -1;
-    boolean staffed;
+    boolean staffed, downgradedCity;
+    String reservationRejection = "";
     int change;
+    ParcelWater parcelWater;
 
     DistrictPlan(int x, int z, int turn, MilitarySites.Definition site, String homeland, String climate, Zone zone,
                  boolean preview, SettlementArchetype archetype, Grammar grammar) {
@@ -86,6 +89,7 @@ final class DistrictPlan {
             for (int cz = bounds.z >> 4; cz <= (bounds.endZ() - 1) >> 4; cz++) {
                 for (int cx = bounds.x >> 4; cx <= (bounds.endX() - 1) >> 4; cx++) area.chunks.add(key(cx, cz));
             }
+            if (area.access != null) area.chunks.addAll(area.access.chunks());
             reserved.addAll(area.chunks);
         }
     }
@@ -127,6 +131,7 @@ final class DistrictPlan {
         final boolean required, joined;
         boolean omitted;
         int elevation;
+        int gradeAxis = -1;
 
         Piece(Use use, Box box, Family family, int face, int variant, int size, boolean required, boolean joined) {
             this.use = use; this.box = box; this.family = family; this.face = face; this.variant = variant;
@@ -151,6 +156,7 @@ final class DistrictPlan {
         }
         int width() { return face % 2 == 0 ? box.w : box.d; }
         int depth() { return face % 2 == 0 ? box.d : box.w; }
+        boolean roadAlongX() { return gradeAxis < 0 ? box.w > box.d : gradeAxis == 1; }
         int[] point(DistrictPlan plan, int a, int y, int b) { return plan.point(u(a, b), y, v(a, b)); }
 
         NBTTagCompound save() {
@@ -160,6 +166,7 @@ final class DistrictPlan {
             if (family != null) row.setString("Family", family.name());
             row.setIntArray("Design", new int[]{face, variant, size, elevation});
             row.setBoolean("Required", required); row.setBoolean("Joined", joined); row.setBoolean("Omitted", omitted);
+            if (gradeAxis >= 0) row.setInteger("GradeAxis", gradeAxis);
             return row;
         }
         static Piece load(NBTTagCompound row) {
@@ -169,6 +176,7 @@ final class DistrictPlan {
                     row.hasKey("Family") ? Family.valueOf(row.getString("Family")) : null,
                     a[0], a[1], a[2], row.getBoolean("Required"), row.getBoolean("Joined"));
             p.elevation = a[3]; p.omitted = row.getBoolean("Omitted");
+            if (row.hasKey("GradeAxis")) p.gradeAxis = Math.max(0, Math.min(1, row.getInteger("GradeAxis")));
             return p;
         }
     }
@@ -176,13 +184,17 @@ final class DistrictPlan {
     static final class Area {
         final Box box;
         final District district;
-        final int parent, links;
+        final int parent;
+        int links;
+        DevelopmentRoad access;
+        int accessSide = -1;
         final List<Piece> pieces = new ArrayList<>();
         final Set<Long> chunks = new LinkedHashSet<>(), done = new LinkedHashSet<>();
         int[] contours = {};
         int status, level;
         boolean vehicle;
-        String reason = "";
+        String reason = "", climate = "";
+        int reclaimed;
 
         Area(Box box, District district, int parent, int links) {
             this.box = box; this.district = district; this.parent = parent; this.links = links;
@@ -199,8 +211,15 @@ final class DistrictPlan {
             row.setString("District", district.name());
             row.setIntArray("Plan", new int[]{parent, links, status, level});
             row.setString("Reason", reason);
+            if (!climate.isEmpty()) row.setString("Climate", climate);
+            if (reclaimed > 0) row.setInteger("ReclaimedColumns", reclaimed);
             row.setBoolean("Vehicle", vehicle);
             if (contours.length != 0) row.setIntArray("Contours", contours);
+            if (access != null) {
+                row.setString("AccessClass", access.kind.name());
+                row.setIntArray("Access", access.stations);
+                row.setInteger("AccessSide", accessSide);
+            }
             NBTTagList entries = new NBTTagList();
             for (Piece p : pieces) entries.appendTag(p.save());
             row.setTag("Parcels", entries);
@@ -216,7 +235,13 @@ final class DistrictPlan {
             if (a.length != 4 || a[2] < WAITING || a[2] > OMITTED) throw new IllegalArgumentException("district state");
             Area area = new Area(Box.load(row.getIntArray("Box")), District.valueOf(row.getString("District")), a[0], a[1]);
             area.status = a[2]; area.level = a[3]; area.reason = row.getString("Reason"); area.vehicle = row.getBoolean("Vehicle");
+            area.climate = row.getString("Climate");
+            area.reclaimed = row.getInteger("ReclaimedColumns");
             area.contours = row.getIntArray("Contours");
+            if (row.hasKey("Access")) {
+                area.access = new DevelopmentRoad(DevelopmentRoad.Class.valueOf(row.getString("AccessClass")), row.getIntArray("Access"));
+                area.accessSide = row.getInteger("AccessSide");
+            }
             if (area.contours.length != 0 && area.contours.length != 25) throw new IllegalArgumentException("district contours");
             int[] coordinates = row.getIntArray("Built");
             for (int i = 0; i + 1 < coordinates.length; i += 2) area.done.add(key(coordinates[i], coordinates[i + 1]));
@@ -240,7 +265,8 @@ final class DistrictPlan {
         requested = SettlementArchetype.valueOf(row.getString("Requested"));
         archetype = SettlementArchetype.valueOf(row.getString("Archetype"));
         streets = row.getBoolean("Streets"); defenses = row.getBoolean("Defenses"); preview = row.getBoolean("Preview");
-        staffed = row.getBoolean("Staffed"); special = row.getInteger("Special"); change = 1;
+        staffed = row.getBoolean("Staffed"); downgradedCity = row.getBoolean("DowngradedCity");
+        special = row.getInteger("Special"); change = 1;
         settlement = MilitaryEconomy.parseUuid(row.getString("Settlement"));
         NBTTagList areas = row.getTagList("Districts", 10);
         for (int i = 0; i < areas.tagCount(); i++) {
@@ -250,6 +276,8 @@ final class DistrictPlan {
         }
         if (districts.isEmpty() || special >= districts.size()) throw new IllegalArgumentException("missing district");
         index();
+        int[] edits = row.getIntArray("ProtectedChunks");
+        for (int i = 0; i + 1 < edits.length; i += 2) protectedChunks.add(key(edits[i], edits[i + 1]));
         NBTTagList samples = row.getTagList("Survey", 10);
         for (int i = 0; i < samples.tagCount(); i++) {
             NBTTagCompound cell = samples.getCompoundTagAt(i);
@@ -270,6 +298,13 @@ final class DistrictPlan {
         row.setString("Requested", requested.name()); row.setString("Archetype", archetype.name());
         row.setBoolean("Streets", streets); row.setBoolean("Defenses", defenses); row.setBoolean("Preview", preview);
         row.setBoolean("Staffed", staffed); row.setInteger("Special", special);
+        if (downgradedCity) row.setBoolean("DowngradedCity", true);
+        if (!protectedChunks.isEmpty()) {
+            int[] edits = new int[2 * protectedChunks.size()];
+            int offset = 0;
+            for (long key : protectedChunks) { edits[offset++] = cx(key); edits[offset++] = cz(key); }
+            row.setIntArray("ProtectedChunks", edits);
+        }
         if (settlement != null) row.setString("Settlement", settlement.toString());
         NBTTagList areas = new NBTTagList();
         for (Area a : districts) areas.appendTag(a.save());

@@ -39,6 +39,10 @@ public final class ModularSettlements extends WorldSavedData {
     private final Map<Long, Site> byChunk = new HashMap<>();
     private final Map<UUID, Site> bySettlement = new HashMap<>();
     private final Set<Site> scheduled = new LinkedHashSet<>();
+    private Boolean flatLakes;
+    private final Map<Long, Boolean> freshPopulation = new LinkedHashMap<Long, Boolean>(256, .75F, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<Long, Boolean> eldest) { return size() > 1024; }
+    };
     private final Map<Long, int[]> undecorated = new LinkedHashMap<Long, int[]>(128, .75F, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<Long, int[]> oldest) { return size() > 512; }
     };
@@ -98,11 +102,51 @@ public final class ModularSettlements extends WorldSavedData {
 
     boolean hasLegacyPlan(long key) { return byChunk.containsKey(key); }
 
+    boolean reserves(long key) { return hasLegacyPlan(key) || districts.accepts(key); }
+
     int[] takeSurvey(long key) { return undecorated.remove(key); }
 
+    void populationComplete(Chunk chunk) {
+        freshPopulation.put(key(chunk.xPosition, chunk.zPosition), Boolean.TRUE);
+        districts.populationComplete(chunk.xPosition, chunk.zPosition);
+    }
+
+    boolean freshlyPopulated(long key) { return freshPopulation.containsKey(key); }
+
+    static void protectEdit(World world, int x, int z) {
+        if (world.perWorldStorage == null || MilitarySites.isShowcase(world)) return;
+        ModularSettlements plans = get(world);
+        long key = key(x >> 4, z >> 4);
+        if (plans.freshPopulation.containsKey(key)) plans.freshPopulation.put(key, Boolean.FALSE);
+        plans.districts.protectEdit(key);
+        MilitaryRoads.protectEdit(world, key);
+    }
+
+    boolean editedDuringPopulation(long key) { return Boolean.FALSE.equals(freshPopulation.get(key)); }
+
+    boolean protectsLake(int cx, int cz) { return districts.protectsLake(cx, cz); }
+
+    boolean populationSafe(World world, long key) {
+        if (flatLakes == null) {
+            Map<String, Map<String, String>> features = world.getWorldInfo().getTerrainType() == net.minecraft.world.WorldType.FLAT
+                    ? net.minecraft.world.gen.FlatGeneratorInfo.createFlatGeneratorFromString(
+                            world.getWorldInfo().getGeneratorOptions()).getWorldFeatures() : java.util.Collections.emptyMap();
+            flatLakes = features.containsKey("lake") || features.containsKey("lava_lake");
+        }
+        if (!flatLakes) return true;
+        int cx = (int) key, cz = (int) (key >>> 32);
+        // Forge 1614's flat provider bypasses the lake event. Its vanilla lake window still extends south and east.
+        for (int z = cz - 1; z <= cz; z++) for (int x = cx - 1; x <= cx; x++) {
+            if (freshlyPopulated(key(x, z))) continue;
+            Chunk chunk = MilitarySites.residentChunk(world, x, z);
+            if (chunk == null || !chunk.isTerrainPopulated) return false;
+        }
+        return true;
+    }
+
     boolean start(World world, Chunk chunk, int x, int z, int rotation, MilitarySites.Definition definition, String faction,
-                  SettlementDevelopment.Zone zone) {
-        return districts.start(world, chunk, x, z, rotation, definition, faction, zone);
+                  SettlementDevelopment.Zone zone, boolean lowerTier) {
+        return districts.start(world, chunk, x, z, rotation, definition, faction, zone, lowerTier);
     }
 
     private void survey(World world, Site site, Chunk chunk) {

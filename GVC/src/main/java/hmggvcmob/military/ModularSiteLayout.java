@@ -30,11 +30,12 @@ final class ModularSiteLayout {
             int top = Math.min(world.getActualHeight() - 1, chunk.getHeightValue(bx, bz));
             int y = top;
             Block block = chunk.getBlock(bx, y, bz);
-            while (y > 0 && (block == Blocks.air || MilitarySiteLayout.vegetation(block))) block = chunk.getBlock(bx, --y, bz);
+            while (y > 0 && MilitarySiteLayout.vegetation(world, (chunk.xPosition << 4) + bx, y,
+                    (chunk.zPosition << 4) + bz, block)) block = chunk.getBlock(bx, --y, bz);
             int water = 0;
             while (y > 0 && block.getMaterial() == Material.water) { water++; block = chunk.getBlock(bx, --y, bz); }
             BiomeGenBase biome = world.getWorldChunkManager().getBiomeGenAt((chunk.xPosition << 4) + bx, (chunk.zPosition << 4) + bz);
-            if (y < 1 || !MilitarySiteLayout.natural(block, biome) || water > 24 || top - y > 40) continue;
+            if (y < 1 || !MilitarySiteLayout.natural(block, biome) || water > 24) continue;
             cells[index(x, z)] = y | water << 8 | top << 16;
         }
         return cells;

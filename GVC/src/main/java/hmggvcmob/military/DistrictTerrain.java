@@ -3,6 +3,10 @@ package hmggvcmob.military;
 import net.minecraft.world.World;
 
 import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 import static hmggvcmob.military.DistrictPlan.*;
 import static hmggvcmob.military.ModularBuildings.Family;
@@ -14,6 +18,8 @@ final class DistrictTerrain {
     private DistrictTerrain() {}
 
     static void resolve(World world, DistrictPlan plan, Area area, int index) {
+        if (plan.version >= 5) area.climate = MilitarySites.biome(world, plan.wx(area.box.midX(), area.box.midZ()),
+                plan.wz(area.box.midX(), area.box.midZ()));
         for (long key : area.chunks) {
             int x = (cx(key) << 4) + 8, z = (cz(key) << 4) + 8;
             if (!MilitarySites.proceduralAt(world, x, z) && !plan.preview) {
@@ -22,8 +28,8 @@ final class DistrictTerrain {
             }
         }
         int land = index == plan.special && plan.coast() ? plan.datum : median(plan, area.box, index == 0 ? 4 : 6);
-        if (land == 0 || land < 6 || land > world.getActualHeight() - 42) {
-            omit(area, "insufficient usable terrain");
+        if (land == 0 || land > world.getActualHeight() - 42) {
+            omit(area, land == 0 ? "no usable ground in completed survey" : "insufficient vertical building clearance");
             return;
         }
         if (index == 0) {
@@ -31,7 +37,7 @@ final class DistrictTerrain {
             plan.datum = center != 0 && water(center) == 0
                     ? Math.max(land - 4, Math.min(land + 4, ground(center))) : land;
         }
-        area.level = index == 0 ? plan.datum : Math.max(plan.datum - 4, Math.min(plan.datum + 4, land));
+        area.level = index == 0 ? plan.datum : area.access != null ? land : Math.max(plan.datum - 4, Math.min(plan.datum + 4, land));
         if (index == plan.special) {
             if (plan.coast()) {
                 area.level = plan.datum;
@@ -50,7 +56,8 @@ final class DistrictTerrain {
 
         int height = area.level;
         boolean fit = false;
-        int[] offsets = index == plan.special ? new int[]{0} : new int[]{0, -1, 1, -2, 2, -3, 3};
+        int[] offsets = index == plan.special ? new int[]{0} : plan.version >= 5
+                ? new int[]{0, 1, -1, 2, -2, 3, -3, 4, -4} : new int[]{0, -1, 1, -2, 2, -3, 3};
         if (index == plan.special && area.district == SettlementDevelopment.District.AIR && plan.earthworkWidth > 0) {
             int grade = airfieldGrade(plan, area);
             if (grade == 0) {
@@ -62,20 +69,28 @@ final class DistrictTerrain {
         }
         for (int offset : offsets) {
             area.level = height + offset;
-            if ((index != plan.special && Math.abs(area.level - plan.datum) > 5) || !fitsRequired(plan, area)) continue;
+            if (area.level < 1 || (index != plan.special && area.access == null && Math.abs(area.level - plan.datum) > 5)
+                    || !fitsRequired(plan, area)) continue;
             fit = true;
             break;
+        }
+        if (fit && plan.version >= 3 && index != plan.special && plan.earthworkWidth > 0) {
+            int before = streetEarthwork(plan, area);
+            area.contours = contours(plan, area);
+            if (!fitsRequired(plan, area) || streetEarthwork(plan, area) >= before) area.contours = new int[0];
         }
         if (!fit && index != plan.special && (index != 0 || plan.special < 0 || plan.earthworkWidth > 0)) {
             area.level = height;
             area.contours = contours(plan, area);
             fit = fitsRequired(plan, area);
+            if (!fit && plan.version >= 3) fit = adaptAccess(plan, area);
             if (!fit && area.district == SettlementDevelopment.District.CIVIC && (index != 0 || plan.special < 0))
                 fit = adaptCivicCore(plan, area);
             if (!fit) area.contours = new int[0];
         }
         if (!fit) {
-            omit(area, "required roads or facilities exceed the local grade");
+            omit(area, plan.version >= 5 && obstructiveWater(plan, area)
+                    ? "required parcels intersect connected or deep water" : "required roads or facilities exceed the local grade");
             return;
         }
 
@@ -84,11 +99,159 @@ final class DistrictTerrain {
             piece.elevation = level(plan, area, piece, piece.box.midX(), piece.box.midZ());
             if (!piece.required && !fits(plan, area, piece)) piece.omitted = true;
         }
-        if (area.core() == null && area.pieces.stream().noneMatch(p -> !p.omitted && p.use == Use.STREET)) {
+        if (area.core() == null && area.pieces.stream().noneMatch(p -> !p.omitted
+                && (plan.version < 5 ? p.use == Use.STREET : index == plan.special))) {
             omit(area, "no usable parcels or streets");
             return;
         }
         area.status = READY;
+        if (plan.version >= 5) area.reclaimed = reclaimed(plan, area);
+    }
+
+    private static boolean obstructiveWater(DistrictPlan plan, Area area) {
+        if (plan.parcelWater == null) return false;
+        for (Piece p : area.pieces) if (p.required) {
+            for (int z = p.box.z; z < p.box.endZ(); z++) for (int x = p.box.x; x < p.box.endX(); x++) {
+                if (water(plan.terrain(x, z)) > 0 && plan.parcelWater.at(x, z) != ParcelWater.Kind.POOL) return true;
+            }
+        }
+        return false;
+    }
+
+    private static int reclaimed(DistrictPlan plan, Area area) {
+        Set<Long> columns = new HashSet<>();
+        for (Piece p : area.pieces) if (!p.omitted && p.use != Use.GREEN && p.use != Use.BERTH && p.use != Use.PIER && p.use != Use.QUAY) {
+            for (int z = p.box.z; z < p.box.endZ(); z++) for (int x = p.box.x; x < p.box.endX(); x++) {
+                if (water(plan.terrain(x, z)) > 0) columns.add(key(x, z));
+            }
+        }
+        return columns.size();
+    }
+
+    private static boolean adaptAccess(DistrictPlan plan, Area area) {
+        List<Piece> original = new ArrayList<>(area.pieces);
+        List<Piece> adapted = new ArrayList<>();
+        for (Piece piece : original) {
+            if (!piece.required || fits(plan, area, piece)) {
+                adapted.add(piece);
+                continue;
+            }
+            List<Piece> detour = road(piece.use) ? detour(plan, area, piece, original) : null;
+            if (detour == null && piece.use == Use.BUILDING) {
+                Piece smaller = compactBuilding(plan, area, piece);
+                if (smaller != null) detour = java.util.Collections.singletonList(smaller);
+            }
+            if (detour == null) return false;
+            adapted.addAll(detour);
+        }
+        for (Piece piece : adapted) {
+            if (piece.required || piece.use != Use.BUILDING) continue;
+            for (Piece addition : adapted) if (!original.contains(addition) && addition.box.intersects(piece.box)) {
+                piece.omitted = true;
+                break;
+            }
+        }
+        area.pieces.clear();
+        area.pieces.addAll(adapted);
+        area.reason = "required access and parcels fitted to local terrain";
+        return true;
+    }
+
+    private static Piece compactBuilding(DistrictPlan plan, Area area, Piece original) {
+        Box b = original.box;
+        if (original.family.guard() || original.width() < 10 || original.depth() < 10) return null;
+        // Keep the facade on its surveyed frontage. Shorten the building from the back.
+        for (int inset = 2; inset <= 6; inset += 2) {
+            int width = original.width() - inset, depth = original.depth() - inset;
+            if (width < 9 || depth < 9) break;
+            Box reduced;
+            switch (original.face) {
+                case 1: reduced = new Box(b.endX() - depth, b.z + inset / 2, depth, width); break;
+                case 2: reduced = new Box(b.x + inset / 2, b.endZ() - depth, width, depth); break;
+                case 3: reduced = new Box(b.x, b.z + inset / 2, depth, width); break;
+                default: reduced = new Box(b.x + inset / 2, b.z, width, depth); break;
+            }
+            Piece alternative = new Piece(Use.BUILDING, reduced, original.family, original.face, original.variant,
+                    Math.min(original.size, 1), true, false);
+            if (fits(plan, area, alternative)) return alternative;
+        }
+        return null;
+    }
+
+    /** Find the least disruptive route between existing road connections inside a narrow corridor. */
+    private static List<Piece> detour(DistrictPlan plan, Area area, Piece lane, List<Piece> pieces) {
+        Box b = lane.box;
+        boolean across = b.w >= b.d;
+        int length = across ? b.w : b.d, half = Math.min(2, (Math.min(b.w, b.d) - 1) / 2);
+        if (length < 12 || half < 1) return null;
+        int side = 5, choices = 2 * side + 1;
+        int[][] cost = new int[length][choices], from = new int[length][choices];
+        for (int station = 0; station < length; station++) {
+            Arrays.fill(cost[station], Integer.MAX_VALUE);
+            for (int col = 0; col < choices; col++) {
+                if ((station == 0 || station == length - 1) && col != side) continue;
+                Box strip = roadStrip(b, across, station, col - side, half);
+                if (!area.box.contains(strip.x, strip.z) || !area.box.contains(strip.endX() - 1, strip.endZ() - 1)) continue;
+                Piece p = new Piece(lane.use, strip, null, across ? 1 : 0, 0, 0, true, false);
+                p.gradeAxis = across ? 1 : 0;
+                if (!fits(plan, area, p) || pieces.stream().anyMatch(other -> other.use == Use.BUILDING && other.required
+                        && other.box.intersects(strip))) continue;
+                int y = level(plan, area, p, strip.midX(), strip.midZ());
+                int work = Math.abs(y - surface(plan.terrain(strip.midX(), strip.midZ()))) + Math.abs(col - side);
+                if (station == 0) {
+                    cost[0][col] = work;
+                    continue;
+                }
+                for (int prev = Math.max(0, col - 1); prev <= Math.min(choices - 1, col + 1); prev++) {
+                    int previousCost = cost[station - 1][prev];
+                    if (previousCost == Integer.MAX_VALUE) continue;
+                    Box step = roadStrip(b, across, station - 1, prev - side, half);
+                    if (Math.abs(y - DistrictPlanner.streetLevel(plan, area, step.midX(), step.midZ())) > 1) continue;
+                    int score = previousCost + work + 2 * Math.abs(prev - col);
+                    if (score < cost[station][col]) {
+                        cost[station][col] = score;
+                        from[station][col] = prev;
+                    }
+                }
+            }
+        }
+        if (cost[length - 1][side] == Integer.MAX_VALUE) return null;
+        int[] offsets = new int[length];
+        int col = side;
+        for (int station = length - 1; station >= 0; station--) {
+            offsets[station] = col - side;
+            col = from[station][col];
+        }
+        List<Piece> route = new ArrayList<>();
+        for (int first = 0, end; first < length; first = end) {
+            end = first + 1;
+            while (end < length && offsets[first] == offsets[end]) end++;
+            Box strip = roadStrip(b, across, first, offsets[first], half);
+            Box segment = new Box(strip.x, strip.z, across ? end - first : strip.w, across ? strip.d : end - first);
+            Piece paved = new Piece(lane.use, segment, null, across ? 1 : 0, 0, 0, true, false);
+            paved.gradeAxis = across ? 1 : 0;
+            route.add(paved);
+        }
+        return route;
+    }
+
+    private static Box roadStrip(Box road, boolean across, int station, int offset, int half) {
+        return across ? new Box(road.x + station, road.midZ() + offset - half, 1, 2 * half + 1)
+                : new Box(road.midX() + offset - half, road.z + station, 2 * half + 1, 1);
+    }
+
+    private static int streetEarthwork(DistrictPlan plan, Area area) {
+        int cost = 0;
+        for (Piece piece : area.pieces) if (piece.required && road(piece.use)) {
+            for (int v = piece.box.z; v < piece.box.endZ(); v += 2) for (int u = piece.box.x; u < piece.box.endX(); u += 2) {
+                int cell = plan.terrain(u, v);
+                if (cell != 0) {
+                    int delta = level(plan, area, piece, u, v) - surface(cell);
+                    cost += Math.abs(delta) + Math.max(0, delta - 2);
+                }
+            }
+        }
+        return cost;
     }
 
     private static int[] contours(DistrictPlan plan, Area area) {
@@ -96,7 +259,10 @@ final class DistrictTerrain {
         int relief = Math.min(8, (Math.min(b.w, b.d) - 1) / 8);
         int[] levels = new int[25];
         for (int z = 0; z < 5; z++) for (int x = 0; x < 5; x++) {
-            if (x == 0 || z == 0 || x == 4 || z == 4) {
+            boolean boundary = x == 0 || z == 0 || x == 4 || z == 4;
+            boolean connection = (x == 0 && (area.links & 8) != 0) || (x == 4 && (area.links & 2) != 0)
+                    || (z == 0 && (area.links & 1) != 0) || (z == 4 && (area.links & 4) != 0);
+            if (boundary && (plan.version < 3 || connection)) {
                 levels[z * 5 + x] = plan.datum;
                 continue;
             }
@@ -198,13 +364,29 @@ final class DistrictTerrain {
             }
         }
         int elevation = level(plan, a, p, p.box.midX(), p.box.midZ());
+        int work = 0;
+        boolean countWork = plan.version >= 5 && plan.earthworkWidth > 0 && !air;
+        if (countWork && !soil) {
+            int extra = a.box.w <= 28 ? 2 : a.access != null || a.box.w >= 46 ? 5 : 3;
+            budget = Math.max(budget, Math.min(plan.earthworkLimit, budget + extra));
+        }
+        if (plan.version >= 3 && p.use == Use.BUILDING && (p.family == TRENCH || p.family == COVERED_TRENCH)
+                && elevation < 3) return false;
         for (int v = p.box.z; v < p.box.endZ(); v++) for (int u = p.box.x; u < p.box.endX(); u++) {
             int cell = plan.terrain(u, v);
             int y = lane || p.use == Use.AIR_ACCESS ? level(plan, a, p, u, v) : elevation;
-            if (cell == 0 || water(cell) > maxWater || Math.abs(surface(cell) - y) > budget) return false;
-            if (water(cell) > 0 && y <= surface(cell)) return false;
+            if (cell == 0 || y < 1) return false;
+            int water = water(cell);
+            if (water > 0 && countWork && plan.parcelWater != null) {
+                ParcelWater.Kind kind = plan.parcelWater.at(u, v);
+                if (p.use == Use.GREEN) continue;
+                if (kind == ParcelWater.Kind.WATERWAY || kind == ParcelWater.Kind.POND && (!lane || water > 2)) return false;
+                if (y < surface(cell) || y - ground(cell) > budget) return false;
+            } else if (water > maxWater || water > 0 && y <= surface(cell)) return false;
+            if (Math.abs(surface(cell) - y) > budget) return false;
+            if (countWork) work += Math.abs(ground(cell) - y);
         }
-        return true;
+        return !countWork || work <= p.box.w * p.box.d * (a.box.w <= 28 ? 4 : 7);
     }
 
     static boolean road(Use use) {
@@ -217,7 +399,19 @@ final class DistrictTerrain {
             return plan.datum + Math.round((a.level - plan.datum) * Math.min(1F, (z - p.box.z) / (float) lead));
         }
         if (a.district == SettlementDevelopment.District.AIR) return a.level;
-        if (road(p.use)) return DistrictPlanner.streetLevel(plan, a, x, z);
+        if (road(p.use)) {
+            if (plan.version < 4) return DistrictPlanner.streetLevel(plan, a, x, z);
+            Piece grade = p;
+            for (Piece earlier : a.pieces) {
+                if (earlier == p) break;
+                if (!earlier.omitted && road(earlier.use) && earlier.box.contains(x, z)) {
+                    grade = earlier;
+                    break;
+                }
+            }
+            if (grade.roadAlongX()) return DistrictPlanner.streetLevel(plan, a, x, grade.box.midZ());
+            return DistrictPlanner.streetLevel(plan, a, grade.box.midX(), z);
+        }
         if (p.use == Use.BUILDING) {
             int v = p.family == TRENCH || p.family == COVERED_TRENCH ? 1 : 0;
             return DistrictPlanner.streetLevel(plan, a, p.u(p.width() / 2, v), p.v(p.width() / 2, v));
@@ -235,6 +429,7 @@ final class DistrictTerrain {
         int best = 0, bestWork = Integer.MAX_VALUE;
         for (int delta = -7; delta <= 7; delta++) {
             area.level = plan.datum + delta;
+            if (area.level < 1) continue;
             if (!fitsRequired(plan, area)) continue;
             int work = Math.abs(delta) * 16;
             for (Piece p : area.pieces) if (p.required) {

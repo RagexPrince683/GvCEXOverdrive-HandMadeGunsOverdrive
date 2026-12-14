@@ -335,3 +335,17 @@ Plan connected streets and service lanes, then place attached frontages, housing
 Blend developed ground into existing slopes with graded banks and retaining edges. Let airfields choose a separate pavement grade with a connected taxi approach. Carve shallow shore lips and berth beds where an existing navigable channel can support the waterfront.
 
 Keep existing buildings, occupancy records and legacy construction plans. Continue to use the settlement registry for capture, homeland, footprints, faction services, discovery and maps.
+
+2026-12-13 13:10 — Repair settlement generation and adapt district access to surveyed terrain
+
+Accept shallow buildable ground and resolve district terrain after population. Recognize compatible modded vegetation, preserve bedrock and existing edits in development areas, and protect surveyed or built footprints from neighboring vanilla lake population. Retry construction from bounded batches of surveyed Anvil chunks when a pregenerator unloads them.
+
+Apply structure spacing to real reservations and existing structures. Use larger founding regions by default in new worlds, with separate clearance for minor sites. Keep saved region grids and prior construction plans. Require a city's commercial and residential districts before city registration, and require the corresponding built facilities before registering an aviation or waterfront archetype.
+
+Fit streets and parcels to surveyed grades, detour around localized obstacles where possible, and connect regional roads at completed exterior approaches. Record candidate decisions, district progress and registration in generation diagnostics.
+
+2026-12-13 14:55 — Expand regional settlements and separate military site planning
+
+Survey native terrain at coarse scale before reserving neighborhoods, then resolve foundations against populated chunks. Connect detached districts with graded streets and bridges and reclaim bounded shallow pools where parcels need them. Save the individual districts, routes and completed slices. Project capture and influence through completed development while retaining the settlement's original objective and founding record.
+
+Build regional roads between compatible sites and link secondary approaches to completed corridors where grades permit. Give checkpoint, observation, field camp, trench, base and specialist installations their own required facilities and terrain rules. Existing region grids and completed site records remain valid.

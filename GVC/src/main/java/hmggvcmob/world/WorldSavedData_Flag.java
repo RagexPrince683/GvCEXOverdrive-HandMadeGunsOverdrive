@@ -253,6 +253,15 @@ public class WorldSavedData_Flag extends WorldSavedData {
 
     private Occupation atTerritory(double x, double z, boolean occupiedOnly) {
         ChunkCoordIntPair chunk = new ChunkCoordIntPair(MathHelper.floor_double(x) >> 4, MathHelper.floor_double(z) >> 4);
+        List<Coverage> local = footprints.get(ChunkCoordIntPair.chunkXZ2Int(chunk.chunkXPos, chunk.chunkZPos));
+        Coverage best = null;
+        if (local != null) for (Coverage entry : local) {
+            SettlementFootprint part = entry.bounds;
+            if (!entry.post.distributed() || occupiedOnly && !entry.post.occupied()
+                    || x < part.minX || x >= part.maxX + 1.0 || z < part.minZ || z >= part.maxZ + 1.0) continue;
+            if (best == null || compare(entry, best, entry.post.flagPos[1]) < 0) best = entry;
+        }
+        if (best != null) return best.post;
         return nearest(territory.get(chunk), x, z, occupiedOnly);
     }
 

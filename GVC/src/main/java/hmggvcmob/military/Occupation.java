@@ -43,12 +43,14 @@ public final class Occupation extends CampObjAndPos {
     private SettlementCategory category;
     private List<SettlementFootprint> bounds = Collections.emptyList();
     private String archetype = "", registrationSource = "legacy_record";
+    int[] developmentCenters = {};
     private int dimension;
     private int garrisonLimit = -1, patrolLimit = -1;
     private int sitePrice = 100;
     String hierarchy = "local";
     String[] equipment = {}, quests = {};
     int[] entrance = {}, rearEntrance = {}, patrolPoint = {}, guardPoint = {};
+    int[] roadEntrance = {}, roadExit = {};
     final java.util.List<int[]> initialDefensivePosts = new java.util.ArrayList<>();
     int[] standard = {}, standardBanner = {};
     String guardPreset = "";
@@ -106,6 +108,8 @@ public final class Occupation extends CampObjAndPos {
         civilization = homeland;
     }
 
+    void downgradeCity() { category = SettlementCategory.TOWN; }
+
     private Occupation(UUID id, int x, int y, int z, CampObj camp, String type, int radius, int patrolRadius) {
         super(new int[]{x, y, z}, camp);
         this.id = id;
@@ -126,6 +130,17 @@ public final class Occupation extends CampObjAndPos {
     public String registrationSource() { return registrationSource; }
     public int dimension() { return dimension; }
     public List<SettlementFootprint> bounds() { return bounds; }
+    public boolean distributed() { return developmentCenters.length != 0; }
+
+    long developmentDistance(int x, int z) {
+        long dx = (long) x - flagPos[0], dz = (long) z - flagPos[2];
+        long nearest = dx * dx + dz * dz;
+        for (int i = 0; i + 1 < developmentCenters.length; i += 2) {
+            dx = (long) x - developmentCenters[i]; dz = (long) z - developmentCenters[i + 1];
+            nearest = Math.min(nearest, dx * dx + dz * dz);
+        }
+        return nearest;
+    }
     public Collection<String> serviceRoles() {
         java.util.Set<String> roles = new java.util.LinkedHashSet<>();
         for (TraderLocation location : traders.values()) roles.add(location.role);
@@ -287,6 +302,7 @@ public final class Occupation extends CampObjAndPos {
             footprints.appendTag(row);
         }
         tag.setTag("Footprints", footprints);
+        if (distributed()) tag.setIntArray("DevelopmentCenters", developmentCenters);
         tag.setInteger("Radius", radius);
         tag.setInteger("PatrolRadius", patrolRadius);
         tag.setInteger("Control", control);
@@ -314,6 +330,8 @@ public final class Occupation extends CampObjAndPos {
         if (standard.length == 3) tag.setIntArray("Standard", standard);
         if (standardBanner.length == 3) tag.setIntArray("StandardBanner", standardBanner);
         if (rearEntrance.length == 3) tag.setIntArray("RearEntrance", rearEntrance);
+        if (roadEntrance.length == 4) tag.setIntArray("RoadEntrance", roadEntrance);
+        if (roadExit.length == 4) tag.setIntArray("RoadExit", roadExit);
         if (footprint > 0) tag.setInteger("Footprint", footprint);
         if (underground) tag.setBoolean("Underground", true);
         if (!guardPreset.isEmpty()) tag.setString("GuardPreset", guardPreset);
@@ -400,6 +418,8 @@ public final class Occupation extends CampObjAndPos {
         result.quests = readPool(tag.getTagList("QuestPool", 8));
         result.entrance = readPoint(tag, "Entrance");
         result.rearEntrance = readPoint(tag, "RearEntrance");
+        result.roadEntrance = tag.getIntArray("RoadEntrance");
+        result.roadExit = tag.getIntArray("RoadExit");
         result.approach = tag.getInteger("Approach") & 3;
         result.patrolPoint = readPoint(tag, "RoadPatrolPoint");
         result.guardPoint = readPoint(tag, "GuardPoint");
@@ -419,6 +439,8 @@ public final class Occupation extends CampObjAndPos {
             if (component != null) bounds.add(component);
         }
         result.setGeography(result.registrationSource, bounds);
+        int[] centers = tag.getIntArray("DevelopmentCenters");
+        if (centers.length <= 32 && centers.length % 2 == 0) result.developmentCenters = centers;
         result.initializeGeography(definition);
         if (MilitaryRelations.validId(tag.getString("GuardPreset"))) result.guardPreset = tag.getString("GuardPreset");
         NBTTagList list = tag.getTagList("TraderLocations", 10);

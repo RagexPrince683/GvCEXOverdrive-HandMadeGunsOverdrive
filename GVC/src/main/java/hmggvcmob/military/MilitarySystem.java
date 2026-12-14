@@ -33,6 +33,9 @@ import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.world.ChunkEvent;
+import net.minecraftforge.event.world.BlockEvent;
+import net.minecraftforge.event.terraingen.PopulateChunkEvent;
+import cpw.mods.fml.common.eventhandler.Event;
 
 import java.io.File;
 import java.io.IOException;
@@ -75,6 +78,7 @@ public final class MilitarySystem implements IGuiHandler {
         MilitarySystem events = new MilitarySystem();
         NetworkRegistry.INSTANCE.registerGuiHandler(mod, events);
         MinecraftForge.EVENT_BUS.register(events);
+        MinecraftForge.TERRAIN_GEN_BUS.register(events);
         MinecraftForge.EVENT_BUS.register(respawn);
         MinecraftForge.EVENT_BUS.register(voices);
         FMLCommonHandler.instance().bus().register(events);
@@ -230,6 +234,44 @@ public final class MilitarySystem implements IGuiHandler {
         if (!event.world.isRemote && Thread.currentThread() == serverThread) {
             ModularSettlements.beforePopulation(event.world, event.chunkX, event.chunkZ);
         }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void protectSettlementLakes(PopulateChunkEvent.Populate event) {
+        if (!onServerThread() || event.world.isRemote || event.world.perWorldStorage == null
+                || event.getResult() == Event.Result.DENY || isOutsideSettlementPopulation(event.world)) return;
+        if (event.type != PopulateChunkEvent.Populate.EventType.LAKE
+                && event.type != PopulateChunkEvent.Populate.EventType.LAVA) return;
+        int x = event.chunkX << 4, z = event.chunkZ << 4;
+        if (ModularSettlements.get(event.world).protectsLake(event.chunkX, event.chunkZ)
+                || MilitaryRoads.protectsLake(event.world, event.chunkX, event.chunkZ)
+                || WorldSavedData_Flag.get(event.world).inBounds(x, z, x + 30, z + 30).stream()
+                    .flatMap(site -> site.bounds().stream())
+                    .anyMatch(part -> part.minX <= x + 30 && part.maxX >= x && part.minZ <= z + 30 && part.maxZ >= z)) {
+            event.setResult(Event.Result.DENY);
+            if (MilitaryConfig.diagnostics) FMLLog.info("[GVCO generation] protected settlement from %s at population origin %d,%d",
+                    event.type, event.chunkX, event.chunkZ);
+        }
+    }
+
+    private static boolean isOutsideSettlementPopulation(World world) {
+        return MilitarySites.isShowcase(world) || !MilitaryRegions.enabled(world);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void protectPlacement(BlockEvent.PlaceEvent event) {
+        if (onServerThread() && !event.world.isRemote && event.player != null) {
+            ModularSettlements.protectEdit(event.world, event.x, event.z);
+            if (event instanceof BlockEvent.MultiPlaceEvent) for (net.minecraftforge.common.util.BlockSnapshot block
+                    : ((BlockEvent.MultiPlaceEvent) event).getReplacedBlockSnapshots())
+                ModularSettlements.protectEdit(event.world, block.x, block.z);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void protectBreak(BlockEvent.BreakEvent event) {
+        if (onServerThread() && !event.world.isRemote && event.getPlayer() != null)
+            ModularSettlements.protectEdit(event.world, event.x, event.z);
     }
 
     @SubscribeEvent

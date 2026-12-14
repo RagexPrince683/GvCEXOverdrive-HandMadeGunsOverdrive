@@ -20,6 +20,7 @@ final class SettlementDevelopment {
 
     static int scale = 100, extent = 288, exceptions = 8, detail = 2, furnishing = 2, landscape = 2, work = 2;
     static int earthworkWidth = 6, earthworkLimit = 12;
+    static int networkExtent = 640;
     private static int frontierDepth = 12, transitionDepth = 25, heartlandDepth = 38;
     private static int remoteRuins = 16, frontierRuins = 3, interiorRuins = 1;
     private static final Map<String, Profile> profiles = new LinkedHashMap<>();
@@ -36,6 +37,8 @@ final class SettlementDevelopment {
         interiorRuins = config.getInt("interiorRuinsPercent", section, 1, 0, 100, "Chance for a new interior installation candidate to be abandoned.");
         scale = config.getInt("ordinaryScalePercent", section, 100, 75, 125, "Changes district dimensions and available building footprints.");
         extent = config.getInt("maximumExtentBlocks", section, 288, 96, 384, "Maximum ordinary or exceptional settlement extent, outside authored placements.");
+        networkExtent = config.getInt("maximumNetworkExtentBlocks", section, 640, 96, 1024,
+                "Maximum connected civilian development extent. Individual district and facility grading remains limited by maximumExtentBlocks.");
         exceptions = config.getInt("exceptionalBuildingPercent", section, 8, 0, 100, "Chance for a suitably large parcel to carry an exceptional building.");
         detail = config.getInt("exteriorDetail", section, 2, 0, 2, "Exterior component detail for new buildings.");
         furnishing = config.getInt("furnishingDetail", section, 2, 0, 2, "Interior fixture detail for new buildings.");
