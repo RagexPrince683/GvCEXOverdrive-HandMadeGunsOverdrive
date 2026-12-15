@@ -136,6 +136,15 @@ public final class TerritoryAtlas extends Item {
         return account == null ? MilitaryRelations.color(faction) : account.charterColor;
     }
 
+    static String captureCommanderName(Occupation site) {
+        if (site.captureCommander == null) return "";
+        MilitaryEconomy.Account account = MilitaryEconomy.get().findAccount(site.captureCommander);
+        if (account != null && !account.knownName.isEmpty()) return account.knownName;
+        com.mojang.authlib.GameProfile profile = net.minecraft.server.MinecraftServer.getServer().func_152358_ax()
+                .func_152652_a(site.captureCommander);
+        return profile == null || profile.getName() == null ? "" : profile.getName();
+    }
+
     static int powerAccent(String faction, UUID owner) {
         MilitaryRelations.Faction profile = MilitaryRelations.definition(faction);
         if (profile == null) return 0xE6D09B;
@@ -380,6 +389,7 @@ public final class TerritoryAtlas extends Item {
         row.setInteger("Size", post.footprint > 0 ? post.footprint * 2 + 1 : definition == null ? 0 : definition.width);
         row.setInteger("Distance", (int)Math.round(Math.hypot(player.posX - post.flagPos[0], player.posZ - post.flagPos[2])));
         row.setString("Civilization", post.civilization());
+        row.setString("CaptureCommander", captureCommanderName(post));
         row.setInteger("Services", post.traders().size());
         String stationStatus = "";
         for (Occupation.TraderLocation station : post.traders()) {
@@ -403,13 +413,12 @@ public final class TerritoryAtlas extends Item {
     }
 
     private static String relationship(EntityPlayerMP player, MilitaryEconomy.Account account, Occupation post) {
-        if (FactionOffice.controls(account.owner, post)) return "owned";
         if (!post.occupied()) return "uncontrolled";
-        if (MilitaryRelations.INDEPENDENT.equals(post.faction())) return "neutral";
-        String pledge = MilitaryRelations.allegiance(account.owner);
-        int diplomacy = MilitaryRelations.factionRelation(pledge, post.faction());
+        if (MilitaryRelations.INDEPENDENT.equals(post.faction())) return FactionOffice.controls(account.owner, post) ? "owned" : "neutral";
+        String pledge = MilitaryRelations.serviceFaction(account.owner);
         if (MilitaryRelations.hostileToPlayer(account.owner, post.faction()) || MilitaryRelations.atWar(pledge, post.faction())) return "hostile";
-        if (diplomacy > 0) return "allied";
+        if (FactionOffice.controls(account.owner, post)) return "owned";
+        if (MilitaryRelations.allied(pledge, post.faction())) return "allied";
         return MilitaryRelations.playerRelation(player, post.faction()) > 0 ? "friendly" : "neutral";
     }
 

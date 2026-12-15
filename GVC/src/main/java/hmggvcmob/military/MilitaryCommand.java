@@ -114,7 +114,7 @@ public final class MilitaryCommand extends CommandBase {
                 }
                 if (arguments.length != 1) throw new WrongUsageException("gvc.military.command.relation_usage");
                 for (String faction : MilitaryRelations.factions()) sender.addChatMessage(new ChatComponentTranslation(
-                        "gvc.military.command.relation", MilitaryRelations.displayName(faction), MilitaryRelations.reputation(player.getUniqueID(), faction)));
+                        "gvc.military.command.relation", MilitaryRelations.displayName(faction), MilitaryRelations.personalReputation(player.getUniqueID(), faction)));
                 return;
             default:
                 break;
@@ -188,7 +188,7 @@ public final class MilitaryCommand extends CommandBase {
         if (arguments[0].equals("relation") && arguments.length == 4 && MilitaryRelations.isFaction(arguments[2])) {
             int score = parseIntBounded(sender, arguments[3], MilitaryRelations.MIN_REPUTATION, MilitaryRelations.MAX_REPUTATION);
             MilitaryRelations.setReputation(playerId(sender, arguments[1]), arguments[2], score);
-            sender.addChatMessage(new ChatComponentTranslation("gvc.military.command.relation", arguments[2], MilitaryRelations.reputation(playerId(sender, arguments[1]), arguments[2])));
+            sender.addChatMessage(new ChatComponentTranslation("gvc.military.command.relation", arguments[2], MilitaryRelations.personalReputation(playerId(sender, arguments[1]), arguments[2])));
             return;
         }
         if (arguments[0].equals("occupy") && arguments.length >= 2 && arguments.length <= 3 && MilitaryRelations.isFaction(arguments[1])) {

@@ -30,7 +30,7 @@ final class MilitaryAdministration {
     private static final String[] GROUPS = {"help", "faction", "player", "structure", "siege", "personnel", "squad",
             "crew", "balance", "relation", "occupy"};
     private static final String[][] ACTIONS = {
-            {}, {"list", "info", "create", "rename", "relation", "policy", "member"},
+            {}, {"list", "info", "create", "rename", "delete", "relation", "policy", "member"},
             {"info", "alignment", "pledge", "unpledge"},
             {"list", "locate", "info", "debug", "owner", "teleport", "showcase", "preview", "live", "plan", "modularpreview"},
             {"info", "inspect", "start", "cancel", "reserves", "recover", "dispatch"},
@@ -38,7 +38,7 @@ final class MilitaryAdministration {
     };
     private static final String[] USAGE = {
             "/militaryadmin help [group]",
-            "faction list | info <faction> | create <founder> <name_with_underscores> [doctrine] | rename <faction> <name> | relation <faction> <faction> <-100..100> confirm | policy <faction> <disallowed|allowed|encouraged> | member <add|remove> <faction> <player>",
+            "faction list | info <faction> | create <founder> <name_with_underscores> [doctrine] | rename <faction> <name> | delete <faction> [transfer <faction>] [confirm] | relation <faction> <faction> <-100..100> confirm | policy <faction> <disallowed|allowed|encouraged> | member <add|remove> <faction> <player>",
             "player info <player> | alignment <player> <faction> <value> | pledge <player> <faction> | unpledge <player>",
             "structure list [filter] [page] | locate <id|category|faction|archetype|building> | info <id|nearest> | plan [x z] | owner <id|nearest> <faction> confirm | teleport <id|nearest>",
             "siege info [id|nearest] [player <online player>|npc <faction>] | start <id|nearest> <player <online player>|npc <faction>> confirm | cancel <id|nearest> confirm | reserves <id|nearest> <amount> confirm | recover <id|nearest> confirm",
@@ -126,6 +126,9 @@ final class MilitaryAdministration {
                 outcome = FactionOffice.rename(actor, faction(args[2]),
                         String.join(" ", Arrays.copyOfRange(args, 3, args.length)), true);
                 break;
+            case "delete":
+                deleteFaction(sender, args);
+                return;
             case "relation":
                 need(args.length == 6 && "confirm".equals(args[5]), args);
                 outcome = FactionOffice.diplomacy(actor, faction(args[2]), faction(args[3]), parseIntBounded(sender, args[4], -100, 100), true);
@@ -144,6 +147,95 @@ final class MilitaryAdministration {
         result(sender, outcome);
     }
 
+    private static void deleteFaction(ICommandSender sender, String[] args) {
+        need(args.length >= 3, args);
+        boolean confirmed = args.length > 3 && "confirm".equalsIgnoreCase(args[args.length - 1]);
+        int end = args.length - (confirmed ? 1 : 0);
+        int transfer = transferIndex(args, end);
+        need(transfer < 0 || transfer + 1 < end, args);
+        int lastSelector = transfer < 0 ? 2 : transfer + 1;
+        String lastFaction = deleteSelector(args, lastSelector, end);
+        if (confirmed && !args[lastSelector].startsWith("\"")
+                && !matchingFactions(String.join(" ", Arrays.copyOfRange(args, lastSelector, args.length))).isEmpty()) {
+            throw new CommandException("gvc.faction.office.faction_delete_ambiguous");
+        }
+        String faction = resolveDeleteFaction(transfer < 0 ? lastFaction : deleteSelector(args, 2, transfer));
+        String target = transfer < 0 ? "" : resolveDeleteFaction(lastFaction);
+        try {
+            if (!confirmed) {
+                FactionDissolution.Preview preview = FactionDissolution.preview(faction, target);
+                sender.addChatMessage(new ChatComponentTranslation("gvc.faction.office.faction_delete_preview",
+                        MilitaryRelations.displayName(faction), preview.members, preview.settlements, preview.groups, preview.conflicts));
+                String destination = !target.isEmpty() ? "dissolve_transfer" : preview.personal ? "dissolve_personal" : "dissolve_independent";
+                sender.addChatMessage(new ChatComponentTranslation("gvc.faction.office." + destination, preview.destination));
+                sender.addChatMessage(new ChatComponentTranslation("gvc.faction.office.faction_delete_confirm_help"));
+                return;
+            }
+            String name = MilitaryRelations.displayName(faction);
+            String status = FactionDissolution.dissolve(faction, target);
+            if (!"faction_dissolved".equals(status)) throw new CommandException("gvc.faction.office." + status);
+            FMLLog.info("[GVCO factions] %s dissolved %s (%s), transfer target %s", sender.getCommandSenderName(), name, faction, target);
+            sender.addChatMessage(new ChatComponentTranslation("gvc.faction.office.faction_dissolved_admin", name));
+        } catch (IllegalArgumentException invalid) {
+            throw new CommandException("gvc.faction.office." + invalid.getMessage());
+        }
+    }
+
+    private static int transferIndex(String[] args, int end) {
+        boolean quoted = false;
+        for (int i = 2; i < end; i++) {
+            if (!quoted && i > 2 && "transfer".equalsIgnoreCase(args[i])) return i;
+            if (args[i].startsWith("\"")) quoted = true;
+            if (args[i].endsWith("\"")) quoted = false;
+        }
+        return -1;
+    }
+
+    private static String deleteSelector(String[] args, int start, int end) {
+        String name = String.join(" ", Arrays.copyOfRange(args, start, end));
+        if (name.length() > 2 && name.startsWith("\"") && name.endsWith("\"")) name = name.substring(1, name.length() - 1);
+        need(!name.isEmpty() && name.indexOf('"') < 0, args);
+        return name;
+    }
+
+    private static String resolveDeleteFaction(String selector) {
+        List<String> matches = matchingFactions(selector);
+        if (matches.isEmpty()) throw new CommandException("gvc.faction.office.faction_delete_unknown", selector);
+        if (matches.size() != 1) throw new CommandException("gvc.faction.office.faction_delete_ambiguous");
+        return matches.get(0);
+    }
+
+    private static List<String> matchingFactions(String selector) {
+        List<String> exact = new ArrayList<>(), aliases = new ArrayList<>();
+        for (String id : MilitaryRelations.factions()) {
+            if (id.equalsIgnoreCase(selector)) return java.util.Collections.singletonList(id);
+            String name = MilitaryRelations.displayName(id);
+            if (name.equalsIgnoreCase(selector)) exact.add(id);
+            if (name.replace(' ', '_').equalsIgnoreCase(selector)) aliases.add(id);
+        }
+        return exact.isEmpty() ? aliases : exact;
+    }
+
+    private static List completeDelete(String[] args) {
+        int last = args.length - 1;
+        int transfer = transferIndex(args, last);
+        if (last == 2 || transfer >= 0 && last == transfer + 1) {
+            LinkedHashSet<String> choices = new LinkedHashSet<>();
+            List<String> source = transfer < 0 ? java.util.Collections.emptyList() : matchingFactions(deleteSelector(args, 2, transfer));
+            for (String faction : MilitaryRelations.factions()) {
+                if (transfer < 0 ? !FactionDissolution.canDelete(faction)
+                        : !FactionDissolution.canTransferTo(faction) || source.contains(faction)) continue;
+                choices.add(faction);
+                String name = MilitaryRelations.displayName(faction).replace(' ', '_');
+                List<String> matches = matchingFactions(name);
+                if (matches.size() == 1 && matches.contains(faction)) choices.add(name);
+            }
+            return getListOfStringsMatchingLastWord(args, choices.toArray(new String[0]));
+        }
+        return transfer < 0 ? getListOfStringsMatchingLastWord(args, "transfer", "confirm")
+                : getListOfStringsMatchingLastWord(args, "confirm");
+    }
+
     private static void players(ICommandSender sender, String[] args) {
         need(args.length == ("alignment".equals(args[1]) ? 5 : "pledge".equals(args[1]) ? 4 : 3), args);
         MilitaryEconomy data = MilitaryEconomy.get();
@@ -152,7 +244,7 @@ final class MilitaryAdministration {
         if ("info".equals(args[1])) {
             String allegiance = MilitaryRelations.allegiance(id);
             Map<String, Integer> standing = new TreeMap<>(account.relations);
-            if (MilitaryRelations.member(account, allegiance)) standing.put(allegiance, MilitaryRelations.reputation(id, allegiance));
+            if (MilitaryRelations.member(account, allegiance)) standing.put(allegiance, MilitaryRelations.personalReputation(id, allegiance));
             say(sender, args[2] + " [" + id + "] | Allegiance " + allegiance
                     + " | Balance " + account.currency + " | Personnel " + account.activeCount() + " | Standing " + standing);
             return;
@@ -162,11 +254,19 @@ final class MilitaryAdministration {
             if (MilitaryRelations.permanentlyHostile(faction)) throw new CommandException("This faction has fixed hostile standing.");
             MilitaryRelations.setReputation(id, faction, parseIntBounded(sender, args[4],
                     MilitaryRelations.MIN_REPUTATION, MilitaryRelations.MAX_REPUTATION));
-            say(sender, args[2] + " standing with " + faction + " is " + MilitaryRelations.reputation(id, faction));
+            say(sender, args[2] + " standing with " + faction + " is " + MilitaryRelations.personalReputation(id, faction));
             return;
         }
         String next = "pledge".equals(args[1]) ? faction(args[3]) : "";
-        result(sender, FactionOffice.adminPledge(id, next));
+        if (next.isEmpty() || MilitaryRelations.dynamic(next)) {
+            result(sender, FactionOffice.adminPledge(id, next));
+        } else {
+            EntityPlayerMP recipient = FactionOffice.online(id);
+            if (recipient == null) throw new CommandException("gvc.faction.office.faction_pledge_offline");
+            String status = FactionOffice.requestPledge(recipient, next);
+            if (!"faction_confirmation_open".equals(status)) throw new CommandException("gvc.faction.office." + status);
+            sender.addChatMessage(new ChatComponentTranslation("gvc.faction.office.faction_pledge_prompted", recipient.getCommandSenderName()));
+        }
     }
 
     static Occupation settlement(ICommandSender sender, String selector) {
@@ -228,6 +328,8 @@ final class MilitaryAdministration {
         Occupation site = settlement(sender, args[2]);
         if ("info".equals(action)) {
             say(sender, location(site) + " | Homeland " + site.civilization() + " | State " + site.state);
+            String commander = TerritoryAtlas.captureCommanderName(site);
+            if (!commander.isEmpty()) sender.addChatMessage(new ChatComponentTranslation("gvc.atlas.capture_commander", commander));
         } else if ("teleport".equals(action)) {
             EntityPlayerMP player = getCommandSenderAsPlayer(sender);
             if (!SettlementTravel.adminArrival(player, site)) throw new CommandException("No safe arrival point.");
@@ -405,6 +507,7 @@ final class MilitaryAdministration {
         int group = Arrays.asList(GROUPS).indexOf(args[0]);
         if (group < 1 || group > 6) return null;
         if (args.length == 2) return getListOfStringsMatchingLastWord(args, ACTIONS[group]);
+        if (group == 1 && "delete".equals(args[1])) return completeDelete(args);
         if (group == 1 && args.length == 5 && "create".equals(args[1])) return getListOfStringsMatchingLastWord(args,
                 Arrays.stream(FactionDoctrine.values()).map(Enum::name).toArray(String[]::new));
         if (group == 1 && "member".equals(args[1]) && args.length == 3) return getListOfStringsMatchingLastWord(args, "add", "remove");

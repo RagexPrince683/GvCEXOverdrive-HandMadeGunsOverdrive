@@ -121,6 +121,18 @@ public final class EntityMilitaryTrader extends EntityCreature {
         return location == null ? "" : post.traderFaction(location);
     }
 
+    void refreshFormerFaction() {
+        if (!placedFromEgg) {
+            updateIdentity(faction(), displayRole());
+            return;
+        }
+        if (!FactionDissolution.orphan(displayFaction())) return;
+        updateIdentity(MilitaryRelations.INDEPENDENT, displayRole());
+        if (placedFromEgg && FactionDissolution.orphan(culturalOrigin())) {
+            dataWatcher.updateObject(ORIGIN, MilitaryRelations.INDEPENDENT);
+        }
+    }
+
     @Override
     protected boolean isAIEnabled() {
         return true;
@@ -152,6 +164,7 @@ public final class EntityMilitaryTrader extends EntityCreature {
 
     @Override
     public void onLivingUpdate() {
+        if (!worldObj.isRemote && placedFromEgg) refreshFormerFaction();
         if (!worldObj.isRemote && !placedFromEgg && isEntityAlive() && (ticksExisted + getEntityId()) % 10 == 0) {
             Occupation.TraderLocation location = location();
             if (location == null || !getUniqueID().equals(location.entity)) {

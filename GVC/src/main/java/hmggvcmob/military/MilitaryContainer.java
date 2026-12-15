@@ -180,10 +180,10 @@ public final class MilitaryContainer extends Container {
                 UUID id = MilitaryEconomy.parseUuid(preset);
                 if (id != null) result = value == 0 ? MilitaryQuests.accept(owner, provider, questOffers.remove(preset))
                         : MilitaryQuests.finish(owner, provider, id, value == 2);
-            } else if (type == MilitaryNetwork.PLEDGE && preset.isEmpty()) {
-                result = MilitaryRelations.pledge(owner, "");
-            } else if (type == MilitaryNetwork.PLEDGE && isRecruitment()) {
-                result = MilitaryRecruitment.pledge(owner, traderId, preset);
+            } else if (type == MilitaryNetwork.PLEDGE && owner instanceof EntityPlayerMP) {
+                EntityPlayerMP player = (EntityPlayerMP)owner;
+                if (preset.isEmpty()) result = FactionOffice.requestRenounce(player);
+                else if (isRecruitment()) result = MilitaryRecruitment.pledge(player, traderId, preset);
             } else if (!isRecruitment()) {
                 if (type == MilitaryNetwork.WITHDRAW) result = MilitarySupplies.withdraw(owner, value);
                 else if (type == MilitaryNetwork.CASUALTIES && view == 1) {
@@ -204,7 +204,7 @@ public final class MilitaryContainer extends Container {
                 }
             }
         }
-        detectAndSendChanges();
+        if (owner.openContainer == this) detectAndSendChanges();
     }
 
     @Override

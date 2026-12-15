@@ -36,7 +36,7 @@ final class MilitaryRecruitment {
         if (!lock.isEmpty()) return lock;
         MilitaryEconomy economy = MilitaryEconomy.get();
         MilitaryEconomy.Account account = economy.account(player.getUniqueID());
-        if (account.activeCount() >= MilitaryConfig.playerLimit) return "limit";
+        if (account.activeCount() >= limit(account.owner)) return "limit";
         int price = price(player.getUniqueID(), preset);
         if (account.currency < price) return "funds";
 
@@ -68,6 +68,7 @@ final class MilitaryRecruitment {
         if (post.owner != null && !post.owner.equals(player.getUniqueID())) return "stations_owner";
         if (player.getUniqueID().equals(post.claimant)) return "stations_claimant";
         if (faction.isEmpty()) return "stations_unstaffed";
+        if (MilitaryRelations.hostileToPlayer(player.getUniqueID(), faction)) return "stations_standing";
         return FactionOffice.controls(player.getUniqueID(), post) || MilitaryRelations.permitsTrade(player, faction) ? "" : "stations_standing";
     }
 
@@ -86,7 +87,7 @@ final class MilitaryRecruitment {
             response = lock(player, preset);
             int cost = price(account.owner, preset);
             if (response.isEmpty()) {
-                if (account.activeCount() >= MilitaryConfig.playerLimit) response = "limit";
+                if (account.activeCount() >= limit(account.owner)) response = "limit";
                 else if (account.currency < cost) response = "funds";
                 else {
                     account.currency -= cost;
@@ -101,22 +102,30 @@ final class MilitaryRecruitment {
     }
 
     static String lock(EntityPlayer player, UnitPresets.Preset preset) {
-        if (MilitaryRelations.member(player.getUniqueID(), preset.faction)) return "";
-        int score = MilitaryRelations.playerRelation(player, preset.faction);
-        if (score < MilitaryRelations.requirement(preset) || preset.minimumReputation == null
-                && MilitaryRelations.recruitmentTier(preset.faction, score) < preset.tier) return "reputation_locked";
-        if (preset.allegianceRequired && !preset.faction.equals(MilitaryRelations.allegiance(player.getUniqueID()))) return "allegiance_locked";
+        UUID owner = player.getUniqueID();
+        if (MilitaryRelations.hostileToPlayer(owner, preset.faction)
+                || MilitaryRelations.personalReputation(owner, preset.faction) < MilitaryRelations.requirement(preset)) return "reputation_locked";
+        if (preset.allegianceRequired && !preset.faction.equals(MilitaryRelations.serviceFaction(owner))
+                && !MilitaryRelations.member(owner, preset.faction)) return "allegiance_locked";
         return "";
     }
 
-    static String pledge(EntityPlayer player, int traderId, String faction) {
+    static int limit(UUID player) {
+        String service = MilitaryRelations.serviceFaction(player);
+        if (!MilitaryReputation.allianceCandidate(service)) return MilitaryConfig.playerLimit;
+        int tier = MilitaryRelations.recruitmentTier(service, MilitaryRelations.personalReputation(player, service));
+        int index = Math.max(0, Math.min(tier - 1, MilitaryConfig.commissionPersonnelLimits.length - 1));
+        return Math.min(MilitaryConfig.playerLimit, MilitaryConfig.commissionPersonnelLimits[index]);
+    }
+
+    static String pledge(EntityPlayerMP player, int traderId, String faction) {
         Entity entity = player.worldObj.getEntityByID(traderId);
         if (!(entity instanceof EntityMilitaryTrader)) return "trader";
         EntityMilitaryTrader trader = (EntityMilitaryTrader) entity;
         Occupation post = trader.post();
         if (!permitted(player, trader, post) || !trader.faction().equals(faction)
                 || !MilitaryTraders.canRecruit(trader.location().role)) return "denied";
-        return MilitaryRelations.pledge(player, faction);
+        return FactionOffice.requestPledge(player, faction);
     }
 
     static void refused(EntityPlayer player) {

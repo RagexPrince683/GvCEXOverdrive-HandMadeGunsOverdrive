@@ -40,6 +40,12 @@ enum FactionDoctrine {
         return null;
     }
 
+    static String personalPreset(String role) {
+        if (role.length() != 1) return "independent_watch";
+        int index = role.charAt(0) - '0';
+        return index >= 0 && index < FALLBACK.length ? FALLBACK[index] : "independent_watch";
+    }
+
     List<UnitPresets.Preset> roster(String faction) {
         List<UnitPresets.Preset> result = new ArrayList<>();
         List<UnitPresets.Preset> sourceUnits = UnitPresets.pool(source, true);

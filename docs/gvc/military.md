@@ -301,7 +301,9 @@ The config accepts food entries in mod:item or mod:item@metadata form, with =poi
 
 ## Reputation and allegiance
 
-Faction identity follows soldiers and stations. Player standing determines which trades, contracts and pledges are available. Insurgency standing starts neutral. Cinder standing stays permanently hostile. Faction-to-faction scores use symmetric `faction,faction=score` entries under `Military.Occupation.factionRelations`. War opponents can award reputation for defeating a soldier, while the defeated faction applies losses. Target tier, class and rank affect the amount. A soldier can retaliate against a recent attacker independently of long-term standing. A faction's `civilianPolicy` in `factions.json` governs its soldiers and its reaction to the player killing an enemy resident. `ENCOURAGED` gives alignment and makes enemy residents eligible targets. `ALLOWED` leaves alignment unchanged, and `DISALLOWED` applies a loss. Troops with either of the latter policies spare residents. The victim's own faction records a loss, and its policy is used when evaluating kills of its enemies. The existing attribution and reward limits still apply. Older faction overrides inherit their built-in policy. Custom factions default to `DISALLOWED`.
+Faction identity follows soldiers and stations. Player standing controls access to trades, contracts, and pledges. Insurgency standing starts neutral and Cinder standing stays permanently hostile. Faction-to-faction scores use symmetric `faction,faction=score` entries under `Military.Occupation.factionRelations`. War opponents can award alignment for recognized combat against hostile personnel. Target tier, class, and rank affect the amount. A soldier can retaliate against a recent attacker independently of long-term standing.
+
+Each faction's `civilianPolicy` in `factions.json` governs its troops and how it reacts to reports of atrocities. `ENCOURAGED` lets troops target enemy civilians. `ALLOWED` and `DISALLOWED` tell troops to spare civilians. Factions using `DISALLOWED` condemn credible reports of deliberate civilian or trader killings and massacres, including offenses against unrelated factions. Factions using the other policies still punish attacks on their own population and can react to attacks on a formal ally. Older faction overrides inherit their built-in policy. Custom factions default to `DISALLOWED`.
 
 Players can earn standing before pledging by defeating troops in genuine military deployments. War opponents recognize the action inside their controlled territory, near their border or settlements, in a shared conflict, or when their soldiers witness it. Multiple reasons use the strongest applicable multiplier for each faction. Captures can change recognition as regional control changes. Killing members or allies of the player's pledged faction, player-controlled troops, and replacement garrisons is excluded from gains under the default settings. The reward limit and signed HUD notices also apply to weapon and recruited-soldier kills.
 
@@ -310,64 +312,104 @@ Players can earn standing before pledging by defeating troops in genuine militar
 | −1,000,000 | Hostile | 0 | 0% |
 | −100 | Unfriendly | 0 | 0% |
 | 0 | Friendly | 1 | 0% |
-| 100 | Trusted | 2 | 5% |
-| 300 | Respected | 3 | 10% |
-| 600 | Honored | 4 | 15% |
-| 1,000 | Distinguished | 10 | 20% |
+| 100 | Trusted | 1 | 5% |
+| 200 | Trusted | 2 | 5% |
+| 400 | Respected | 3 | 10% |
+| 800 | Honored | 4 | 15% |
+| 1,200 | Distinguished | 5 | 20% |
+| 2,000 | Distinguished | 10 | 20% |
 
-Free Company’s basic Rifleman is tier 2. Its faction definition sets `entryTier` to 2 so Friendly players can hire it. Other bundled factions use tier 1.
+The previous stock standing table upgrades to these defaults. Customized tables retain their values. Recruitment uses personal alignment and honors a preset's higher individual minimum. Officers require at least tier 4 and senior officers require at least tier 5.
 
-A trader’s **Allegiance** panel shows eligibility. Pledge or switch there after reaching the faction threshold. Renounce from **Alignment**. The server allows one pledge at a time. Leaving costs reputation with the old faction and starts a cooldown. Existing hired personnel and previously captured faction territory stay with their respective owners. Membership can add discounts, access to exclusive presets, permission to claim settlements, and use of eligible military infrastructure. Recruitment always costs at least one coin.
+The Faction Office **Service** tab and a recruiter's **Allegiance** panel show commissioning eligibility. Both open a confirmation before accepting a commission. The Faction Office also handles renunciation. See [Military commissions and vassalage](#military-commissions-and-vassalage) for ownership, personnel limits, and leaving penalties. Recruitment always costs at least one coin.
 
 | Military.Reputation option | Default |
 | --- | --- |
 | standings | Entries use `minimum,label,maxTier,discountPercent`, with the defaults above |
 | lossPerKill, allegianceFriendlyFirePenalty | 4 and 6 before modifiers |
+| firstStrikePenalty, selfDefenseWindowTicks | 2 and 200 ticks |
+| massacreKillThreshold, massacreWindowTicks | More than 10 qualifying kills in 600 ticks |
+| alliedAggressionMultiplier, atrocityCondemnationMultiplier | 0.5 and 1 |
 | classificationModifiers | heavy=1.25, marksman=1.25, anti_armor=1.5 |
 | attributePlayerKills, attributeHiredKills, attributeSubordinateKills, attributeVehicleKills | true |
 | attributeIndirectKills, shareParticipation | false |
 | attributionWindowTicks, retaliationTicks | 200, 160 |
-| rewardPlayerOwnedVictims, rewardReinforcements, rewardTraderKills | false |
+| rewardPlayerOwnedVictims, rewardReinforcements | false |
 | rewardedKillsPerWindow, rewardWindowTicks | 16 kills per 1200 ticks |
 | allegianceCooldownTicks, allegianceLeavingPenalty | 1200 ticks and 25 standing |
 | notifications, notificationInterval | true, 80 ticks |
 
-Only recorded attackers can receive participation credit. When enabled, indirect attribution uses recent recorded damage for an environmental death. Shared participation gives other recent attackers partial credit. The gain budget persists across restarts. Gain restrictions and the budget still allow losses to apply.
+Only recorded attackers can receive participation credit. When enabled, indirect attribution uses recent recorded damage for an environmental death. Shared participation gives other recent attackers partial credit. The gain budget persists across restarts. The massacre window tracks recent combat in memory. The resulting alignment is saved normally. The former `friendlyAggressionMultiplier` and `rewardTraderKills` settings are retired.
 
 ### Travel, influence, and capture
 
-The Field Atlas lists nearby positions and charted locations. Use **Settlements** to search, filter by controller or category, inspect services and capture restrictions, and center the map. Approach a site's flag to read its capture forecast and declare a capture. Starting an operation applies aggression penalties immediately. A completed qualifying capture can earn an unpledged player standing with the defeated faction's recognized enemies. One player capture can pay out per natural site. Player-owned and administrative transfers cannot establish a repeatable reward.
+The Field Atlas lists nearby positions and charted locations. Use **Settlements** to search, filter by controller or category, inspect services and capture restrictions, and center the map. Approach a site's flag to read its capture forecast and declare a capture. Starting an operation applies aggression penalties immediately. A completed qualifying capture can earn the player standing with the defeated faction's wartime opponents who learn of the action. A patron can credit an operation completed on its behalf. One player capture can pay out per natural site. Player-owned and administrative transfers cannot establish a repeatable reward.
 
 Cities, towns and eligible military installations offer travel. Installation definitions can override `fastTravel`, and forts remain field positions. Founders and approved members can use eligible destinations controlled by their faction. An unaffiliated commander can travel to an eligible personal holding. Ordinary destinations require strictly positive standing and a non-hostile diplomatic relationship. A siege, nearby combat, optional settlement discovery, cooldown, or an unsafe arrival can block the trip. The server rechecks arrival terrain and occupancy on departure and can read existing destination chunks for that check. Opening or panning the chart never loads a destination. The default cooldown is 30 minutes, calculated against the last successful trip. Each visit multiplies the gap above the configured minimum by 0.9. Positive diplomatic standing uses the existing rank discount on that same gap. The default floor is 3 minutes. See `Military.Travel` for the cooldown, familiarity, combat lock, and discovery settings.
 
 Homeland records the original civilization and terrain profile. Settlement control follows conquest while the homeland stays fixed. Controlled sites project operational reach using their current faction. `Military.Territory` sets base radii measured from the settlement marker. Small and large forts use 128 and 256 blocks, towns 384, military installations 384, 512 or 640 by subtype, and cities 768. The controller's `frontierReachPercent` faction profile scales reach outside its homeland. Custom profiles default to 100, and existing built-in overrides inherit their profile's value. For example, the Orkhon Crown uses 140 and Northline uses 55. These values apply to operational reach. Homeland generation, structure placement and faction relations use their existing profiles. Move custom radius settings from the former Military.Reputation border and site extension keys to Military.Territory when updating a server.
 
-Influence declines with distance from a position and grows with strategic importance and overlapping friendly sites. A site retains direct control of its occupied ground. Its inner half-radius can form a controlled zone where there is a clear controller. The map marks hostile overlap as contested even where a settlement still retains direct control. Physical No Man's Land is a terrain biome and has a separate map symbol. Untouched homeland provides cultural context. Positive kill reputation requires operational reach or a legitimate witness. Friendly and allied factions can recognize aggression through those same channels. `Military.Reputation` controls witness range and reward multipliers. `Military.CaptureReputation` controls the value by site class.
+Influence declines with distance from a position and grows with strategic importance and overlapping friendly sites. A site retains direct control of its occupied ground. Its inner half-radius can form a controlled zone where there is a clear controller. The map marks hostile overlap as contested even where a settlement still retains direct control. Physical No Man's Land is a terrain biome and has a separate map symbol. Untouched homeland provides cultural context. Combat reports require operational reach or a legitimate witness. Formal allies of a victim can react to reported aggression. Subordinate witnesses report through their sovereign. `Military.Reputation` controls witness range and reward multipliers. `Military.CaptureReputation` controls the value by site class.
 
 Terrain records come from already loaded, populated chunks around players. Older sampled terrain remains readable, and terrain surveyed again gains the No Man's Land annotation. The campaign map uses eight-block terrain samples, 32-block territorial samples and retained client textures. At close zoom, boundaries and terrain remain limited by those resolutions. The server indexes nearby settlement candidates by sector and reads their live ownership. JourneyMap 6 consumes the same territorial cells and marker records as the Field Atlas.
 
 Alignment titles describe standing. Allegiance and military authority have their own thresholds. The HUD shows the selected faction's title and signed score, with zero at the center of its scale. Recent reputation changes appear below the scale. By default, **Left** and **Right** cycle factions, **Up** selects your pledged faction, and **Down** toggles the HUD. Change these keys in Minecraft's Controls menu, or use the Atlas **Alignment** tab to compare factions. `config/gvc-alignment-hud.cfg` controls position, scale, and startup visibility.
 
 
+### Territorial restitution
+
+Capturing an established settlement from a third-party occupier can prompt its historical faction to request the land back. The personal holder or the controlling independent player faction's founder receives a message. Open **Faction Office → Restitution**, select the settlement, and return the land, decline, or decide later. Returning the land keeps the settlement's ID, homeland, buildings, and registry data and uses the regular ownership transfer. Any current siege must end before agreement. The settlement's dimension must be loaded to return it. A change of controller, including dissolution, cancels outstanding requests.
+
+The default personal alignment changes with the requesting faction are +25 for a return, −10 for a refusal, and −5 if the request expires. A site can award the positive alignment only once. The decision window is 24,000 server ticks by default, about 20 minutes at 20 TPS. It persists across saves and keeps running while the server is active. **Decide later** leaves the original deadline in place. Configure the values and deadline in `Military.Restitution` (`returnAlignment`, `refusalPenalty`, `expirationPenalty`, and `expirationTicks`).
+
 ### Player-founded factions
 
-Open the Field Atlas and select **Faction Office**. An unaffiliated player can choose a faction name, two hexadecimal colors, an existing emblem and uniform, an equipment doctrine, and the existing civilian policy. The creation preview shows registered equipment. Confirm founding to establish the faction and convert your attributable personal holdings. The founding price defaults to zero and is configurable through `Military.PlayerFactions`; existing progression rules still apply to individual contracts. The faction's identifier is tied to its founder UUID and survives renaming.
+Open the Field Atlas and select **Faction Office**. An unaffiliated player can choose a faction name, two hexadecimal colors, an existing emblem and uniform, an equipment doctrine, and a civilian policy. The creation preview shows registered equipment. Confirm founding to establish the faction and convert eligible personal holdings. The founding price defaults to zero and is configurable through `Military.PlayerFactions`. The faction keeps its ID through renames, and each new founding gets a fresh ID.
 
 The doctrine determines new troops, specialist kits, garrison replenishment, reinforcement waves, and the military equipment available from occupied sites. Doctrine options use registered HMG weapons, configured MCHeli ground rosters, and compatible registered helicopters, fixed-wing aircraft and small craft. Where available, aircraft and boats are sold by command-level quartermasters and deploy through their native items. Missing entries fall back to compatible infantry equipment or leave an unavailable vehicle class unlisted. Individual vehicles depend on the installed packs and server configuration. The current MCHeli personnel bridge handles ground vehicles and fixed artillery.
 
-Ordinary factions start at neutral standing by default and become hostile at -10. Cinder Raiders remain permanently hostile. At founding, positive personal standing contributed by the founder is divided by ten and capped at 60. Negative standing transfers down to -100. Existing personal scores remain separate. Older generated faction settings use the new default thresholds for entries that still match the old defaults. Set `diplomacyDefaults` to `2` on a faction entry to retain explicit custom thresholds and initial standing. Member privileges come from allegiance. Foreign NPC relations use the member's personal alignment and the faction's diplomacy. The founder can declare hostility or war. Political aggression, conquest and credited combat affect external relations.
+Ordinary factions start at neutral standing by default and become hostile at −10. Cinder Raiders remain permanently hostile. A sovereign founder can declare hostility or war. Personal alignment and faction-to-faction diplomacy are separate. At founding, positive personal alignment contributes one tenth of its value up to 59 diplomatic points, and negative alignment contributes down to −100. A sovereign founder at 500 personal alignment with an eligible NPC faction qualifies for a formal alliance at 60 diplomatic points. The alliance benefits the membership and persists through minor changes in alignment. Explicit diplomatic settings and permanent restrictions take precedence. Set `diplomacyDefaults` to `2` on a faction entry to retain explicit custom initial standing and hostility thresholds.
 
 The office displays civilian policy as **Prohibited**, **Permitted**, or **Encouraged**. Their command values are `disallowed`, `allowed`, and `encouraged`. It controls the faction's own response to civilian attacks and its NPC conduct under the existing rules. Other factions still assess the attack according to their own relationships and policy. The founder can manage the policy and rename the faction through the office.
 
-An unaffiliated player can select a founded faction in **Members** and apply. The founder receives the request and can approve or reject it, including after a logout. Founders and accepted members have maximum reputation (1,000,000) with their own faction while they belong to it. This applies to existing memberships. Leaving or removal restores the player's prior personal standing with that faction. Personally recruited soldiers, crews and squads retain their existing player ownership.
+Local influence and witnesses determine which factions learn of combat. Credible first strikes and aggression against non-hostile troops affect the victim and formal allies who know of the incident. An unrelated faction with a Prohibited civilian policy can condemn witnessed deliberate civilian kills or a massacre. Defending yourself and fighting hostile military personnel remain legitimate combat. The default massacre threshold is the eleventh qualifying kill of the same non-hostile faction in 600 server ticks. Directly attributed losses caused by personal troops or crews count toward that threshold. The resulting hostility applies even at high alignment. The combat window, penalties, and 500-alignment automatic alliance threshold are configurable in military reputation and diplomacy settings.
+
+An unaffiliated player can select a founded faction and confirm an application. The receiving founder can approve it while the applicant is offline. Own-faction membership provides standing for access while the member remains in good standing. Hiring, military stock, and commission limits use the underlying personal alignment and tier. **Leave Faction** ends membership and preserves personal soldiers, crews, groups, equipment, and funds.
 
 The founder can use `/military relation <player> <score>` to set a nonmember's reputation with the founder's faction. The command accepts previously seen players by name or UUID, including offline players, and scores from -1,000,000 to 1,000,000. Faction-to-faction diplomacy remains separate from personal reputation.
 
 For a crew contract, aim at a compatible vehicle while within reach of an authorized recruitment station and refresh **Crew Hire**. Select an eligible source and confirm. The server verifies the vehicle, its native crew stations, the player's permissions, available contracts, personnel limits and price. The console equivalent for players is `/military crew hire <type> <faction>`.
 
+#### Military commissions and vassalage
+
+Open the **Service** tab in the Faction Office to see your personal alignment, commissioning requirements, recruiting tier, and the next threshold. Eligible NPC factions offer a commission at **100 alignment** by default. Confirming the commission transfers your personal settlements, in any dimension, to the faction. Conquests made in its service also belong to that faction. The settlement directory records the commander who led a successful conquest. Your recruited personnel and military groups remain under your command.
+
+| Personal alignment | Default recruitment access | Commissioned personnel limit |
+| --- | --- | --- |
+| 0 | Tier 1 basic infantry and security, where independently offered | — |
+| 100 | Tier 1 and eligibility for a junior commission | 8 |
+| 200 | Tier 2 specialists and support | 12 |
+| 400 | Tier 3 experienced troops and improved stock | 24 |
+| 800 | Tier 4 elite units, officers, and equipment | 40 |
+| 1,200 | Tier 5 and advanced vehicle or military stock where offered | 64 |
+
+Individual contracts and vehicles can require a different minimum. The default high-capability vehicle requirements extend to 2,800. The general personnel cap still applies. Configure standings and `allegianceMinimumAlignment` in `Military.Reputation`, `commissionPersonnelLimits` in `Military.Recruitment`, and a faction's override in its `factions.json` entry as `pledgeAlignment`.
+
+A new player starting at zero can earn the commission through deliveries, recoveries, and hostile patrol contracts before pledging. The bundled early contracts generally award 6–12 alignment, so 100 takes roughly 9–17 turn-ins when contracts are the sole source. The actual pace depends on local offers, completed objectives, and credited combat. Routine purchases don't grant alignment.
+
+Founders can submit their faction. Review the affected settlements, members, and military assets before confirming. A player-faction recipient must approve the application. The subordinate keeps its founder, membership, identity, and internal organization. The suzerain gains its holdings and future conquests, and controls external diplomacy. Internal membership and personal command remain separate from sovereignty and alignment-based recruitment.
+
+Select **Renounce Allegiance** to end a commission. The default alignment cost is 25 and the default cooldown is 1,200 ticks. A subordinate founder can **Declare Independence** to restore diplomatic authority. Settlements transferred or conquered for the former sovereign keep their current controller. Existing campaigns retain their previous ownership until a confirmed transition or conquest.
+
+#### Dissolving a faction
+
+A founder can select **Dissolve Faction** and review the confirmation screen with the member, settlement, military group, and conflict counts. Dissolution returns settlements to the founder as Personal Holdings, or to Independent control when the founder cannot be resolved. Holdings returned this way stay personal if the founder starts a new faction. Settlement IDs, homeland, buildings, footprints, and available reserves remain. Existing garrisons and crews tied to settlements follow the successor. Personally recruited soldiers and crews keep their individual owners and equipment. Membership, applications, and the dissolved faction's alliances and restitution requests end. Members receive a notice in game or at their next login.
+
+Operators can enter `/militaryadmin faction delete <faction>` for a preview. Add `confirm` to dissolve it, or use `/militaryadmin faction delete <faction> transfer <target_faction> confirm` to transfer land to a valid sovereign. Commands accept an ID or an unambiguous name. Quote names containing spaces or command words. Built-in factions cannot be deleted. The command supports offline players and rewrites registered holdings in unloaded dimensions. On startup the server resumes interrupted transitions and repairs recognizable references to missing player factions without requiring a new world.
+
 #### Existing saves
 
-Independent Charter holdings remain usable as personal holdings. When the owner founds a faction, attributable holdings transfer through the same settlement ownership event as conquest. Their settlement IDs, homeland, infrastructure, reserves and compatible active siege state are retained. Old player-controlled units and crews retain ownership, equipment and squad connections. Personal balances and standing carry forward. Records with ambiguous ownership remain in the save for admin inspection. Back up a world before opening it in a new mod release.
+Independent Charter holdings remain usable as personal holdings. When the owner founds a faction, eligible attributable holdings transfer through the existing settlement registry. Their settlement IDs, homeland, infrastructure, reserves and compatible active siege state are retained. Old player-controlled units and crews retain ownership, equipment and squad connections. Personal balances and standing carry forward. Older pending membership requests need to be confirmed again before approval if they predate the territorial consequences screen. Structurally invalid records that the registry already quarantines remain available for inspection.
 
 #### Military administration
 
@@ -375,7 +417,7 @@ Independent Charter holdings remain usable as personal holdings. When the owner 
 
 | Group | Commands |
 | --- | --- |
-| `faction` | `list`, `info <id>`, `create <founder> <name_with_underscores> [doctrine]`, `rename <id> <name>`, `relation <id> <id> <-100..100> confirm`, `policy <id> <disallowed|allowed|encouraged>`, `member <add|remove> <id> <player>` |
+| `faction` | `list`, `info <id>`, `create <founder> <name_with_underscores> [doctrine]`, `rename <id> <name>`, `delete <faction> [transfer <target_faction>] [confirm]`, `relation <id> <id> <-100..100> confirm`, `policy <id> <disallowed|allowed|encouraged>`, `member <add|remove> <id> <player>` |
 | `player` | `info <player>`, `alignment <player> <faction> <score>`, `pledge <player> <faction>`, `unpledge <player>` |
 | `structure` | `list [filter] [page]`, `locate <id|category|faction>`, `info <id|nearest>`, `debug [id|nearest]`, `owner <id|nearest> <faction> confirm`, `teleport <id|nearest>` |
 | `siege` | `info [id|nearest] [player <online player>|npc <faction>]`, `start <id|nearest> <player <online player>|npc <faction>> confirm`, `cancel <id|nearest> confirm`, `reserves <id|nearest> <amount> confirm`, `recover <id|nearest> confirm` |
@@ -383,7 +425,7 @@ Independent Charter holdings remain usable as personal holdings. When the owner 
 | `squad` | `list [faction|player] [page]`, `info <id>` |
 | `crew` | `faction <faction>` to staff the targeted vehicle, `spawn <faction> <vehicle category>`, `station`, `dismount`, `debug`, `hired [player]` |
 
-Player-led conquest follows the commander's actual allegiance or personal claim and requires participation at the settlement. A new faction can claim its first position and expand beyond its current reach. All five categories support capture independently of fast travel. The Field Atlas confirms the target and intended owner. Use the flag twice when declaring against a neutral, friendly, or allied controller. Older default Road Watch and Local Works records are upgraded on load. To keep an intentional `"capture": false` override for one of these templates, give the corresponding entry in `regional-development.json` a `"captureVersion": 1` field.
+Player-led conquest follows the commander's sovereign service faction or personal claim and requires participation at the settlement. A new faction can claim its first position and expand beyond its current reach. All five categories support capture independently of fast travel. The Field Atlas confirms the target and intended owner. Use the flag twice when declaring against a neutral, friendly, or allied controller. Older default Road Watch and Local Works records are upgraded on load. To keep an intentional `"capture": false` override for one of these templates, give the corresponding entry in `regional-development.json` a `"captureVersion": 1` field.
 
 Siege inspection reports the target rule and the selected attacker's eligibility. Use `start <id> player <online player> confirm` for a player-led test or `start <id> npc <faction> confirm` for an autonomous test. The prior `start <id> <faction> confirm` syntax is an alias for the NPC mode. NPC test starts require an existing war, recent local combat and enough engaged forces. An operator can start after those checks without waiting out the normal autonomous muster timer. Test starts use normal siege progression without awarding operation reputation or conquest quest credit.
 

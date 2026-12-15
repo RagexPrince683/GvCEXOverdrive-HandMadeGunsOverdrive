@@ -27,7 +27,7 @@ import java.util.UUID;
 import java.nio.charset.StandardCharsets;
 
 public class WorldSavedData_Flag extends WorldSavedData {
-    private static final String NAME = GVCMobPlus.modid + "_FlagData";
+    public static final String NAME = GVCMobPlus.modid + "_FlagData";
     private static final int VERSION = 2;
     private final Map<ChunkCoordinates, Occupation> positions = new HashMap<>();
     private final Map<UUID, Occupation> settlements = new HashMap<>();

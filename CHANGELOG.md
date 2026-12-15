@@ -349,3 +349,11 @@ Fit streets and parcels to surveyed grades, detour around localized obstacles wh
 Survey native terrain at coarse scale before reserving neighborhoods, then resolve foundations against populated chunks. Connect detached districts with graded streets and bridges and reclaim bounded shallow pools where parcels need them. Save the individual districts, routes and completed slices. Project capture and influence through completed development while retaining the settlement's original objective and founding record.
 
 Build regional roads between compatible sites and link secondary approaches to completed corridors where grades permit. Give checkpoint, observation, field camp, trench, base and specialist installations their own required facilities and terrain rules. Existing region grids and completed site records remain valid.
+
+2026-12-14 20:28 — Add faction succession, military commissions, and diplomatic conduct
+
+Let founders dissolve their factions from the Faction Office. Add operator previews and explicit territorial transfers, saved member notices, and recovery for interrupted transitions and orphaned faction records. Transfer settlements across unloaded dimensions while preserving their registration, infrastructure, and reserves.
+
+Offer military commissions from 100 alignment with enlistment and equipment access earned through personal standing. Confirm the transfer of personal holdings and recognize commanders for conquests in service. Let founders submit as vassals with retained identity and membership, or declare independence while surrendered settlements retain their controller.
+
+Add historical restitution with a persistent deadline and one return reward per settlement. Base diplomatic reactions on credible reports, formal alliances, wartime status, and faction civilian policy. Make mass aggression immediately hostile and allow qualified sovereign founders to form lasting NPC alliances.

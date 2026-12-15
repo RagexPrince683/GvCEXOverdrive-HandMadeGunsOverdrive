@@ -82,7 +82,7 @@ public final class MilitaryNetwork {
             entry.setInteger("Accent", profile.accentColor);
             entry.setString("Insignia", profile.insignia);
             entry.setString("Uniform", profile.uniform);
-            int score = MilitaryRelations.reputation(id, faction);
+            int score = MilitaryRelations.personalReputation(id, faction);
             entry.setInteger("Reputation", score);
             entry.setString("Standing", MilitaryRelations.standing(score).label);
             entry.setString("AlignmentTitle", AlignmentTitles.key(faction, score));
@@ -111,6 +111,7 @@ public final class MilitaryNetwork {
     }
 
     static void removeReputationHud(UUID player) {
+        FactionOffice.clearConfirmation(player);
         SIEGE_HUD.remove(player);
         HUD_SNAPSHOTS.remove(player);
         QUEST_MARKERS.remove(player);
@@ -125,7 +126,7 @@ public final class MilitaryNetwork {
             if (batch.faction != null && player.openContainer == player.inventoryContainer) {
                 MilitaryEconomy.Account account = MilitaryEconomy.get().account(player.getUniqueID());
                 long now = MilitaryEconomy.now();
-                if (now >= account.nextFactionRequest) {
+                if (now >= account.nextFactionRequest || FactionOffice.matchesConfirmation(account.owner, batch.faction.preset)) {
                     account.nextFactionRequest = now + 5;
                     FactionOffice.action(player, batch.faction.preset);
                 }
@@ -138,7 +139,8 @@ public final class MilitaryNetwork {
                 String result = TerritoryCapture.resolve(player, batch.atlasSite.preset, batch.atlasSite.value == 1);
                 TerritoryAtlas.send(player, -1, result);
             } else if (batch.atlasRenounce != null && player.openContainer == player.inventoryContainer) {
-                TerritoryAtlas.send(player, -1, MilitaryRelations.pledge(player, ""));
+                String result = FactionOffice.requestRenounce(player);
+                if (!"faction_confirmation_open".equals(result)) TerritoryAtlas.send(player, -1, result);
             } else if (batch.atlas != null && batch.atlas.action == ATLAS_SYNC) {
                 boolean viewport = "viewport".equals(batch.atlas.preset);
                 TerritoryAtlas.sendJourneyMap(player, viewport ? batch.atlas.value : null, viewport ? batch.atlas.transaction : null);
@@ -185,6 +187,7 @@ public final class MilitaryNetwork {
     }
 
     static void clear() {
+        FactionOffice.clearConfirmations();
         PENDING.clear();
         HUD_SNAPSHOTS.clear();
         QUEST_MARKERS.clear();

@@ -321,8 +321,7 @@ public final class MilitaryVehicles {
         if (vehicle == null) return null;
         int required = Math.max(vehicle.reputation, MilitaryRelations.requirement(preset));
         String lock = MilitaryRecruitment.lock(player, preset);
-        if (lock.isEmpty() && !MilitaryRelations.member(player.getUniqueID(), faction)
-                && MilitaryRelations.playerRelation(player, faction) < required) lock = "reputation_locked";
+        if (lock.isEmpty() && MilitaryRelations.personalReputation(player.getUniqueID(), faction) < required) lock = "reputation_locked";
         if (lock.isEmpty() && !MilitaryCommerce.vehicleAllegiance(player, faction, entry)) lock = "allegiance_locked";
         int capability = call(bridge.capabilityById, 0, id);
         long cost = vehicle.coins + crewPrice(player.getUniqueID(), preset, count, capability);
@@ -358,7 +357,7 @@ public final class MilitaryVehicles {
         if (!offer.lock.isEmpty()) return offer.lock;
         UUID owner = player.getUniqueID();
         MilitaryEconomy.Account account = MilitaryEconomy.get().account(owner);
-        if (offer.count > MilitaryConfig.playerLimit - account.activeCount()) return "limit";
+        if (offer.count > MilitaryRecruitment.limit(owner) - account.activeCount()) return "limit";
         if (offer.cost > account.currency) return "funds";
         Entity vehicle = parkCrewOffer(trader, offer.vehicle);
         if (vehicle == null) return "crew_no_parking";
@@ -825,12 +824,12 @@ public final class MilitaryVehicles {
             if (!crewRecruiter(player, trader)) continue;
             station = true;
             String faction = trader.faction();
-            if (!sources.contains(faction) && eligibleCrewSource(player, faction)) sources.add(faction);
+            if (!sources.contains(faction) && eligibleCrewSource(player, faction, vehicle)) sources.add(faction);
         }
         if (!station) return sources;
-        String own = MilitaryRelations.allegiance(player.getUniqueID());
-        if (MilitaryRelations.dynamic(own) && !sources.contains(own) && eligibleCrewSource(player, own)) sources.add(own);
-        if (!sources.contains("free_company") && eligibleCrewSource(player, "free_company")) sources.add("free_company");
+        String own = MilitaryRelations.serviceFaction(player.getUniqueID());
+        if (!own.isEmpty() && !sources.contains(own) && eligibleCrewSource(player, own, vehicle)) sources.add(own);
+        if (!sources.contains("free_company") && eligibleCrewSource(player, "free_company", vehicle)) sources.add("free_company");
         return sources;
     }
 
@@ -839,9 +838,28 @@ public final class MilitaryVehicles {
                 && MilitaryTraders.canRecruit(trader.location().role);
     }
 
-    private static boolean eligibleCrewSource(EntityPlayer player, String faction) {
+    private static boolean eligibleCrewSource(EntityPlayer player, String faction, Entity vehicle) {
         UnitPresets.Preset preset = preset(faction, true);
-        return preset != null && MilitaryRelations.permitsTrade(player, faction) && MilitaryRecruitment.lock(player, preset).isEmpty();
+        return preset != null && MilitaryRelations.permitsTrade(player, faction)
+                && MilitaryRecruitment.lock(player, preset).isEmpty() && crewVehicleLock(player, faction, vehicle).isEmpty();
+    }
+
+    private static String crewVehicleLock(EntityPlayer player, String faction, Entity vehicle) {
+        if (bridge.vehicleType == null || !bridge.vehicleType.getDeclaringClass().isInstance(vehicle)) return "";
+        String type = call(bridge.vehicleType, "", vehicle);
+        Item item = type.isEmpty() ? null : call(bridge.item, null, type);
+        if (item == null) return "";
+        Entry known = marketEntry(faction, item);
+        if (known == null) {
+            for (String source : MilitaryRelations.factions()) {
+                Entry candidate = marketEntry(source, item);
+                if (candidate != null && (known == null || candidate.tier.reputation > known.tier.reputation)) known = candidate;
+            }
+        }
+        if (known == null) return "";
+        int score = MilitaryRelations.personalReputation(player.getUniqueID(), faction);
+        if (score < MilitaryCommerce.vehicleCrewRequirement(known)) return "reputation_locked";
+        return MilitaryCommerce.vehicleAllegiance(player, faction, known) ? "" : "allegiance_locked";
     }
 
     static String hire(EntityPlayer player, String requested) { return hire(player, requested, ""); }
@@ -866,6 +884,7 @@ public final class MilitaryVehicles {
             double next = player.getDistanceSqToEntity(candidate);
             if (next <= distance && crewRecruiter(player, candidate)
                     && (source.isEmpty() || source.equals(candidate.faction()) || MilitaryRelations.member(owner, source)
+                        || source.equals(MilitaryRelations.serviceFaction(owner))
                         || "free_company".equals(source))) {
                 trader = candidate;
                 distance = next;
@@ -877,11 +896,12 @@ public final class MilitaryVehicles {
         UnitPresets.Preset preset = preset(faction, true);
         if (preset == null) return "unavailable";
         String lock = MilitaryRecruitment.lock(player, preset);
+        if (lock.isEmpty()) lock = crewVehicleLock(player, faction, vehicle);
         if (!lock.isEmpty()) return lock;
         int count = call(bridge.vacant, new int[0], vehicle).length;
         if (count == 0) return "crew_full";
         MilitaryEconomy.Account account = MilitaryEconomy.get().account(owner);
-        if (count > MilitaryConfig.playerLimit - account.activeCount()) return "limit";
+        if (count > MilitaryRecruitment.limit(owner) - account.activeCount()) return "limit";
         long price = crewPrice(owner, preset, count, capability(vehicle));
         if (account.currency < price) return "funds";
         return staff(vehicle, preset, owner, price, false) > 0 ? "crew_hired" : "crew_full";
@@ -1090,8 +1110,28 @@ public final class MilitaryVehicles {
         return true;
     }
 
+    static void refreshFormerFaction(Entity vehicle) {
+        if (bridge == null || !bridge.combatVehicleClass.isInstance(vehicle)) return;
+        NBTTagCompound data = vehicle.getEntityData();
+        String siteFaction = data.getString(SITE_FACTION), crewFaction = data.getString(CREW_FACTION);
+        boolean formerSite = FactionDissolution.orphan(siteFaction);
+        boolean formerCrew = FactionDissolution.orphan(crewFaction);
+        if (siteFaction.isEmpty() && !formerCrew) return;
+        UUID post = MilitaryEconomy.parseUuid(data.getString(SITE_POST));
+        Occupation home = post == null ? null : hmggvcmob.world.WorldSavedData_Flag.get(vehicle.worldObj).byId(post);
+        String successor = home == null || !MilitaryRelations.available(home.faction()) ? MilitaryRelations.INDEPENDENT : home.faction();
+        boolean succession = home != null && home.politicalTransferTenure == home.tenure;
+        UUID owner = MilitaryEconomy.parseUuid(data.getString(CREW_OWNER));
+        if (formerSite || succession && !siteFaction.isEmpty() && !siteFaction.equals(successor)) data.setString(SITE_FACTION, successor);
+        if (formerCrew || succession && owner == null && !crewFaction.isEmpty() && !crewFaction.equals(successor)) {
+            data.setString(CREW_FACTION, owner == null ? successor : TerritoryCapture.claimFaction(owner));
+            controls.remove(vehicle);
+        }
+    }
+
     private static void tick(Entity vehicle) {
         if (bridge == null) return;
+        refreshFormerFaction(vehicle);
         long expiry = vehicle.getEntityData().getLong(PATROL_EXPIRY);
         if (expiry > 0) {
             if (call(bridge.owner, null, vehicle) != null) vehicle.getEntityData().removeTag(PATROL_EXPIRY);
@@ -1870,7 +1910,7 @@ public final class MilitaryVehicles {
     private static final class Bridge {
         final Method category, item, place, crewType, isGroundVehicle, vacant, occupants, mount, vehicleOf, owner, setOwner,
                 passengers, clearRiderPersistence, destroyed, registerOperatorPresentation;
-        final Method capability, capabilityById, clearGroundShot, groundAmmunition;
+        final Method capability, capabilityById, clearGroundShot, groundAmmunition, vehicleType;
         final Method registerController, vehicleCategory, movementStatus, drivePose, mobility, sampleGround, sampleTerrain, clearanceRadius,
                 canEngage, operate, registerAttackListener, healthFraction, stockDeployment, stationCount,
                 registerOperatorAim, registerOperatorAimError, registerOperatorSupply, projectileInfo, recognize, recognizeFromSeat, scan, track, stationCanEngage, stationRole,
@@ -1936,6 +1976,7 @@ public final class MilitaryVehicles {
             combatRider = optional(api, "combatRider", Entity.class);
             combatVehicleClass = combatHull == null ? null
                     : Class.forName("mcheli.aircraft.MCH_EntityBaseVehicle").asSubclass(Entity.class);
+            vehicleType = combatVehicleClass == null ? null : optional(combatVehicleClass, "getTypeName");
             awareness = optional(api, "awarenessRange", Entity.class, double.class);
             recognizeHull = optional(api, "recognizeFromSeat", Entity.class, EntityLivingBase.class, Entity.class);
             stationCanEngageHull = optional(api, "stationCanEngage", Entity.class, EntityLivingBase.class, Entity.class, int.class);

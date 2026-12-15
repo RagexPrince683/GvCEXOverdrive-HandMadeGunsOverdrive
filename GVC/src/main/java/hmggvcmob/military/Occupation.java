@@ -32,8 +32,10 @@ public final class Occupation extends CampObjAndPos {
     long occupiedSince, lastCapturePresence;
     int captureTicks;
     final SiegeState siege = new SiegeState();
-    UUID claimant;
+    UUID claimant, captureCommander;
     boolean captureRewardSpent;
+    int restitutionOfferedTenure = -1;
+    boolean restitutionRewardSpent;
     final Map<UUID, Integer> captureParticipation = new LinkedHashMap<>();
     String attackingFaction = "";
     public State state = State.ACTIVE;
@@ -195,20 +197,28 @@ public final class Occupation extends CampObjAndPos {
         campObj = MilitaryRelations.camp(faction);
     }
 
+    // Holdings received on dissolution belong to the individual charter, even after a new founding.
+    boolean personalCharter;
+    int politicalTransferTenure = -1;
+
     public void migratePersonalHolding(net.minecraft.world.World world, UUID founder) {
         if (world.isRemote) return;
         String former = faction();
         UUID previousOwner = owner;
-        boolean territory = MilitaryRelations.INDEPENDENT.equals(former) && owner != null
-                && (founder == null || founder.equals(owner)) && !FactionOffice.founded(owner).isEmpty();
+        String ownerFaction = FactionOffice.founded(owner);
+        String claimantFaction = FactionOffice.founded(claimant);
+        boolean territory = !personalCharter && MilitaryRelations.INDEPENDENT.equals(former) && owner != null
+                && (founder == null || founder.equals(owner)) && !ownerFaction.isEmpty()
+                && MilitaryRelations.sovereign(ownerFaction).equals(ownerFaction);
         boolean assault = attacked && MilitaryRelations.INDEPENDENT.equals(attackingFaction) && claimant != null
-                && (founder == null || founder.equals(claimant)) && !FactionOffice.founded(claimant).isEmpty();
+                && (founder == null || founder.equals(claimant)) && !claimantFaction.isEmpty()
+                && MilitaryRelations.sovereign(claimantFaction).equals(claimantFaction);
         if (territory) {
-            setFaction(FactionOffice.founded(owner));
+            setFaction(ownerFaction);
             owner = null;
             FactionStandard.update(world, this);
         }
-        if (assault) attackingFaction = FactionOffice.founded(claimant);
+        if (assault) attackingFaction = claimantFaction;
         if (territory || assault) hmggvcmob.world.WorldSavedData_Flag.get(world).territoryChanged();
         if (territory) net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(
                 new SettlementOwnershipChanged(world, this, former, previousOwner));
@@ -284,7 +294,10 @@ public final class Occupation extends CampObjAndPos {
         if (capturable()) tag.setTag("Siege", siege.write());
         tag.setString("AttackingFaction", attackingFaction);
         if (claimant != null) tag.setString("Claimant", claimant.toString());
+        if (captureCommander != null) tag.setString("CaptureCommander", captureCommander.toString());
         tag.setBoolean("CaptureRewardSpent", captureRewardSpent);
+        if (restitutionOfferedTenure >= 0) tag.setInteger("RestitutionOfferedTenure", restitutionOfferedTenure);
+        if (restitutionRewardSpent) tag.setBoolean("RestitutionRewardSpent", true);
         if (!captureParticipation.isEmpty()) {
             NBTTagCompound participants = new NBTTagCompound();
             captureParticipation.forEach((id, progress) -> participants.setInteger(id.toString(), progress));
@@ -310,6 +323,8 @@ public final class Occupation extends CampObjAndPos {
         tag.setBoolean("Contested", attacked);
         tag.setBoolean("Established", established);
         if (owner != null) tag.setString("Owner", owner.toString());
+        if (personalCharter) tag.setBoolean("PersonalCharter", true);
+        if (politicalTransferTenure == tenure) tag.setInteger("PoliticalTransferTenure", tenure);
         if (garrison != null) tag.setString("Garrison", garrison.toString());
         if (patrol != null) tag.setString("Patrol", patrol.toString());
         tag.setString("Classification", classification.name());
@@ -386,7 +401,10 @@ public final class Occupation extends CampObjAndPos {
         result.captureTicks = Math.max(0, tag.getInteger("CaptureTicks"));
         result.attackingFaction = tag.getString("AttackingFaction");
         result.claimant = MilitaryEconomy.parseUuid(tag.getString("Claimant"));
+        result.captureCommander = MilitaryEconomy.parseUuid(tag.getString("CaptureCommander"));
         result.captureRewardSpent = tag.hasKey("CaptureRewardSpent") ? tag.getBoolean("CaptureRewardSpent") : result.tenure > 0;
+        if (tag.hasKey("RestitutionOfferedTenure", 99)) result.restitutionOfferedTenure = tag.getInteger("RestitutionOfferedTenure");
+        result.restitutionRewardSpent = tag.getBoolean("RestitutionRewardSpent");
         NBTTagCompound participants = tag.getCompoundTag("CaptureParticipation");
         for (Object key : participants.func_150296_c()) {
             UUID participant = MilitaryEconomy.parseUuid((String)key);
@@ -401,6 +419,8 @@ public final class Occupation extends CampObjAndPos {
         }
         result.established = tag.getBoolean("Established");
         result.owner = MilitaryEconomy.parseUuid(tag.getString("Owner"));
+        result.personalCharter = tag.getBoolean("PersonalCharter");
+        if (tag.hasKey("PoliticalTransferTenure", 99)) result.politicalTransferTenure = tag.getInteger("PoliticalTransferTenure");
         result.garrison = MilitaryEconomy.parseUuid(tag.getString("Garrison"));
         result.patrol = MilitaryEconomy.parseUuid(tag.getString("Patrol"));
         if (tag.hasKey("Classification")) {
@@ -468,7 +488,7 @@ public final class Occupation extends CampObjAndPos {
         if (tag.hasKey("Siege", 10)) {
             result.siege.read(tag.getCompoundTag("Siege"));
             result.attacked = result.capturable() && MilitaryRelations.validId(result.attackingFaction)
-                    && MilitaryRelations.isFaction(result.attackingFaction)
+                    && (MilitaryRelations.isFaction(result.attackingFaction) || FactionDissolution.playerReference(result.attackingFaction))
                     && (!MilitaryRelations.INDEPENDENT.equals(result.attackingFaction) || result.claimant != null);
         } else {
             // Phase 1 allowed proximity-only NPC starts and used incompatible progress units.

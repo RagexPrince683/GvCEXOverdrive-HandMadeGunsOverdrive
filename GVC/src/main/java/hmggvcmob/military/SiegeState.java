@@ -121,7 +121,7 @@ final class SiegeState {
         NBTTagList rivals = tag.getTagList("RivalFactions", 8);
         for (int i = 0; i < rivals.tagCount(); i++) {
             String id = rivals.getStringTagAt(i);
-            if (MilitaryRelations.isFaction(id)) rivalFactions.add(id);
+            if (MilitaryRelations.isFaction(id) || FactionDissolution.playerReference(id)) rivalFactions.add(id);
         }
     }
 

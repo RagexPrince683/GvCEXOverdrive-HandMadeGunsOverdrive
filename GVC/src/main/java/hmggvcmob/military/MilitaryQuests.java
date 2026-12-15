@@ -282,7 +282,7 @@ final class MilitaryQuests {
                 || definition.factions.length > 0 && !Arrays.asList(definition.factions).contains(faction)
                 || !roles.isEmpty() && !roles.contains(role) && !localErrand
                 || MilitaryRelations.reputation(account.owner, faction) < definition.reputation
-                || definition.allegiance && !faction.equals(account.allegiance)) return false;
+                || definition.allegiance && !faction.equals(MilitaryRelations.serviceFaction(account.owner))) return false;
         String key = faction + ":" + definition.id;
         if (account.questCooldowns.getOrDefault(key, 0L) > now || !definition.repeatable && account.finishedQuests.containsKey(key)) return false;
         for (Contract contract : account.contracts.values()) if (key.equals(contract.key())) return false;
@@ -329,7 +329,7 @@ final class MilitaryQuests {
             switch (definition.type) {
                 case CLEAR: fit = canContest && post.classification() != Occupation.Classification.SETTLEMENT && hostileSite(faction, post); break;
                 case CAPTURE: fit = post.classification() == Occupation.Classification.SETTLEMENT && hostileSite(faction, post)
-                        && canContest && faction.equals(account.allegiance) && MilitaryConfig.factionCapture
+                        && canContest && faction.equals(MilitaryRelations.serviceFaction(account.owner)) && MilitaryConfig.factionCapture
                         && MilitaryRelations.definition(faction).settlementCapture; break;
                 case LIBERATE: fit = canContest && faction.equals(post.civilization()) && hostileSite(faction, post); break;
                 case DISCOVER: fit = !account.discovered.containsKey(post.id); break;

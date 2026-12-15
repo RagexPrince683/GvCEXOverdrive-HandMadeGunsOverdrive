@@ -109,7 +109,9 @@ public final class MilitarySystem implements IGuiHandler {
     }
 
     public static void start(FMLServerStartingEvent event) {
-        MilitaryEconomy.get();
+        MilitaryEconomy economy = MilitaryEconomy.get();
+        FactionDissolution.recover();
+        MilitaryReputation.evaluateAlliances(economy);
         for (net.minecraft.world.WorldServer world : net.minecraftforge.common.DimensionManager.getWorlds()) {
             hmggvcmob.world.WorldSavedData_Flag.get(world).migratePersonalHoldings(world, null);
         }
@@ -172,6 +174,7 @@ public final class MilitarySystem implements IGuiHandler {
 
     @SubscribeEvent
     public void settlementOwnershipChanged(SettlementOwnershipChanged event) {
+        MilitaryEconomy.get().restitution.cancel(event.settlement.id);
         TerritoryAtlas.ownershipChanged(event.world);
     }
 
@@ -181,7 +184,11 @@ public final class MilitarySystem implements IGuiHandler {
         MilitarySites.drainGeneration();
         MilitaryNetwork.drain();
         long now = MilitaryEconomy.now();
-        if (now % 20 == 0) MilitaryReputation.sendNotices(now);
+        if (now % 200 == 0) FactionDissolution.retry();
+        if (now % 20 == 0) {
+            MilitaryEconomy.get().restitution.expire(now);
+            MilitaryReputation.sendNotices(now);
+        }
         for (Object entry : MinecraftServer.getServer().getConfigurationManager().playerEntityList) {
             EntityPlayerMP player = (EntityPlayerMP)entry;
             MilitaryQuests.visit(player);

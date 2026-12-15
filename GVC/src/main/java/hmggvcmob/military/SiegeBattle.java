@@ -59,7 +59,7 @@ final class SiegeBattle {
             EntityPlayer player = (EntityPlayer)entry;
             if (!eligible(player) || !local(site, player)) continue;
             if (!player.capabilities.isCreativeMode
-                    && defends(site, MilitaryRelations.allegiance(player.getUniqueID()), player.getUniqueID())
+                    && defends(site, MilitaryRelations.serviceFaction(player.getUniqueID()), player.getUniqueID())
                     && objective(site, player)) {
                 defense.strength += 2;
                 defense.objectiveStrength += 2;
@@ -150,7 +150,7 @@ final class SiegeBattle {
             if (actor.equals(id)) {
                 force.leader = true;
                 if (objective(site, player)) force.objectiveStrength += 2;
-            } else if (!MilitaryRelations.INDEPENDENT.equals(faction) && faction.equals(MilitaryRelations.allegiance(id))
+            } else if (!MilitaryRelations.INDEPENDENT.equals(faction) && faction.equals(MilitaryRelations.serviceFaction(id))
                     && objective(site, player)) {
                 force.objectiveStrength += 2;
                 force.participants.add(id);
@@ -158,8 +158,8 @@ final class SiegeBattle {
         }
         for (EntityMilitaryUnit unit : units) {
             UUID owner = commander(unit);
-            if (!actor.equals(owner) && (MilitaryRelations.INDEPENDENT.equals(faction) || !faction.equals(unit.faction())
-                    || owner != null && !faction.equals(MilitaryRelations.allegiance(owner)))) continue;
+            String unitSide = owner == null ? MilitaryRelations.sovereign(unit.faction()) : MilitaryRelations.serviceFaction(owner);
+            if (!actor.equals(owner) && (MilitaryRelations.INDEPENDENT.equals(faction) || !faction.equals(unitSide))) continue;
             boolean onObjective = objective(site, unit);
             force.add(unit, onObjective);
             if (onObjective && owner != null && !owner.equals(actor)) force.participants.add(owner);

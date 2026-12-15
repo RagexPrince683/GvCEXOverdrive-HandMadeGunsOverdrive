@@ -27,10 +27,11 @@ import java.util.UUID;
 
 public final class MilitaryEconomy extends WorldSavedData {
     public static final long MAX_BALANCE = 9_000_000_000_000_000L;
-    private static final String NAME = "GVC_MilitaryAccounts";
+    static final String NAME = "GVC_MilitaryAccounts";
     private static final int HISTORY_LIMIT = 32;
     boolean revisedDiplomacy = true;
     final NBTTagCompound diplomaticOverrides = new NBTTagCompound();
+    final TerritorialRestitution restitution = new TerritorialRestitution(this);
     private final Map<UUID, Account> accounts = new HashMap<>();
     private final Map<UUID, EntityMilitaryUnit> loaded = new HashMap<>();
     private final PriorityQueue<Personnel> due = new PriorityQueue<>(Comparator
@@ -363,7 +364,10 @@ public final class MilitaryEconomy extends WorldSavedData {
             account.allegiance = tag.getString("Allegiance");
             account.knownName = tag.getString("KnownName");
             account.pledgeRequest = tag.getString("PledgeRequest");
+            account.pledgeConsent = tag.getBoolean("PledgeConsent");
+            account.pledgeSovereign = tag.getString("PledgeSovereign");
             account.factionNotice = tag.getString("FactionNotice");
+            MilitaryReputation.readAllianceNotices(account, tag);
             account.charterName = tag.getString("CharterName");
             account.charterColor = tag.hasKey("CharterColor") ? tag.getInteger("CharterColor") : MilitaryRelations.color(MilitaryRelations.INDEPENDENT);
             account.charterAccent = tag.hasKey("CharterAccent") ? tag.getInteger("CharterAccent") : 0xE6D09B;
@@ -389,11 +393,13 @@ public final class MilitaryEconomy extends WorldSavedData {
                 if (member.active()) due.add(member);
             }
         }
+        restitution.read(root);
     }
 
     @Override
     public void writeToNBT(NBTTagCompound root) {
         FactionOffice.write(this, root);
+        restitution.write(root);
         NBTTagList list = new NBTTagList();
         for (Account account : accounts.values()) {
             NBTTagCompound tag = new NBTTagCompound();
@@ -412,7 +418,12 @@ public final class MilitaryEconomy extends WorldSavedData {
             tag.setString("Allegiance", account.allegiance);
             tag.setString("KnownName", account.knownName);
             tag.setString("PledgeRequest", account.pledgeRequest);
+            if (account.pledgeConsent) {
+                tag.setBoolean("PledgeConsent", true);
+                tag.setString("PledgeSovereign", account.pledgeSovereign);
+            }
             tag.setString("FactionNotice", account.factionNotice);
+            MilitaryReputation.writeAllianceNotices(account, tag);
             tag.setString("CharterName", account.charterName);
             tag.setInteger("CharterColor", account.charterColor);
             tag.setInteger("CharterAccent", account.charterAccent);
@@ -465,6 +476,8 @@ public final class MilitaryEconomy extends WorldSavedData {
         long allegianceAfter, legacyTravelAfter, lastTravel = -1, combatUntil, nextTravelAttempt, reputationWindow, lastOrder = -1000, lastMenu = -1000;
         final Map<UUID, Integer> travelVisits = new HashMap<>();
         int creditedKills;
+        boolean pledgeConsent;
+        String pledgeSovereign = "";
         String allegiance = "", knownName = "", pledgeRequest = "", factionNotice = "";
         String charterName = "";
         int charterColor = MilitaryRelations.color(MilitaryRelations.INDEPENDENT), charterAccent = 0xE6D09B;
@@ -479,6 +492,7 @@ public final class MilitaryEconomy extends WorldSavedData {
         int atlasSurfaceDimension, atlasSurfaceX, atlasSurfaceZ, atlasDiscoveryCount;
         int[] atlasSurface;
         final Map<String, Integer> notices = new LinkedHashMap<>();
+        final java.util.Set<String> allianceNotices = new java.util.LinkedHashSet<>();
         final Map<String, Map<String, Integer>> noticeDetails = new LinkedHashMap<>();
         long nextNotice;
         final Map<UUID, Personnel> roster = new LinkedHashMap<>();

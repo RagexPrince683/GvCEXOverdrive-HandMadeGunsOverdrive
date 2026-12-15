@@ -34,9 +34,21 @@ public final class MilitaryConfig {
     public static boolean factionCapture;
     public static int occupationInterval;
     public static boolean attributePlayer, attributeHired, attributeSquad, attributeVehicle, attributeIndirect, shareReputation;
-    public static boolean rewardOwned, rewardReinforcements, rewardTraders, reputationNotices;
+    public static boolean rewardOwned, rewardReinforcements, reputationNotices;
     public static int reputationLoss, ownFactionPenalty, reputationWindow, reputationKillLimit, assistTicks, noticeTicks;
     public static int allegianceCooldown, allegiancePenalty, retaliationTicks;
+    static int allegianceMinimum;
+    static int[] commissionPersonnelLimits;
+    private static final int[] DEFAULT_COMMISSION_LIMITS = {8, 12, 24, 40, 64};
+    private static final String[] LEGACY_STANDINGS = {
+            "-1000000,Hostile,0,0", "-100,Unfriendly,0,0", "0,Friendly,1,0", "100,Trusted,2,5",
+            "300,Respected,3,10", "600,Honored,4,15", "1000,Distinguished,10,20"
+    };
+    private static final String[] DEFAULT_STANDINGS = {
+            "-1000000,Hostile,0,0", "-100,Unfriendly,0,0", "0,Friendly,1,0", "100,Trusted,1,5",
+            "200,Trusted,2,5", "400,Respected,3,10", "800,Honored,4,15", "1200,Distinguished,5,20",
+            "2000,Distinguished,10,20"
+    };
     public static String[] militaryStandings, classificationValues;
     public static boolean regionalSites, abandonedSites, traderMarkers;
     public static int regionSize, siteSpacing, siteDensity, influenceStrength, spawnBuffer, reinforcementPercent;
@@ -64,7 +76,10 @@ public final class MilitaryConfig {
     static float familiarityDecay, familiarityMinimum;
     static int smallFortInfluence, largeFortInfluence, townInfluence, cityInfluence;
     static int minorInstallationInfluence, installationInfluence, majorInstallationInfluence;
-    static float alliedLoss, friendlyLoss, hostileGain, captureStartLoss, captureFinishLoss;
+    static float alliedLoss, hostileGain, captureStartLoss, captureFinishLoss, atrocityLoss;
+    static int assaultLoss, selfDefenseTicks, massacreKills, massacreTicks, allianceAlignment;
+    static int militaryDiplomacyLoss, protectedDiplomacyLoss, wartimeDiplomacyLoss, observerDiplomacyLoss,
+            conquestStartDiplomacyLoss, conquestFinishDiplomacyLoss;
     static boolean fastTravelDiscovery;
     public static int borderPercent, roadLength, roadsPerHub;
     public static int weaponLoot, ammunitionLoot, supplyLoot, reinforcementLootCooldown;
@@ -109,6 +124,13 @@ public final class MilitaryConfig {
         traderMarkers = config.getBoolean("traderReplacementMarkers", RECRUITMENT, true, "Show a floating coin at a vacant trader station.");
         traderReplacement = config.getInt("traderReplacementTicks", RECRUITMENT, 12000, 0, 1200000, "Ticks after a trader dies before replacement. Zero disables replacement.");
         playerLimit = config.getInt("playerPersonnelLimit", RECRUITMENT, 64, 1, 512, "Maximum active hired personnel per player.");
+        commissionPersonnelLimits = config.get(RECRUITMENT, "commissionPersonnelLimits", DEFAULT_COMMISSION_LIMITS,
+                "Active personnel limits for commissioned officers at recruitment tiers 1 to 5. Tier 0 uses the first limit. The global limit still applies.")
+                .getIntList();
+        if (commissionPersonnelLimits.length != DEFAULT_COMMISSION_LIMITS.length
+                || Arrays.stream(commissionPersonnelLimits).anyMatch(limit -> limit < 1 || limit > 512)) {
+            commissionPersonnelLimits = DEFAULT_COMMISSION_LIMITS;
+        }
         reputationPerKill = config.getInt("reputationPerHostileKill", RECRUITMENT, 1, 0, 20,
                 "Base reputation earned with factions that oppose the defeated unit's faction.");
         String reputation = "Military.Reputation";
@@ -126,8 +148,33 @@ public final class MilitaryConfig {
         majorInstallationInfluence = config.getInt("majorInstallationRadius", territory, 640, 0, 4096, reach);
         cityInfluence = config.getInt("cityRadius", territory, 768, 0, 4096, reach);
         alliedLoss = config.getFloat("alliedAggressionMultiplier", reputation, .5F, 0, 1, "Third-party penalties for attacking a close ally (diplomacy +60 or higher).");
-        friendlyLoss = config.getFloat("friendlyAggressionMultiplier", reputation, .25F, 0, 1, "Third-party penalties for attacking a friendly faction (diplomacy above zero).");
-        hostileGain = config.getFloat("hostileRewardMultiplier", reputation, 1, 0, 5, "Third-party rewards for actions against factions at war.");
+        hostileGain = config.getFloat("hostileRewardMultiplier", reputation, 1, 0, 5,
+                "Alignment reward from a formal ally at war with the victim when that ally recognizes legitimate combat.");
+        atrocityLoss = config.getFloat("atrocityCondemnationMultiplier", reputation, 1, 0, 5,
+                "Alignment penalty for recognized atrocities applied by factions that disallow civilian targeting.");
+        assaultLoss = config.getInt("firstStrikePenalty", reputation, 2, 0, 100,
+                "Base alignment lost for initiating a recognized attack on a non-hostile unit. The penalty counts toward any casualty penalty.");
+        selfDefenseTicks = config.getInt("selfDefenseWindowTicks", reputation, 200, 1, 1200,
+                "Ticks after a military unit attacks first in which responding damage is treated as self-defense.");
+        massacreKills = config.getInt("massacreKillThreshold", reputation, 10, 0, 1000,
+                "More than this many recognized non-hostile NPC kills against one faction trigger immediate hostility. Zero disables detection.");
+        massacreTicks = config.getInt("massacreWindowTicks", reputation, 600, 1, 72000,
+                "Rolling server ticks for the massacre threshold. A minute at normal speed is 1,200 ticks.");
+        String diplomacy = "Military.Diplomacy";
+        allianceAlignment = config.getInt("founderAllianceAlignment", diplomacy, 500, 1, MilitaryRelations.MAX_REPUTATION,
+                "Founder personal alignment required to establish a formal NPC faction alliance.");
+        militaryDiplomacyLoss = config.getInt("militaryAggressionPenalty", diplomacy, 4, 0, 100,
+                "Faction diplomacy points lost for recognized attacks on non-hostile military personnel.");
+        protectedDiplomacyLoss = config.getInt("civilianAggressionPenalty", diplomacy, 8, 0, 100,
+                "Faction diplomacy points lost for deliberate, recognized killing of protected civilians or traders.");
+        wartimeDiplomacyLoss = config.getInt("wartimeCombatPenalty", diplomacy, 1, 0, 100,
+                "Direct faction diplomacy points lost in recognized combat against a wartime opponent.");
+        observerDiplomacyLoss = config.getInt("observerAggressionPenalty", diplomacy, 1, 0, 100,
+                "Faction diplomacy points lost with a recognizing ally of the victim or a condemning observer.");
+        conquestStartDiplomacyLoss = config.getInt("conquestStartPenalty", diplomacy, 10, 0, 100,
+                "Direct faction diplomacy points lost for declaring a settlement capture.");
+        conquestFinishDiplomacyLoss = config.getInt("conquestCompletionPenalty", diplomacy, 15, 0, 100,
+                "Direct faction diplomacy points lost for completing a settlement capture.");
         captureStartLoss = config.getFloat("captureStartPenaltyMultiplier", reputation, .3F, 0, 5, "Direct capture initiation penalty as a fraction of site value.");
         captureFinishLoss = config.getFloat("captureCompletionPenaltyMultiplier", reputation, .2F, 0, 5, "Direct capture completion penalty as a fraction of site value.");
         for (SiteSignificance kind : SiteSignificance.values()) {
@@ -152,7 +199,6 @@ public final class MilitaryConfig {
         shareReputation = config.getBoolean("shareParticipation", reputation, false, "Share credit with players who damaged a victim within the attribution window.");
         rewardOwned = config.getBoolean("rewardPlayerOwnedVictims", reputation, false, "Allow gains from killing hired units. Losses still apply.");
         rewardReinforcements = config.getBoolean("rewardReinforcements", reputation, false, "Allow gains from repeated garrison and patrol replacements.");
-        rewardTraders = config.getBoolean("rewardTraderKills", reputation, false, "Allow gains from killing military traders.");
         reputationWindow = config.getInt("rewardWindowTicks", reputation, 1200, 20, 72000, "Duration of the per-player gain budget.");
         reputationKillLimit = config.getInt("rewardedKillsPerWindow", reputation, 16, 0, 1024, "Number of eligible deaths that can grant positive reputation per window. Zero removes the limit.");
         assistTicks = config.getInt("attributionWindowTicks", reputation, 200, 20, 1200, "How far back to consider actual damage participation.");
@@ -161,10 +207,14 @@ public final class MilitaryConfig {
         noticeTicks = config.getInt("notificationInterval", reputation, 80, 20, 1200, "Ticks between reputation notice batches.");
         allegianceCooldown = config.getInt("allegianceCooldownTicks", reputation, 1200, 0, 72000, "Cooldown on pledge, switch or renunciation.");
         allegiancePenalty = config.getInt("allegianceLeavingPenalty", reputation, 25, 0, 10000, "Reputation lost with the departing faction when renouncing or switching.");
-        militaryStandings = config.getStringList("standings", reputation, new String[]{
-                "-1000000,Hostile,0,0", "-100,Unfriendly,0,0", "0,Friendly,1,0", "100,Trusted,2,5",
-                "300,Respected,3,10", "600,Honored,4,15", "1000,Distinguished,10,20"
-        }, "Each entry is minimum reputation, standing label, maximum recruitment tier, discount percent.");
+        allegianceMinimum = config.getInt("allegianceMinimumAlignment", reputation, 100, 0, MilitaryRelations.MAX_REPUTATION,
+                "Personal alignment required to accept an NPC commission. A faction can set its own pledgeAlignment in factions.json.");
+        militaryStandings = config.getStringList("standings", reputation, DEFAULT_STANDINGS,
+                "Each entry is minimum personal alignment, standing label, maximum recruitment tier, discount percent.");
+        if (Arrays.equals(militaryStandings, LEGACY_STANDINGS)) {
+            militaryStandings = DEFAULT_STANDINGS;
+            config.get(reputation, "standings", DEFAULT_STANDINGS).set(DEFAULT_STANDINGS);
+        }
         classificationValues = config.getStringList("classificationModifiers", reputation, new String[]{
                 "heavy=1.25", "marksman=1.25", "anti_armor=1.5"
         }, "Positive point multiplier per preset classification, in classification=multiplier form.");
@@ -369,6 +419,7 @@ public final class MilitaryConfig {
         penalizeHungry = config.getBoolean("penalizeHungry", UPKEEP, true, "Hungry troops move more slowly and react less effectively after the grace period.");
         desertion = config.getBoolean("desertion", UPKEEP, false, "Allow prolonged shortages to cause desertion.");
         desertionIntervals = config.getInt("desertionIntervals", UPKEEP, 7, 1, 365, "Consecutive failed charges needed for desertion, after the grace period.");
+        TerritorialRestitution.configure(config);
         factionFoundingCost = config.getInt("foundingCost", "Military.PlayerFactions", 0, 0, 1000000,
                 "Coins required to found a faction. Zero permits founding without a fee.");
         diagnostics = config.getBoolean("debugLogging", "Military.Diagnostics", false,

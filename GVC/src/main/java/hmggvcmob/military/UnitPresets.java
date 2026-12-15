@@ -94,6 +94,10 @@ public final class UnitPresets {
         PRESETS.keySet().removeIf(id -> id.startsWith("player_"));
     }
 
+    static void removeFaction(String faction) {
+        PRESETS.values().removeIf(preset -> faction.equals(preset.faction));
+    }
+
     public static Preset get(String id) {
         return PRESETS.get(id);
     }

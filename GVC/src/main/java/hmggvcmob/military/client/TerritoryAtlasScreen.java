@@ -49,7 +49,6 @@ public final class TerritoryAtlasScreen extends GuiScreen {
     private NBTTagList regions, landmarks, factions, influenceFactions, influenceSets;
     private final List<NBTTagCompound> locations = new ArrayList<>();
     private int locationOffset, locationSelection;
-    private boolean confirmRenounce;
     private int tick, page, selection, legendOffset, detailOffset, zoom = 2, snapshotTick;
     private int left, top, frameWidth, frameHeight, bodyX, bodyY, bodyW, bodyH, mapSize, mapHeight, mapX, mapY;
     private int dragStartX, dragStartY, requestedX, requestedZ;
@@ -155,7 +154,7 @@ public final class TerritoryAtlasScreen extends GuiScreen {
             nextX += size + 3;
         }
         buttonList.add(new FieldMenuStyle.Button(RENOUNCE, bodyX + bodyW - 92, bodyY + bodyH - 20, 86, 15,
-                text(confirmRenounce ? "confirm_renounce" : "renounce")));
+                I18n.format("gvc.faction.office.service")));
         int actionX = bodyX + catalogWidth() + 8, actionW = (bodyX + bodyW - 8 - actionX - 3) / 2;
         search = new GuiTextField(fontRendererObj, bodyX + 8, bodyY + 6, bodyW - 16, 15);
         search.setMaxStringLength(64);
@@ -229,8 +228,7 @@ public final class TerritoryAtlasScreen extends GuiScreen {
                             ? "confirm_attack" : "start"), button.width - 7);
                 }
             } else if (button.id == RENOUNCE) {
-                button.visible = page == ALIGNMENT && !data.getString("Allegiance").isEmpty();
-                button.enabled = data.getLong("AllegianceWait") == 0;
+                button.visible = page == ALIGNMENT;
             }
         }
     }
@@ -241,14 +239,11 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         } else if (button.id <= SETTLEMENTS) {
             page = button.id;
             detailOffset = locationOffset = locationSelection = 0;
-            confirmRenounce = false;
             confirmCapture = "";
             updateLocations();
             initGui();
         } else if (button.id == RENOUNCE) {
-            if (confirmRenounce) MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_RENOUNCE, 0);
-            confirmRenounce = !confirmRenounce;
-            initGui();
+            MilitaryNetwork.request(MilitaryNetwork.FACTION_WINDOW, MilitaryNetwork.FACTION_EDIT, 0, 0, "service");
         } else if (button.id == START || button.id == CANCEL || button.id == MAP_ASSAULT) {
             NBTTagCompound site = button.id == MAP_ASSAULT ? selectedDestination() : selectedLocation();
             if (site == null) return;
@@ -555,6 +550,7 @@ public final class TerritoryAtlasScreen extends GuiScreen {
             detail.add(kind(marker));
             detail.add(SettlementNames.controller(marker) + " / " + text("site_relation." + marker.getString("Relationship")));
             detail.add(text("origin", factionName(marker.getString("Civilization"))));
+            if (!marker.getString("CaptureCommander").isEmpty()) detail.add(text("capture_commander", marker.getString("CaptureCommander")));
             detail.add(text("occupation." + marker.getString("State").toLowerCase(Locale.ROOT)));
             if (marker.getBoolean("Attacked")) {
                 detail.add(I18n.format("gvc.military.siege.atlas.progress", I18n.format(marker.getString("SiegePhase")),
@@ -884,6 +880,7 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         detail.add("\u00a76" + SettlementNames.name(site));
         detail.add(site.getInteger("Size") > 0 ? text("site_size", kind(site), site.getInteger("Size")) : kind(site));
         detail.add(SettlementNames.controller(site) + "  |  " + text("site_relation." + site.getString("Relationship")));
+        if (!site.getString("CaptureCommander").isEmpty()) detail.add(text("capture_commander", site.getString("CaptureCommander")));
         detail.add(text("occupation." + site.getString("State").toLowerCase(Locale.ROOT)));
         if (site.getBoolean("Capturable") && !site.getString("CaptureReason").equals("capture_ready")) detail.add(text("capture_site"));
         detail.add(text(site.getString("CaptureReason")));

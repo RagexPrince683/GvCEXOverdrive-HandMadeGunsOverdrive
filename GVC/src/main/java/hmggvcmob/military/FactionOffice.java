@@ -2,31 +2,37 @@ package hmggvcmob.military;
 
 import cpw.mods.fml.common.FMLLog;
 import hmggvcmob.world.WorldSavedData_Flag;
-import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.nbt.NBTTagString;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.DimensionManager;
 
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /** Server-side founding and management of profiles in the shared MilitaryRelations registry. */
 final class FactionOffice {
     static final String[] EMBLEMS = {"independent", "defense", "insurgents", "company", "boreal", "northline", "orkhon", "dune", "cooperative"};
     static final String[] UNIFORMS = {"free_company", "maritime", "insurgency", "boreal", "northline", "orkhon", "dunewatch"};
+    private static final Map<UUID, Confirmation> confirmations = new HashMap<>();
 
     private FactionOffice() {}
 
     static String id(UUID founder) { return founder == null ? "" : "player_" + founder.toString().replace("-", ""); }
 
     static String founded(UUID founder) {
-        String id = id(founder);
-        return MilitaryRelations.dynamic(id) ? id : "";
+        if (founder == null) return "";
+        for (String faction : MilitaryRelations.factions()) {
+            if (MilitaryRelations.dynamic(faction) && founder.equals(MilitaryRelations.definition(faction).founder)) return faction;
+        }
+        return "";
     }
 
     static boolean controls(UUID player, Occupation site) {
@@ -45,6 +51,7 @@ final class FactionOffice {
                         String doctrineId, MilitaryRelations.CivilianPolicy policy, boolean admin) {
         MilitaryEconomy data = MilitaryEconomy.get();
         MilitaryEconomy.Account account = data.account(owner);
+        if (FactionDissolution.pending()) return "faction_delete_storage";
         FactionDoctrine doctrine = FactionDoctrine.byId(doctrineId);
         if (!founded(owner).isEmpty()) return "faction_exists";
         if (!MilitaryRelations.allegiance(owner).isEmpty()) return "faction_leave_first";
@@ -52,18 +59,19 @@ final class FactionOffice {
                 || !Arrays.asList(EMBLEMS).contains(emblem) || !Arrays.asList(UNIFORMS).contains(uniform)
                 || policy == null) return "faction_invalid";
         if (!admin && account.currency < MilitaryConfig.factionFoundingCost) return "funds";
-        MilitaryRelations.Faction faction = profile(owner, name, color, accent, emblem, uniform, doctrine);
+        MilitaryRelations.Faction faction = profile(id(UUID.randomUUID()), owner, name, color, accent, emblem, uniform, doctrine);
         faction.civilianPolicy = policy;
         if (!MilitaryRelations.addPlayerFaction(faction)) return "faction_limit";
         faction.equipment = doctrine.equipment(faction.id);
         for (String other : MilitaryRelations.factions()) {
             if (other.equals(faction.id) || MilitaryRelations.permanentlyHostile(other) || MilitaryRelations.INDEPENDENT.equals(other)) continue;
             int personal = MilitaryRelations.reputation(owner, other);
-            int inherited = personal > 0 ? Math.min(60, (int)Math.ceil(personal / 10D)) : Math.max(-100, personal);
+            int inherited = personal > 0 ? Math.min(MilitaryRelations.ALLIED - 1, (int)Math.ceil(personal / 10D)) : Math.max(-100, personal);
             MilitaryRelations.setRelation(faction.id, other, inherited);
         }
         if (!admin) account.currency -= MilitaryConfig.factionFoundingCost;
         join(data, account, faction.id, "");
+        MilitaryReputation.evaluateAlliances(data, owner);
         for (WorldServer world : DimensionManager.getWorlds()) {
             if (world != null) WorldSavedData_Flag.get(world).migratePersonalHoldings(world, owner);
         }
@@ -71,10 +79,10 @@ final class FactionOffice {
         return "faction_founded";
     }
 
-    private static MilitaryRelations.Faction profile(UUID founder, String name, int color, int accent,
+    private static MilitaryRelations.Faction profile(String id, UUID founder, String name, int color, int accent,
             String emblem, String uniform, FactionDoctrine doctrine) {
         MilitaryRelations.Faction value = new MilitaryRelations.Faction();
-        value.id = id(founder);
+        value.id = id;
         value.name = name;
         value.founder = founder;
         value.color = color;
@@ -89,13 +97,15 @@ final class FactionOffice {
         return value;
     }
 
-    private static void join(MilitaryEconomy data, MilitaryEconomy.Account account, String faction, String notice) {
+    static void join(MilitaryEconomy data, MilitaryEconomy.Account account, String faction, String notice) {
         if (MilitaryRelations.dynamic(faction)) {
             account.notices.remove(faction);
             account.noticeDetails.remove(faction);
         }
         account.allegiance = faction;
         account.pledgeRequest = "";
+        account.pledgeConsent = false;
+        account.pledgeSovereign = "";
         account.factionNotice = notice;
         data.changed(account);
         EntityPlayerMP player = online(account.owner);
@@ -106,11 +116,13 @@ final class FactionOffice {
     }
 
     static String apply(EntityPlayer player, String faction) {
-        if (!MilitaryRelations.dynamic(faction) || !MilitaryRelations.allegiance(player.getUniqueID()).isEmpty()) return "faction_leave_first";
         MilitaryEconomy data = MilitaryEconomy.get();
         MilitaryEconomy.Account account = data.account(player.getUniqueID());
-        if (faction.equals(account.pledgeRequest)) return "faction_pending";
+        String sovereign = MilitaryRelations.sovereign(faction);
+        if (faction.equals(account.pledgeRequest) && account.pledgeConsent && sovereign.equals(account.pledgeSovereign)) return "faction_pending";
         account.pledgeRequest = faction;
+        account.pledgeConsent = true;
+        account.pledgeSovereign = sovereign;
         data.changed(account);
         EntityPlayerMP founder = online(MilitaryRelations.definition(faction).founder);
         if (founder != null) founder.addChatMessage(new ChatComponentTranslation("gvc.faction.office.application", player.getCommandSenderName()));
@@ -132,33 +144,27 @@ final class FactionOffice {
         if (!admin && !faction.equals(candidate.pledgeRequest)) return "faction_invalid";
         if ("reject".equals(action)) {
             candidate.pledgeRequest = "";
+            candidate.pledgeConsent = false;
+            candidate.pledgeSovereign = "";
             candidate.factionNotice = "faction_rejected";
             data.changed(candidate);
             EntityPlayerMP player = online(target);
             if (player != null) deliverNotice(player, candidate);
             return "faction_saved";
         }
-        if (!"accept".equals(action) || !MilitaryRelations.allegiance(target).isEmpty()) return "faction_leave_first";
-        join(data, candidate, faction, "faction_accepted");
-        return "faction_saved";
+        if (!"accept".equals(action)) return "faction_invalid";
+        if (!faction.equals(candidate.pledgeRequest) || !candidate.pledgeConsent) return "faction_pledge_consent";
+        String result = FactionSubmission.approve(candidate.owner, faction);
+        return "pledged".equals(result) || "faction_submitted".equals(result) ? "faction_saved" : result;
     }
 
     static String adminPledge(UUID target, String faction) {
         if (!founded(target).isEmpty() || MilitaryRelations.permanentlyHostile(faction) || MilitaryRelations.INDEPENDENT.equals(faction)) {
             return "faction_authority";
         }
-        MilitaryEconomy data = MilitaryEconomy.get();
-        join(data, data.account(target), faction, "");
-        return "faction_saved";
-    }
-
-    static String leave(EntityPlayer player) {
-        UUID id = player.getUniqueID();
-        MilitaryEconomy data = MilitaryEconomy.get();
-        MilitaryEconomy.Account account = data.account(id);
-        if (!founded(id).isEmpty()) return "faction_founder";
-        join(data, account, "", "");
-        return "renounced";
+        if (!faction.isEmpty()) return "faction_pledge_consent";
+        String result = FactionSubmission.renounce(target);
+        return "renounced".equals(result) ? "faction_saved" : result;
     }
 
     static String rename(UUID actor, String faction, String name, boolean admin) {
@@ -195,38 +201,36 @@ final class FactionOffice {
                 || MilitaryRelations.permanentlyHostile(faction) || MilitaryRelations.permanentlyHostile(other)
                 || MilitaryRelations.INDEPENDENT.equals(faction) || MilitaryRelations.INDEPENDENT.equals(other)
                 || score < -100 || score > 100) return "faction_invalid";
+        if (!MilitaryRelations.sovereign(faction).equals(faction) || !MilitaryRelations.sovereign(other).equals(other)) return "faction_suzerain";
         int before = MilitaryRelations.factionRelation(faction, other);
         if (!admin && (!MilitaryRelations.dynamic(faction) || !MilitaryRelations.definition(faction).founder.equals(actor)
                 || score > before || score > -10)) return "faction_authority";
         MilitaryRelations.setRelation(faction, other, score);
         MilitaryEconomy data = MilitaryEconomy.get();
-        if (!MilitaryRelations.dynamic(faction) && !MilitaryRelations.dynamic(other)) {
-            data.diplomaticOverrides.setInteger(faction + "/" + other, score);
-            data.diplomaticOverrides.removeTag(other + "/" + faction);
-        }
+        data.diplomaticOverrides.setInteger(faction + "/" + other, score);
+        data.diplomaticOverrides.removeTag(other + "/" + faction);
         data.markDirty();
         FMLLog.info("[GVCO factions] %s set %s / %s from %d to %d", actor, faction, other, before, score);
         return "faction_saved";
     }
 
-    static void conduct(UUID actor, EntityLivingBase victim, String defeated) {
-        String faction = MilitaryRelations.allegiance(actor);
-        if (!MilitaryRelations.dynamic(faction) || !MilitaryRelations.available(defeated)
-                || MilitaryRelations.permanentlyHostile(defeated)) return;
-        boolean civilian = victim instanceof EntityCivilian;
-        if (!faction.equals(defeated)) {
-            int penalty = civilian ? 8 : victim instanceof EntityMilitaryTrader ? 6 : 4;
-            if (civilian && MilitaryRelations.definition(defeated).civilianPolicy == MilitaryRelations.CivilianPolicy.DISALLOWED) penalty += 4;
-            change(faction, defeated, -penalty);
-        }
+    static boolean explicitDiplomacy(MilitaryEconomy data, String faction, String other) {
+        return data.diplomaticOverrides.hasKey(faction + "/" + other, 99)
+                || data.diplomaticOverrides.hasKey(other + "/" + faction, 99);
     }
 
     static void change(String faction, String other, int delta) {
-        if (!MilitaryRelations.dynamic(faction) || faction.equals(other) || !MilitaryRelations.available(other)
+        if (!MilitaryRelations.sovereign(faction).equals(faction)) return;
+        other = MilitaryRelations.sovereign(other);
+        if (delta == 0 || !MilitaryRelations.dynamic(faction) || faction.equals(other) || !MilitaryRelations.available(other)
                 || MilitaryRelations.permanentlyHostile(other) || MilitaryRelations.INDEPENDENT.equals(other)) return;
+        MilitaryEconomy data = MilitaryEconomy.get();
+        if (explicitDiplomacy(data, faction, other)) return;
         int before = MilitaryRelations.factionRelation(faction, other);
-        MilitaryRelations.setRelation(faction, other, before + delta);
-        MilitaryEconomy.get().markDirty();
+        int after = Math.max(-100, Math.min(100, before + delta));
+        if (after == before) return;
+        MilitaryRelations.setRelation(faction, other, after);
+        data.markDirty();
     }
 
     static void login(EntityPlayerMP player) {
@@ -237,6 +241,8 @@ final class FactionOffice {
             data.changed(account);
         }
         deliverNotice(player, account);
+        MilitaryReputation.deliverAllianceNotices(player, account);
+        data.restitution.login(player);
         String faction = founded(account.owner);
         if (!faction.isEmpty()) for (MilitaryEconomy.Account candidate : data.accounts()) {
             if (faction.equals(candidate.pledgeRequest)) {
@@ -246,7 +252,7 @@ final class FactionOffice {
         }
     }
 
-    private static EntityPlayerMP online(UUID player) {
+    static EntityPlayerMP online(UUID player) {
         for (Object entry : MinecraftServer.getServer().getConfigurationManager().playerEntityList) {
             EntityPlayerMP online = (EntityPlayerMP)entry;
             if (online.getUniqueID().equals(player)) return online;
@@ -254,7 +260,7 @@ final class FactionOffice {
         return null;
     }
 
-    private static void deliverNotice(EntityPlayerMP player, MilitaryEconomy.Account account) {
+    static void deliverNotice(EntityPlayerMP player, MilitaryEconomy.Account account) {
         if (account.factionNotice.isEmpty()) return;
         player.addChatMessage(new ChatComponentTranslation("gvc.faction.office." + account.factionNotice));
         account.factionNotice = "";
@@ -269,8 +275,10 @@ final class FactionOffice {
             NBTTagCompound row = profiles.getCompoundTagAt(i);
             UUID founder = MilitaryEconomy.parseUuid(row.getString("Founder"));
             FactionDoctrine doctrine = FactionDoctrine.byId(row.getString("Doctrine"));
-            if (founder == null || doctrine == null) continue;
-            MilitaryRelations.Faction profile = profile(founder, row.getString("Name"), row.getInteger("Color") & 0xFFFFFF,
+            if (founder == null || doctrine == null || !founded(founder).isEmpty()) continue;
+            String faction = row.hasKey("Id", 8) ? row.getString("Id") : id(founder);
+            if (!faction.matches("player_[0-9a-f]{32}")) continue;
+            MilitaryRelations.Faction profile = profile(faction, founder, row.getString("Name"), row.getInteger("Color") & 0xFFFFFF,
                     row.getInteger("Accent") & 0xFFFFFF, row.getString("Insignia"), row.getString("Uniform"), doctrine);
             MilitaryRelations.CivilianPolicy policy = civilianPolicy(row.getString("CivilianPolicy"));
             profile.civilianPolicy = policy == null ? MilitaryRelations.CivilianPolicy.DISALLOWED : policy;
@@ -280,15 +288,32 @@ final class FactionOffice {
         for (int i = 0; i < profiles.tagCount(); i++) {
             NBTTagCompound row = profiles.getCompoundTagAt(i);
             String faction = founded(MilitaryEconomy.parseUuid(row.getString("Founder")));
-            if (faction.isEmpty()) continue;
+            if (faction.isEmpty() || row.hasKey("Id", 8) && !faction.equals(row.getString("Id"))) continue;
             NBTTagCompound relations = row.getCompoundTag("Relations");
             for (Object key : relations.func_150296_c()) MilitaryRelations.setRelation(faction, (String)key, relations.getInteger((String)key));
+            NBTTagList alliances = row.getTagList("AutomaticAlliances", 8);
+            for (int j = 0; j < alliances.tagCount(); j++) {
+                String other = alliances.getStringTagAt(j);
+                if (MilitaryReputation.allianceCandidate(other)) MilitaryRelations.definition(faction).automaticAlliances.add(other);
+            }
+        }
+        for (int i = 0; i < profiles.tagCount(); i++) {
+            NBTTagCompound row = profiles.getCompoundTagAt(i);
+            String faction = founded(MilitaryEconomy.parseUuid(row.getString("Founder")));
+            String suzerain = row.getString("Suzerain");
+            if (faction.isEmpty() || suzerain.isEmpty() || row.hasKey("Id", 8) && !faction.equals(row.getString("Id"))) continue;
+            if (!MilitaryRelations.setSuzerain(faction, suzerain)) economy.markDirty();
+            MilitaryRelations.discardSovereignDiplomacy(faction);
         }
         NBTTagCompound overrides = tag.getCompoundTag("DiplomaticOverrides");
         for (Object key : overrides.func_150296_c()) {
             String relation = (String)key;
             String[] sides = relation.split("/", -1);
-            if (sides.length != 2 || !MilitaryRelations.available(sides[0]) || !MilitaryRelations.available(sides[1])) continue;
+            if (sides.length != 2 || !MilitaryRelations.available(sides[0]) || !MilitaryRelations.available(sides[1])
+                    || !MilitaryRelations.sovereign(sides[0]).equals(sides[0]) || !MilitaryRelations.sovereign(sides[1]).equals(sides[1])) {
+                economy.markDirty();
+                continue;
+            }
             int score = overrides.getInteger(relation);
             economy.diplomaticOverrides.setInteger(relation, score);
             MilitaryRelations.setRelation(sides[0], sides[1], score);
@@ -304,9 +329,13 @@ final class FactionOffice {
             NBTTagCompound row = identity(profile);
             row.setString("Founder", profile.founder.toString());
             row.setLong("PolicyAfter", profile.policyAfter);
+            if (!profile.suzerain.isEmpty()) row.setString("Suzerain", profile.suzerain);
             NBTTagCompound relations = new NBTTagCompound();
             MilitaryRelations.diplomacy(id).forEach(relations::setInteger);
             row.setTag("Relations", relations);
+            NBTTagList alliances = new NBTTagList();
+            for (String other : profile.automaticAlliances) alliances.appendTag(new NBTTagString(other));
+            row.setTag("AutomaticAlliances", alliances);
             profiles.appendTag(row);
         }
         tag.setTag("PlayerFactions", profiles);
@@ -327,6 +356,10 @@ final class FactionOffice {
     }
 
     static void send(EntityPlayerMP player, String result, boolean catalog) {
+        send(player, result, catalog, null, false);
+    }
+
+    private static void send(EntityPlayerMP player, String result, boolean catalog, NBTTagCompound confirmation, boolean openService) {
         MilitaryEconomy economy = MilitaryEconomy.get();
         UUID owner = player.getUniqueID();
         String allegiance = MilitaryRelations.allegiance(owner);
@@ -337,6 +370,9 @@ final class FactionOffice {
         screen.setString("Request", economy.account(owner).pledgeRequest);
         screen.setBoolean("Founder", !founded.isEmpty());
         screen.setInteger("Cost", MilitaryConfig.factionFoundingCost);
+        if (openService) screen.setBoolean("OpenService", true);
+        if (confirmation != null) screen.setTag("Confirmation", confirmation);
+        writeService(screen, economy.account(owner), allegiance);
         NBTTagList factions = new NBTTagList(), members = new NBTTagList();
         for (String id : MilitaryRelations.factions()) {
             if (MilitaryRelations.dynamic(id)) factions.appendTag(identity(MilitaryRelations.definition(id)));
@@ -377,6 +413,7 @@ final class FactionOffice {
             diplomacy.appendTag(row);
         }
         screen.setTag("Diplomacy", diplomacy);
+        screen.setTag("Restitution", economy.restitution.snapshot(owner));
         if (catalog) {
             NBTTagList doctrines = new NBTTagList();
             for (FactionDoctrine doctrine : FactionDoctrine.values()) doctrines.appendTag(doctrine.preview());
@@ -385,27 +422,176 @@ final class FactionOffice {
         MilitaryNetwork.send(player, MilitaryNetwork.FACTION_WINDOW, screen);
     }
 
+    private static void writeService(NBTTagCompound screen, MilitaryEconomy.Account account, String allegiance) {
+        String service = MilitaryRelations.serviceFaction(account.owner);
+        boolean organized = MilitaryRelations.dynamic(allegiance);
+        boolean subordinate = organized && !allegiance.equals(MilitaryRelations.sovereign(allegiance));
+        screen.setString("AllegianceName", allegiance.isEmpty() ? "" : MilitaryRelations.displayName(allegiance));
+        screen.setString("ServiceFactionName", service.isEmpty() ? "" : MilitaryRelations.displayName(service));
+        screen.setString("Status", allegiance.isEmpty() ? "status_unaffiliated" : subordinate ? "status_subordinate"
+                : organized ? "status_sovereign" : "status_pledged");
+        screen.setBoolean("Subordinate", subordinate);
+        screen.setInteger("PersonalGroups", account.groups.size());
+        screen.setInteger("PersonalPersonnel", account.activeCount());
+        screen.setInteger("RecruitLimit", MilitaryRecruitment.limit(account.owner));
+        NBTTagList options = new NBTTagList();
+        for (String id : MilitaryRelations.factions()) {
+            if (!MilitaryRelations.available(id) || MilitaryRelations.INDEPENDENT.equals(id)) continue;
+            MilitaryRelations.Faction profile = MilitaryRelations.definition(id);
+            if (!profile.pledging && !MilitaryRelations.dynamic(id) && !service.equals(id)) continue;
+            NBTTagCompound row = identity(profile);
+            int score = MilitaryRelations.personalReputation(account.owner, id);
+            row.setBoolean("ApprovalRequired", MilitaryRelations.dynamic(id));
+            row.setInteger("Alignment", score);
+            row.setInteger("PledgeRequired", MilitaryRelations.pledgeRequired(id));
+            row.setInteger("RecruitTier", MilitaryRelations.recruitmentTier(id, score));
+            row.setInteger("NextRecruit", MilitaryRelations.nextRecruitmentAlignment(id, score));
+            row.setString("Restriction", FactionSubmission.restriction(account.owner, id));
+            options.appendTag(row);
+        }
+        screen.setTag("ServiceOptions", options);
+    }
+
     static void action(EntityPlayerMP player, String wire) {
         if (wire.isEmpty()) { send(player, "", true); return; }
+        if ("service".equals(wire)) { send(player, "", true, null, true); return; }
         String[] fields = wire.split("\\|", -1);
         UUID playerId = player.getUniqueID();
         String faction = founded(playerId), result = "faction_invalid";
-        if (fields.length == 8 && "found".equals(fields[0])) {
+        if (fields.length == 1 && "dissolve_preview".equals(fields[0])) {
+            previewTransition(player, "dissolve", "", false);
+            return;
+        } else if (fields.length == 1 && ("renounce_preview".equals(fields[0]) || "independence_preview".equals(fields[0]))) {
+            previewTransition(player, "renounce_preview".equals(fields[0]) ? "renounce" : "independence", "", false);
+            return;
+        } else if (fields.length == 2 && ("pledge_preview".equals(fields[0]) || "apply".equals(fields[0]))) {
+            previewTransition(player, "pledge", fields[1], false);
+            return;
+        } else if (fields.length == 2 && "faction_confirm".equals(fields[0])) {
+            result = confirmTransition(player, fields[1]);
+        } else if (fields.length == 2 && "faction_cancel".equals(fields[0])) {
+            Confirmation confirmation = confirmations.get(playerId);
+            if (confirmation != null && confirmation.token.equals(fields[1])) clearConfirmation(playerId);
+            return;
+        } else if (fields.length == 8 && "found".equals(fields[0])) {
             try {
                 result = found(playerId, fields[1].trim(), Integer.parseInt(fields[2], 16), Integer.parseInt(fields[3], 16),
                         fields[4], fields[5], fields[6], civilianPolicy(fields[7]), false);
             } catch (NumberFormatException invalid) { result = "faction_invalid"; }
         } else if (fields.length == 2) {
-            if ("apply".equals(fields[0])) result = apply(player, fields[1]);
-            else if ("policy".equals(fields[0])) result = policy(playerId, faction, fields[1], false);
+            if ("policy".equals(fields[0])) result = policy(playerId, faction, fields[1], false);
             else if ("rename".equals(fields[0])) result = rename(playerId, faction, fields[1].trim(), false);
             else if ("crew".equals(fields[0]) && MilitaryVehicles.availableCrewSources(player).contains(fields[1])) {
                 result = MilitaryVehicles.hire(player, MilitaryVehicles.crewType(MilitaryVehicles.lookedAt(player)), fields[1]);
             }
             else result = decide(playerId, faction, MilitaryEconomy.parseUuid(fields[1]), fields[0], false);
+        } else if (fields.length == 3 && "restitution".equals(fields[0])) {
+            result = MilitaryEconomy.get().restitution.respond(playerId, fields[1], MilitaryEconomy.parseUuid(fields[2]));
         } else if (fields.length == 3 && "stance".equals(fields[0]) && ("war".equals(fields[2]) || "hostile".equals(fields[2]))) {
             result = diplomacy(playerId, faction, fields[1], "war".equals(fields[2]) ? -60 : -10, false);
-        } else if (fields.length == 1 && "leave".equals(fields[0])) result = leave(player);
+        } else if (fields.length == 1 && "leave".equals(fields[0]) && MilitaryRelations.dynamic(MilitaryRelations.allegiance(playerId))) {
+            result = FactionSubmission.renounce(player);
+        }
         send(player, result, false);
+    }
+
+    static String requestPledge(EntityPlayerMP player, String target) { return previewTransition(player, "pledge", target, true); }
+
+    static String requestRenounce(EntityPlayerMP player) { return previewTransition(player, "renounce", "", true); }
+
+    private static String previewTransition(EntityPlayerMP player, String action, String target, boolean openOffice) {
+        UUID owner = player.getUniqueID();
+        String faction = founded(owner);
+        String allegiance = MilitaryRelations.allegiance(owner);
+        clearConfirmation(owner);
+        NBTTagCompound data = new NBTTagCompound();
+        data.setString("Action", action);
+        try {
+            if ("dissolve".equals(action)) {
+                if (faction.isEmpty()) throw new IllegalArgumentException("faction_authority");
+                FactionDissolution.Preview preview = FactionDissolution.preview(faction, "");
+                data.setString("Name", MilitaryRelations.displayName(faction));
+                data.setString("Destination", preview.destination);
+                data.setBoolean("Personal", preview.personal);
+                data.setInteger("Members", preview.members);
+                data.setInteger("Settlements", preview.settlements);
+                data.setInteger("Groups", preview.groups);
+                data.setInteger("Conflicts", preview.conflicts);
+            } else if ("pledge".equals(action)) {
+                FactionSubmission.Preview preview = FactionSubmission.preview(owner, target);
+                data.setString("Name", MilitaryRelations.displayName(target));
+                data.setString("Destination", preview.destination);
+                data.setBoolean("Submission", preview.submission);
+                data.setBoolean("Application", MilitaryRelations.dynamic(target));
+                data.setInteger("Members", preview.members);
+                data.setInteger("Settlements", preview.settlements);
+                data.setInteger("Groups", preview.groups);
+                data.setInteger("Personnel", preview.personnel);
+                data.setInteger("Conflicts", preview.conflicts);
+            } else if ("independence".equals(action)) {
+                if (faction.isEmpty() || faction.equals(MilitaryRelations.sovereign(faction))) throw new IllegalArgumentException("faction_authority");
+                data.setString("Name", MilitaryRelations.displayName(faction));
+            } else {
+                if (!faction.isEmpty() || allegiance.isEmpty()) throw new IllegalArgumentException("faction_authority");
+                data.setString("Name", MilitaryRelations.displayName(allegiance));
+                data.setBoolean("Membership", MilitaryRelations.dynamic(allegiance));
+            }
+            Confirmation confirmation = new Confirmation(action, target, MilitaryRelations.definition(faction), allegiance);
+            confirmations.put(owner, confirmation);
+            data.setString("Token", confirmation.token);
+            if (openOffice && player.openContainer != player.inventoryContainer) player.closeScreen();
+            send(player, "", openOffice, data, false);
+            return "faction_confirmation_open";
+        } catch (IllegalArgumentException invalid) {
+            send(player, invalid.getMessage(), false);
+            return invalid.getMessage();
+        }
+    }
+
+    private static String confirmTransition(EntityPlayerMP player, String token) {
+        UUID owner = player.getUniqueID();
+        String faction = founded(owner);
+        Confirmation confirmation = confirmations.get(owner);
+        if (confirmation == null || !confirmation.token.equals(token)) return "faction_confirmation_expired";
+        clearConfirmation(owner);
+        if (confirmation.expiresAt < MilitaryEconomy.now() || confirmation.faction != MilitaryRelations.definition(faction)
+                || !confirmation.allegiance.equals(MilitaryRelations.allegiance(owner))
+                || !confirmation.service.equals(MilitaryRelations.serviceFaction(owner))
+                || !confirmation.destination.equals(MilitaryRelations.sovereign(confirmation.target))) {
+            return "faction_confirmation_expired";
+        }
+        try {
+            switch (confirmation.action) {
+                case "dissolve": return FactionDissolution.dissolve(faction, "");
+                case "independence": return FactionSubmission.independence(owner);
+                case "renounce": return FactionSubmission.renounce(player);
+                default: return FactionSubmission.pledge(player, confirmation.target);
+            }
+        } catch (IllegalArgumentException invalid) {
+            return invalid.getMessage();
+        }
+    }
+
+    static void clearConfirmation(UUID owner) { confirmations.remove(owner); }
+    static void clearConfirmations() { confirmations.clear(); }
+    static boolean matchesConfirmation(UUID owner, String wire) {
+        Confirmation confirmation = confirmations.get(owner);
+        return confirmation != null && wire.equals("faction_confirm|" + confirmation.token);
+    }
+
+    private static final class Confirmation {
+        final String action, target, allegiance, service, destination;
+        final MilitaryRelations.Faction faction;
+        final String token = UUID.randomUUID().toString();
+        final long expiresAt = MilitaryEconomy.now() + 1800;
+
+        Confirmation(String action, String target, MilitaryRelations.Faction faction, String allegiance) {
+            this.action = action;
+            this.target = target;
+            this.faction = faction;
+            this.allegiance = allegiance;
+            service = MilitaryRelations.sovereign(allegiance);
+            destination = MilitaryRelations.sovereign(target);
+        }
     }
 }

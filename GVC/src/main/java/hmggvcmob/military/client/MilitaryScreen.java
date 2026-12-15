@@ -354,9 +354,6 @@ public final class MilitaryScreen extends GuiContainer {
             confirmation = -1;
             feedback = "";
             refreshControls();
-        } else if (confirmation != id) {
-            confirmation = id;
-            feedback = "";
         } else {
             confirmation = -1;
             transact(MilitaryNetwork.PLEDGE, 0, snapshot.getString("FactionId"));
@@ -518,7 +515,7 @@ public final class MilitaryScreen extends GuiContainer {
                 case 61:
                     button.enabled = ready && pledge != null && pledge.getBoolean("CanPledge")
                             && !snapshot.getString("Allegiance").equals(pledge.getString("Id")) && snapshot.getLong("AllegianceWait") == 0;
-                    button.displayString = label(confirmation == 61 ? "confirm_action" : snapshot.getString("Allegiance").isEmpty() ? "pledge" : "switch_allegiance");
+                    button.displayString = I18n.format("gvc.faction.office.pledge_service");
                     break;
                 default: break;
             }
@@ -1288,16 +1285,17 @@ public final class MilitaryScreen extends GuiContainer {
         wrapped(previous == null ? label("unaligned") : label("pledged_to", previous.getString("Name")), 156, 85, 115, 2, INK);
         title(row.getBoolean("Pledging") ? label("pledge_required", number(row.getInteger("PledgeRequired"))) : label("pledge_disabled"),
                 156, 106, 116, MUTED);
-        title(label("pledge_discount", row.getInteger("PledgeDiscount")), 156, 118, 116, MUTED);
-        if (confirmation == 61) {
-            wrapped(allegiance.isEmpty() ? label("pledge_warning") : label("leaving_warning", snapshot.getInteger("AllegiancePenalty")),
-                    156, 135, 116, 5, GOLD);
-        } else {
-            String message = allegiance.equals(row.getString("Id")) ? label("already_pledged")
-                    : snapshot.getLong("AllegianceWait") > 0 ? label("pledge_wait")
-                    : row.getBoolean("CanPledge") ? label("pledge_ready") : label("pledge_unavailable");
-            wrapped(message, 156, 135, 116, 4, MUTED);
+        title(I18n.format("gvc.faction.office.service_current", number(row.getInteger("PersonalScore"))), 156, 118, 116, INK);
+        int tier = row.getInteger("Tier"), next = row.getInteger("NextRecruit");
+        title(I18n.format(tier == 0 ? "gvc.faction.office.service_no_tier" : "gvc.faction.office.service_tier", tier),
+                156, 130, 116, MUTED);
+        if (next <= hmggvcmob.military.MilitaryRelations.MAX_REPUTATION) {
+            wrapped(I18n.format("gvc.faction.office.service_next", number(next)), 156, 142, 116, 2, MUTED);
         }
+        String message = row.getBoolean("Commissioned") ? label("already_pledged")
+                : snapshot.getLong("AllegianceWait") > 0 ? label("pledge_wait")
+                : row.getBoolean("CanPledge") ? label("pledge_ready") : label("pledge_unavailable");
+        wrapped(message, 156, 162, 116, 2, MUTED);
         if (!feedback.isEmpty()) title(result(feedback), 156, 187, 116, feedbackColor());
     }
 

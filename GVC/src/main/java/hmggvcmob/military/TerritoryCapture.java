@@ -317,27 +317,32 @@ public final class TerritoryCapture {
 
     private static void complete(World world, Occupation site, Set<UUID> participants) {
         String former = site.faction(), attacker = site.attackingFaction;
+        String priorController = site.occupied() ? former : "";
+        UUID formerOwner = site.owner;
         UUID actor = site.claimant;
         EntityPlayer leader = actor == null ? null : world.func_152378_a(actor);
         boolean administrative = site.siege.administrative;
         if (!administrative) {
+            site.captureCommander = actor;
             if (leader != null) MilitaryReputation.capture(leader, site, true);
             for (UUID id : participants) {
                 EntityPlayer player = world.func_152378_a(id);
-                if (player != null && site.captureParticipation.getOrDefault(id, 0) >= duration(site) / 4)
+                if (!id.equals(actor) && player != null && site.captureParticipation.getOrDefault(id, 0) >= duration(site) / 4)
                     MilitaryReputation.capture(player, site, true);
             }
         }
         site.captureRewardSpent = true;
         transfer(world, site, attacker, MilitaryRelations.INDEPENDENT.equals(attacker) ? actor : null);
         if (actor != null && !administrative) {
-            FactionOffice.change(attacker, former, -15);
+            MilitaryReputation.conquest(attacker, former, true);
             MilitaryQuests.control(world, site, actor, former);
+            MilitaryEconomy.get().restitution.captured(world, site, priorController, formerOwner, actor);
         }
         announce(world, site, "occupied");
     }
 
     static void transfer(World world, Occupation site, String faction, UUID owner) {
+        faction = MilitaryRelations.sovereign(faction);
         if (site.occupied() && faction.equals(site.faction()) && Objects.equals(owner, site.owner)) return;
         String former = site.faction();
         UUID formerOwner = site.owner;
@@ -345,6 +350,7 @@ public final class TerritoryCapture {
         site.captureRewardSpent = true;
         site.setFaction(faction);
         site.owner = owner;
+        site.personalCharter = false;
         site.state = Occupation.State.FACTION_CONTROLLED;
         site.occupiedSince = now;
         site.tenure++;
@@ -361,6 +367,50 @@ public final class TerritoryCapture {
         FactionStandard.update(world, site);
         changed(world, site);
         MinecraftForge.EVENT_BUS.post(new SettlementOwnershipChanged(world, site, former, formerOwner));
+    }
+
+    /** An administrative succession keeps the valid defenders, tenure and reserves of the settlement. */
+    static boolean retireFaction(Occupation site, String retired, String successor, UUID owner, long now) {
+        boolean holding = retired.equals(site.faction());
+        boolean leading = retired.equals(site.attackingFaction);
+        boolean rival = site.siege.rivalFactions.remove(retired);
+        boolean hierarchy = retired.equals(site.hierarchy);
+        boolean preset = site.guardPreset.startsWith(retired + ".");
+        if (holding) {
+            site.setFaction(successor);
+            site.owner = owner;
+            site.personalCharter = owner != null;
+            site.politicalTransferTenure = site.tenure;
+        }
+        if (hierarchy) site.hierarchy = "";
+        if (preset) site.guardPreset = "";
+        if (leading || holding && site.attacked) cancelPoliticalCapture(site, now);
+        return holding || leading || rival || hierarchy || preset;
+    }
+
+    static void cancelPoliticalCapture(Occupation site, long now) {
+        clear(site, now);
+        site.siege.declared.clear();
+    }
+
+    static void factionRetired(World world, Occupation site, String retired, UUID formerOwner, boolean holding) {
+        Map<UUID, Contacts> local = CONTACTS.get(world);
+        if (local != null) local.remove(site.id);
+        changed(world, site);
+        if (holding) {
+            FactionStandard.update(world, site);
+            MinecraftForge.EVENT_BUS.post(new SettlementOwnershipChanged(world, site, retired, formerOwner));
+        }
+    }
+
+    static void forgetFaction(World world, String faction, Set<UUID> members) {
+        Map<UUID, Contacts> local = CONTACTS.get(world);
+        if (local == null) return;
+        for (Contacts contact : local.values()) {
+            contact.npc.remove(faction);
+            contact.playerHits.keySet().removeAll(members);
+            contact.confirmations.keySet().removeAll(members);
+        }
     }
 
     static String administrativeEligibility(World world, Occupation site, EntityPlayer player, String npcFaction) {
@@ -512,7 +562,7 @@ public final class TerritoryCapture {
     private static boolean enabled() { return MilitaryConfig.occupation && MilitaryConfig.factionCapture; }
 
     static String claimFaction(UUID player) {
-        String pledge = MilitaryRelations.allegiance(player);
+        String pledge = MilitaryRelations.serviceFaction(player);
         return pledge.isEmpty() ? MilitaryRelations.INDEPENDENT : pledge;
     }
 
@@ -555,7 +605,7 @@ public final class TerritoryCapture {
         if (site.occupied() && site.siege.declared.add(player.getUniqueID())) {
             if (!site.siege.administrative) {
                 MilitaryReputation.capture(player, site, false);
-                FactionOffice.change(claimFaction(player.getUniqueID()), site.faction(), -10);
+                MilitaryReputation.conquest(claimFaction(player.getUniqueID()), site.faction(), false);
             }
             WorldSavedData_Flag.get(player.worldObj).markDirty();
         }

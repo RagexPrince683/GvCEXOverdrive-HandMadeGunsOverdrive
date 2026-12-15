@@ -223,9 +223,15 @@ final class MilitaryCommerce {
         return Math.max(listing.rule.reputation * scale / 100, vehicle.tier.reputation);
     }
 
+    static int vehicleCrewRequirement(Entry vehicle) {
+        Listing listing = BUY.get(id(new ItemStack(vehicle.item)));
+        return listing == null ? vehicle.tier.reputation : required(listing, vehicle);
+    }
+
     static boolean vehicleAllegiance(EntityPlayer player, String faction, Entry vehicle) {
         return vehicle == null || vehicle.tier != GroundVehicleRoster.Tier.EXCEPTIONAL
-                || faction.equals(MilitaryRelations.allegiance(player.getUniqueID()));
+                || faction.equals(MilitaryRelations.serviceFaction(player.getUniqueID()))
+                || MilitaryRelations.member(player.getUniqueID(), faction);
     }
 
     static final class VehiclePrice {
@@ -255,7 +261,7 @@ final class MilitaryCommerce {
             Entry vehicle = MilitaryVehicles.marketEntry(faction, listing.stack.getItem());
             if (vehicle != null && !MilitaryVehicles.marketStock(trader, epoch).contains(vehicle)) return "trade_changed";
             if (!vehicleAllegiance(player, faction, vehicle)) return "allegiance_locked";
-            if (!MilitaryRelations.member(player.getUniqueID(), faction) && MilitaryRelations.effectiveStanding(player.getUniqueID(), faction) < required(listing, vehicle)) return "reputation_locked";
+            if (MilitaryRelations.personalReputation(player.getUniqueID(), faction) < required(listing, vehicle)) return "reputation_locked";
         }
         int price = price(listing, stack, faction, role, post, player, bid.sell);
         if (price != bid.price || price <= 0 || count > bid.maximum) return "trade_changed";
@@ -303,8 +309,7 @@ final class MilitaryCommerce {
         String needle = query.trim().toLowerCase(Locale.ROOT);
         List<Bid> offers = new ArrayList<>();
         long epoch = epoch(player);
-        int reputation = MilitaryRelations.member(player.getUniqueID(), faction) ? MilitaryRelations.MAX_REPUTATION
-                : MilitaryRelations.effectiveStanding(player.getUniqueID(), faction);
+        int reputation = MilitaryRelations.personalReputation(player.getUniqueID(), faction);
         NBTTagList carried = new NBTTagList();
         NBTTagList rows = new NBTTagList();
         for (int slot = 0; slot < player.inventory.mainInventory.length; slot++) {

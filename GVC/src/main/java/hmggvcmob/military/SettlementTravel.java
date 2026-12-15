@@ -78,9 +78,9 @@ final class SettlementTravel {
         if (!post.occupied() || !MilitaryRelations.available(post.faction())) return "travel_uncontrolled";
         if (MilitaryRelations.permanentlyHostile(post.faction())) return "travel_cinder";
         if (post.attacked) return "travel_siege";
+        if (MilitaryRelations.hostileToPlayer(account.owner, post.faction())) return "travel_hostile";
         if (!owned) {
-            if (MilitaryRelations.hostileToPlayer(account.owner, post.faction())
-                    || MilitaryRelations.atWar(MilitaryRelations.allegiance(account.owner), post.faction())) return "travel_hostile";
+            if (MilitaryRelations.atWar(MilitaryRelations.allegiance(account.owner), post.faction())) return "travel_hostile";
             if (reputation < 0) return "travel_negative";
             if (reputation == 0 || MilitaryRelations.INDEPENDENT.equals(post.faction())) return "travel_standing";
         }

@@ -218,6 +218,37 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         return dataWatcher.getWatchableObjectString(FACTION);
     }
 
+    void refreshFormerFaction() {
+        boolean formerAllegiance = FactionDissolution.orphan(faction());
+        boolean formerPreset = FactionDissolution.orphan(FactionDissolution.presetFaction(presetId));
+        Occupation home = owner != null || post == null ? null : hmggvcmob.world.WorldSavedData_Flag.get(worldObj).byId(post);
+        boolean newController = home != null && belongsTo(home) && home.politicalTransferTenure == tenure
+                && (!home.faction().equals(faction()) || !java.util.Objects.equals(home.owner, territorialOwner));
+        if (!formerAllegiance && !formerPreset && !newController) return;
+        if (formerPreset) {
+            presetId = FactionDissolution.personalPreset(presetId);
+            preset = UnitPresets.get(presetId);
+        }
+        if (formerAllegiance || newController) {
+            String successor = MilitaryRelations.INDEPENDENT;
+            if (owner != null) {
+                successor = TerritoryCapture.claimFaction(owner);
+                territorialOwner = null;
+            } else if (home != null && belongsTo(home)
+                    && MilitaryRelations.available(home.faction())) {
+                successor = home.faction();
+                territorialOwner = home.owner;
+            }
+            dataWatcher.updateObject(FACTION, successor);
+            everOwned |= territorialOwner != null;
+            setAttackTarget(null);
+            setRevengeTarget(null);
+            getNavigator().clearPathEntity();
+        }
+        updateAppearance();
+        updateUniform();
+    }
+
     @cpw.mods.fml.relauncher.SideOnly(cpw.mods.fml.relauncher.Side.CLIENT)
     public void configurePreview(String faction, ItemStack weapon) {
         dataWatcher.updateObject(FACTION, faction);
@@ -439,6 +470,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         if (!worldObj.isRemote) {
             if (checkRegistration) {
                 checkRegistration = false;
+                refreshFormerFaction();
                 if (preset == null) {
                     MilitaryEconomy.get();
                     preset = UnitPresets.get(presetId);
@@ -457,9 +489,9 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
             }
             if ((ticksExisted + getEntityId()) % 20 == 0) {
                 Occupation home = post == null ? null : hmggvcmob.world.WorldSavedData_Flag.get(worldObj).byId(post);
-                if (MilitaryRelations.INDEPENDENT.equals(faction())) {
+                if (MilitaryRelations.INDEPENDENT.equals(faction()) && (home == null || !home.personalCharter)) {
                     String migrated = home != null && belongsTo(home) && MilitaryRelations.dynamic(home.faction())
-                            ? home.faction() : FactionOffice.founded(owner == null ? territorialOwner : owner);
+                            ? home.faction() : MilitaryRelations.sovereign(FactionOffice.founded(owner == null ? territorialOwner : owner));
                     if (!migrated.isEmpty()) {
                         dataWatcher.updateObject(FACTION, migrated);
                         if (owner == null) territorialOwner = null;
