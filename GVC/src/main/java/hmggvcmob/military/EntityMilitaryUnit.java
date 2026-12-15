@@ -44,6 +44,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     int stationAimError;
     private ItemStack stowedWeapon;
     private boolean holdingSecondary, shortSupply, checkRegistration = true;
+    private boolean returningRecruit;
     private EntityPlayer talkingWith;
 
     public EntityMilitaryUnit(World world) {
@@ -99,6 +100,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         troopSkill = TroopSkill.assign(definition, encounterDanger, getRNG());
         everOwned = owner != null || post != null && post.owner != null;
         this.owner = owner;
+        if (owner != null) func_110163_bv();
         dataWatcher.updateObject(COMMAND_OWNER, owner == null ? "" : owner.toString());
         this.post = post == null ? null : post.id;
         this.tenure = post == null ? 0 : post.tenure;
@@ -204,6 +206,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         territorialOwner = null;
         post = null;
         owner = player.getUniqueID();
+        func_110163_bv();
         dataWatcher.updateObject(COMMAND_OWNER, owner.toString());
         setPlatoon(PlatoonOBJ.create(this));
         getPlatoon().follow(player);
@@ -465,28 +468,48 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         talkingWith = player;
     }
 
+    void unloadRecruit() {
+        if (owner == null) return;
+        MilitaryEconomy economy = MilitaryEconomy.get();
+        economy.updateAssignment(this);
+        economy.unload(this);
+        unloadPlatoon();
+        checkRegistration = true;
+        returningRecruit = true;
+    }
+
+    boolean admitSavedRecruit() {
+        return !returningRecruit || owner == null || registerRecruit(MilitaryEconomy.get());
+    }
+
+    private boolean registerRecruit(MilitaryEconomy economy) {
+        if (economy.loaded(getUniqueID()) == this || economy.attach(this)) return true;
+        if (!economy.hasActiveRecruit(this)) PlatoonOBJ.forgetSavedMember(this);
+        setDead();
+        return false;
+    }
+
+    @Override
+    public void onUpdate() {
+        if (!worldObj.isRemote && checkRegistration) {
+            checkRegistration = false;
+            MilitaryEconomy economy = owner != null || preset == null ? MilitaryEconomy.get() : null;
+            refreshFormerFaction();
+            if (preset == null) {
+                preset = UnitPresets.get(presetId);
+                if (preset != null) movespeed = preset.speed;
+            }
+            if (owner != null && !registerRecruit(economy)) return;
+            if (regionalExpiry > 0) RegionalForces.track(this);
+            if (regionalExpiry <= 0 || NpcAppearance.serviceContext(this) == 0) updateUniform();
+            else FieldAppearance.initializeUnit(this);
+        }
+        super.onUpdate();
+    }
+
     @Override
     public void onLivingUpdate() {
         if (!worldObj.isRemote) {
-            if (checkRegistration) {
-                checkRegistration = false;
-                refreshFormerFaction();
-                if (preset == null) {
-                    MilitaryEconomy.get();
-                    preset = UnitPresets.get(presetId);
-                    if (preset != null) movespeed = preset.speed;
-                }
-                if (owner != null && !MilitaryEconomy.get().attach(this)) {
-                    setDead();
-                    return;
-                }
-                if (regionalExpiry > 0) RegionalForces.track(this);
-                else updateUniform();
-                if (regionalExpiry > 0) {
-                    if (NpcAppearance.serviceContext(this) == 0) updateUniform();
-                    else FieldAppearance.initializeUnit(this);
-                }
-            }
             if ((ticksExisted + getEntityId()) % 20 == 0) {
                 Occupation home = post == null ? null : hmggvcmob.world.WorldSavedData_Flag.get(worldObj).byId(post);
                 if (MilitaryRelations.INDEPENDENT.equals(faction()) && (home == null || !home.personalCharter)) {
@@ -498,14 +521,14 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
                         updateUniform();
                     }
                 }
-                if (regionalExpiry > 0 && regionalExpiry <= worldObj.getTotalWorldTime() && groundVehicle == null
+                if (owner == null && regionalExpiry > 0 && regionalExpiry <= worldObj.getTotalWorldTime() && groundVehicle == null
                         && (home == null || !home.capturable())) {
                     setDead();
                     return;
                 }
                 if (groundVehicle != null) MilitaryVehicles.restoreMount(this, groundVehicle, groundSeat);
                 if (owner != null) MilitaryEconomy.get().updateAssignment(this);
-                if (post != null) {
+                if (owner == null && post != null) {
                     if (home == null || home.tenure != tenure) {
                         setDead();
                         return;
@@ -553,6 +576,10 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     public void readEntityFromNBT(NBTTagCompound tag) {
         super.readEntityFromNBT(tag);
         owner = MilitaryEconomy.parseUuid(tag.getString("MilitaryOwner"));
+        if (owner != null) {
+            func_110163_bv();
+            returningRecruit = true;
+        }
         territorialOwner = MilitaryEconomy.parseUuid(tag.getString("TerritorialOwner"));
         regionalKey = tag.getLong("RegionalKey");
         regionalExpiry = tag.getLong("RegionalExpiry");

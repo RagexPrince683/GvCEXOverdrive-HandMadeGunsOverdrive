@@ -545,6 +545,8 @@ Sneak-right-click a hired soldier with an empty hand to open **Soldier Cargo**. 
 
 In **Personnel**, select a casualty in Unit Details and choose **Remove casualty** to clear the selected record. **Clear deceased** removes all casualty records. **Auto-clear deceased** also clears records after death processing. Death ends upkeep and resolves cargo before cleanup.
 
+To release soldiers whose chunks are unloaded, open **Personnel → Dismiss personnel**. Select one soldier or Ctrl-click multiple rows, then choose **Dismiss selected** and confirm. **Dismiss all out of area** applies to all your unloaded recruits, including those in other dimensions. Dismissal removes the soldiers from the active roster and their group assignments without opening their chunks. Cargo held through Military Management returns through the usual inventory recovery.
+
 | Setting | Default | Effect |
 | --- | ---: | --- |
 | `military.occupation.infantryDefenseRadius` | 14 | General defense radius in blocks. Assigned sentries keep to a small area on their platform. |

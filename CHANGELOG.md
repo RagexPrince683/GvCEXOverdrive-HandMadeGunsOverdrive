@@ -357,3 +357,9 @@ Let founders dissolve their factions from the Faction Office. Add operator previ
 Offer military commissions from 100 alignment with enlistment and equipment access earned through personal standing. Confirm the transfer of personal holdings and recognize commanders for conquests in service. Let founders submit as vassals with retained identity and membership, or declare independence while surrendered settlements retain their controller.
 
 Add historical restitution with a persistent deadline and one return reward per settlement. Base diplomatic reactions on credible reports, formal alliances, wartime status, and faction civilian policy. Make mass aggression immediately hostile and allow qualified sovereign founders to form lasting NPC alliances.
+
+2026-12-14 20:52 — Keep recruited soldiers and crews persistent
+
+Use native entity persistence for recruits. Release live roster and platoon references when chunks unload, and reconnect the saved soldier UUID to its existing assignment when the chunk returns. Restore compatible MCHeli vehicle and seat links as the saved entities become available.
+
+Add dismissal for one, selected, or all out-of-area soldiers in Personnel. Dismissal clears the recruits from their roster and group assignments without loading their chunks.

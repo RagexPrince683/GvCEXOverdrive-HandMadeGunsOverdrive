@@ -21,9 +21,12 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Set;
 import java.util.UUID;
+import net.minecraftforge.common.DimensionManager;
 
 public final class MilitaryEconomy extends WorldSavedData {
     public static final long MAX_BALANCE = 9_000_000_000_000_000L;
@@ -126,6 +129,12 @@ public final class MilitaryEconomy extends WorldSavedData {
         unit.setSupplyPenalty(penalized(member), member.missedFood > MilitaryConfig.graceIntervals && MilitaryConfig.penalizeHungry);
         MilitaryGroups.sync(unit, account, member);
         return true;
+    }
+
+    boolean hasActiveRecruit(EntityMilitaryUnit unit) {
+        Account account = accounts.get(unit.owner());
+        Personnel member = account == null ? null : account.roster.get(unit.getUniqueID());
+        return member != null && member.active();
     }
 
     EntityMilitaryUnit loaded(UUID id) {
@@ -241,6 +250,44 @@ public final class MilitaryEconomy extends WorldSavedData {
         } else return "invalid";
         changed(account);
         return "";
+    }
+
+    String dismissOutOfArea(EntityPlayerMP player, int mode, String payload) {
+        MilitarySystem.requireServerThread();
+        Account account = findAccount(player.getUniqueID());
+        if (account == null || mode < 0 || mode > 2) return "dismiss_unavailable";
+        Set<UUID> selected = new LinkedHashSet<>();
+        if (mode == 2 && payload.isEmpty()) selected.addAll(account.roster.keySet());
+        else if (mode != 2) {
+            String[] ids = payload.split(",", -1);
+            if (mode == 0 && ids.length != 1) return "dismiss_unavailable";
+            for (String value : ids) {
+                UUID id = parseUuid(value);
+                if (id == null) return "dismiss_unavailable";
+                selected.add(id);
+            }
+        }
+        selected.removeIf(id -> {
+            Personnel member = account.roster.get(id);
+            return member == null || !member.active() || loaded(id) != null;
+        });
+        if (selected.isEmpty()) return "dismiss_unavailable";
+        for (UUID id : selected) {
+            Personnel member = account.roster.remove(id);
+            due.remove(member);
+            recoverCargo(account, member, null);
+            MilitaryGroups.retired(account, member);
+            WorldServer world = DimensionManager.getWorld(member.dimension);
+            if (world != null) {
+                PlatoonOBJ squad = PlatoonOBJ.find(world, member.squad);
+                if (squad != null) squad.removeUnloadedMember(id);
+            }
+        }
+        for (Personnel member : account.roster.values()) {
+            if (selected.contains(member.leader)) member.leader = null;
+        }
+        changed(account);
+        return "dismissed";
     }
 
     void updateAssignment(EntityMilitaryUnit unit) {

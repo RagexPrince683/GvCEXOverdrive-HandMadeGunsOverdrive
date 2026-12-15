@@ -634,6 +634,13 @@ public abstract class EntitySoBases extends EntityCreature implements INpc ,  IF
 	PlatoonOBJ platoonOBJ;
     EntityAndPos myPos;
 
+    protected void unloadPlatoon() {
+        if (platoonOBJ == null) return;
+        platoonOBJ.unloadMember(this);
+        platoonOBJ = null;
+        myPos = null;
+    }
+
 	@Override
 	public void setPlatoon(PlatoonOBJ platoon) {
 		if (worldObj.isRemote || (isDead && platoon != null) || platoonOBJ == platoon) return;

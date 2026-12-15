@@ -140,6 +140,27 @@ public final class MilitarySystem implements IGuiHandler {
         if (!event.world.isRemote && MilitaryVehicles.blockLegacyNuclearProjectile(event.entity)) event.setCanceled(true);
     }
 
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void militaryEntityJoined(net.minecraftforge.event.entity.EntityJoinWorldEvent event) {
+        if (event.world.isRemote || !onServerThread()) return;
+        if (event.entity instanceof EntityMilitaryUnit && net.minecraftforge.common.DimensionManager.getWorld(0) != null
+                && !((EntityMilitaryUnit)event.entity).admitSavedRecruit()) {
+            event.setCanceled(true);
+            return;
+        }
+        MilitaryVehicles.joined(event.entity);
+    }
+
+    @SubscribeEvent
+    public void mountChunkUnloaded(ChunkEvent.Unload event) {
+        if (!event.world.isRemote && onServerThread()) MilitaryVehicles.unloadChunk(event.world, event.getChunk());
+    }
+
+    @SubscribeEvent
+    public void mountWorldUnloaded(net.minecraftforge.event.world.WorldEvent.Unload event) {
+        if (!event.world.isRemote && onServerThread()) MilitaryVehicles.unloadWorld(event.world);
+    }
+
     @SubscribeEvent
     public void playerLogin(cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent event) {
         if (event.player instanceof EntityPlayerMP) {
@@ -212,6 +233,7 @@ public final class MilitarySystem implements IGuiHandler {
             MilitaryRoads.tick(event.world);
             TerritoryCapture.tick(event.world);
             RegionalForces.tick(event.world);
+            MilitaryVehicles.pruneHulls(event.world);
             voices.tick(event.world);
         }
     }
@@ -290,7 +312,7 @@ public final class MilitarySystem implements IGuiHandler {
                 EntityMilitaryUnit unit = (EntityMilitaryUnit)entity;
                 unit.recordSettlementDefense();
                 RegionalForces.untrack(unit);
-                if (unit.owner() != null) MilitaryEconomy.get().unload(unit);
+                unit.unloadRecruit();
             }
         }
     }

@@ -109,6 +109,24 @@ public class PlatoonOBJ {
         return member.getEntityData().hasKey(SAVE_KEY) || member.getEntityData().hasKey("platoonTargetPos");
     }
 
+    public void unloadMember(EntityLiving member) {
+        member.getEntityData().setString(SAVE_KEY, id.toString());
+        removeMember(member, false);
+    }
+
+    public static void forgetSavedMember(EntityLiving member) {
+        NBTTagCompound tag = member.getEntityData();
+        PlatoonOBJ saved = find(member.worldObj, parseId(tag.getString(SAVE_KEY)));
+        if (saved != null) saved.removeUnloadedMember(member.getUniqueID());
+        tag.removeTag(SAVE_KEY);
+        tag.removeTag("platoonTargetPos");
+    }
+
+    public void removeUnloadedMember(UUID id) {
+        if (id == null || loadedMembers.stream().anyMatch(member -> id.equals(member.entity.getUniqueID()))) return;
+        removeSavedMember(id);
+    }
+
     public static void restore(EntityLiving member) {
         IPlatoonable unit = (IPlatoonable)member;
         if (unit.getPlatoon() != null || !pending(member)) return;
@@ -212,19 +230,26 @@ public class PlatoonOBJ {
 
     public void removeMember(EntityLiving entity, boolean permanent) {
         loadedMembers.removeIf(member -> member.entity == entity);
-        if (permanent && members.remove(entity.getUniqueID())) {
-            if (entity.getUniqueID().equals(leaderId)) {
-                leaderId = null;
-                leaderRank = 0;
-                capacity = MAX_MEMBERS;
-            }
-            if (members.isEmpty()) data.platoons.remove(id);
-            data.markDirty();
-        }
+        if (permanent) removeSavedMember(entity.getUniqueID());
         if (leader != null && leader.entity == entity) leader = null;
         if (leader == null && !loadedMembers.isEmpty()) electLeader();
         else if (leader != null && leaderId == null) appoint(leader);
         scheduled = false;
+    }
+
+    private void removeSavedMember(UUID member) {
+        if (!members.remove(member)) return;
+        if (member.equals(appointedLeader)) appointedLeader = null;
+        if (member.equals(leaderId)) {
+            leaderId = null;
+            leaderRank = 0;
+            capacity = MAX_MEMBERS;
+            leader = null;
+            electLeader();
+        }
+        if (members.isEmpty()) data.platoons.remove(id);
+        scheduled = false;
+        data.markDirty();
     }
 
     private void electLeader() {

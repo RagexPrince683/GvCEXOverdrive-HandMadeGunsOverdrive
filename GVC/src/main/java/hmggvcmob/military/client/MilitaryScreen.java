@@ -43,6 +43,7 @@ public final class MilitaryScreen extends GuiContainer {
     private static final int RIGHT = 150;
     private static final ResourceLocation ICONS = new ResourceLocation("gvcmob:textures/gui/military_icons.png");
     private static final int OVERVIEW = 0, PERSONNEL = 1, TREASURY = 2, SUPPLIES = 3, FACTIONS = 4, JOURNAL = 5;
+    private static final int OPEN_DISMISSAL = 67, DISMISS_SELECTED = 68, DISMISS_ALL_AWAY = 69, CLOSE_DISMISSAL = 78;
     private static final String[] TABS = {"overview", "personnel", "treasury", "supplies", "factions", "quests"};
     private static final int[] TAB_LEFT = {9, 55, 103, 150, 196, 242};
     private static final int[] TAB_WIDTH = {45, 47, 46, 45, 45, 37};
@@ -66,6 +67,9 @@ public final class MilitaryScreen extends GuiContainer {
     private EntityMilitaryUnit portrait;
     private List<String> hover = Collections.emptyList();
     private final Set<String> selectedUnits = new LinkedHashSet<>();
+    private final Set<String> dismissalSelection = new LinkedHashSet<>();
+    private boolean dismissing, savedGrouping;
+    private int savedFilter, savedOffset, dismissalAction = -1, dismissalCount;
     private boolean organization, allegianceView;
     private int serviceTab = MilitaryContainer.RECRUIT;
     private final TradePanel commerce = new TradePanel();
@@ -84,6 +88,7 @@ public final class MilitaryScreen extends GuiContainer {
 
     public void applySnapshot(int window, NBTTagCompound data) {
         if (inventorySlots.windowId != window || data == null) return;
+        boolean hadAwayPersonnel = outOfArea() > 0;
         snapshot = data;
         if (recruiting && !snapshot.getString("Role").equals(priorRole)) {
             priorRole = snapshot.getString("Role");
@@ -103,11 +108,13 @@ public final class MilitaryScreen extends GuiContainer {
         }
         if (data.getInteger("Ack") >= pending && pending > 0) {
             feedback = data.getString("Result");
+            if ("dismissed".equals(feedback)) dismissalSelection.clear();
             pending = 0;
             refreshControls();
         }
         if (group(selectedGroup) == null) selectedGroup = "-";
         groupOffset = Math.min(groupOffset, Math.max(0, groups().tagCount() - 3));
+        if (!recruiting && tab == PERSONNEL && !dismissing && hadAwayPersonnel != (outOfArea() > 0)) refreshControls();
     }
 
     @Override public void initGui() {
@@ -175,6 +182,13 @@ public final class MilitaryScreen extends GuiContainer {
             styled(i, TAB_LEFT[i], 28, TAB_WIDTH[i], 19, label(TABS[i]), -1, tab == i);
         }
         if (tab == PERSONNEL) {
+            if (dismissing) {
+                control(DISMISS_SELECTED, 156, 160, 118, 16, label("dismiss_selected", dismissalSelection.size()));
+                control(DISMISS_ALL_AWAY, 156, 180, 118, 16, label("dismiss_all_away", outOfArea()));
+                control(CLOSE_DISMISSAL, 156, 200, 118, 16, label("dismiss_back"));
+                return;
+            }
+            if (outOfArea() > 0) styled(OPEN_DISMISSAL, xSize - rightShift() - 91, 7, 79, 15, label("dismiss_personnel"), -1, false);
             control(10, 11, 50, 68, 13, label(FILTERS[filter]));
             control(11, 81, 50, 64, 13, label(grouping ? "grouped" : "individual"));
             control(40, 151, 50, organization ? 67 : 127, 13, label(organization ? "unit_details" : "manage_groups"));
@@ -229,6 +243,7 @@ public final class MilitaryScreen extends GuiContainer {
     }
 
     private void switchTab(int selected) {
+        if (dismissing && selected != PERSONNEL) closeDismissal();
         if (selected == FACTIONS) {
             MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_OPEN, TerritoryAtlas.DIRECTORY_PAGE);
             return;
@@ -259,7 +274,13 @@ public final class MilitaryScreen extends GuiContainer {
             return;
         }
         if (!recruiting && id < TABS.length) switchTab(id);
-        if (id == 10) {
+        if (id == OPEN_DISMISSAL && pending == 0 && outOfArea() > 0) {
+            openDismissal();
+        } else if (id == CLOSE_DISMISSAL) {
+            if (pending == 0) closeDismissal();
+        } else if (id == DISMISS_SELECTED || id == DISMISS_ALL_AWAY) {
+            dismissPersonnel(id == DISMISS_ALL_AWAY);
+        } else if (id == 10) {
             filter = (filter + 1) % FILTERS.length;
             scrollTo(0);
             refreshControls();
@@ -298,6 +319,52 @@ public final class MilitaryScreen extends GuiContainer {
             confirmAmount = 0;
             feedback = "";
         }
+    }
+
+    private int outOfArea() { return snapshot.getInteger("Active") - snapshot.getInteger("Deployed"); }
+
+    private static boolean dismissible(NBTTagCompound row) {
+        return row != null && row.getInteger("Count") == 1 && "active".equals(row.getString("State")) && !row.getBoolean("Loaded");
+    }
+
+    private void openDismissal() {
+        savedFilter = filter;
+        savedGrouping = grouping;
+        savedOffset = offset;
+        dismissalSelection.clear();
+        if (dismissible(selected)) dismissalSelection.add(selectedId);
+        filter = 2;
+        grouping = false;
+        dismissing = true;
+        feedback = "";
+        scrollTo(0);
+        refreshControls();
+    }
+
+    private void closeDismissal() {
+        dismissing = false;
+        dismissalAction = -1;
+        dismissalSelection.clear();
+        filter = savedFilter;
+        grouping = savedGrouping;
+        feedback = "";
+        offset = savedOffset;
+        requestRoster();
+        refreshControls();
+    }
+
+    private void dismissPersonnel(boolean all) {
+        int count = all ? outOfArea() : dismissalSelection.size();
+        if (!dismissing || pending != 0 || count <= 0) return;
+        int action = all ? 2 : count == 1 ? 0 : 1;
+        if (dismissalAction != action || dismissalCount != count) {
+            dismissalAction = action;
+            dismissalCount = count;
+            feedback = "";
+            return;
+        }
+        dismissalAction = -1;
+        transact(MilitaryNetwork.DISMISS_PERSONNEL, action, all ? "" : String.join(",", dismissalSelection));
     }
 
     private void groupAction(int id) {
@@ -388,6 +455,10 @@ public final class MilitaryScreen extends GuiContainer {
 
     private void scrollTo(int requested) {
         offset = Math.max(0, Math.min(maxScroll(), requested));
+        requestRoster();
+    }
+
+    private void requestRoster() {
         request(MilitaryNetwork.ROSTER, offset | filter << 10 | (grouping ? 4096 : 0) | rosterCapacity() << 13);
     }
 
@@ -460,7 +531,8 @@ public final class MilitaryScreen extends GuiContainer {
             commerce.query(snapshot.getInteger("TradeOffset") + (wheel < 0 ? commerce.pageSize() : -commerce.pageSize()));
         } else if (wheel != 0 && hasList() && x >= LIST_X && x < SCROLL_X + rightShift() + 8 && y >= LIST_Y && y < LIST_Y + ROW_H * rosterCapacity()) {
             scrollTo(offset + (wheel < 0 ? 1 : -1));
-        } else if (wheel != 0 && !recruiting && tab == PERSONNEL && organization && x >= 150 + rightShift() && y >= 64 && y < 106) {
+        } else if (wheel != 0 && !recruiting && tab == PERSONNEL && organization && !dismissing
+                && x >= 150 + rightShift() && y >= 64 && y < 106) {
             groupOffset = Math.max(0, Math.min(Math.max(0, groups().tagCount() - 3), groupOffset + (wheel < 0 ? 1 : -1)));
         }
     }
@@ -495,6 +567,17 @@ public final class MilitaryScreen extends GuiContainer {
                     break;
                 case 11: button.enabled = !organization; break;
                 case 75: case 76: case 77: button.enabled = pending == 0; break;
+                case OPEN_DISMISSAL: button.enabled = ready && outOfArea() > 0; break;
+                case DISMISS_SELECTED:
+                    button.enabled = ready && !dismissalSelection.isEmpty();
+                    button.displayString = label(dismissalAction == 0 || dismissalAction == 1 ? "confirm_action" : "dismiss_selected",
+                            dismissalSelection.size());
+                    break;
+                case DISMISS_ALL_AWAY:
+                    button.enabled = ready && outOfArea() > 0;
+                    button.displayString = label(dismissalAction == 2 ? "confirm_action" : "dismiss_all_away", outOfArea());
+                    break;
+                case CLOSE_DISMISSAL: button.enabled = ready; break;
                 case 41: button.enabled = groupOffset > 0; break;
                 case 42: button.enabled = groupOffset + 3 < groups().tagCount(); break;
                 case 43: button.enabled = ready && groups().tagCount() - 1 < snapshot.getInteger("GroupLimit"); break;
@@ -523,12 +606,16 @@ public final class MilitaryScreen extends GuiContainer {
     }
 
     @Override protected void keyTyped(char character, int key) {
+        if (dismissing && key == 1) {
+            if (pending == 0) closeDismissal();
+            return;
+        }
         if (trading() && commerce.keyTyped(character, key)) return;
         if (!recruiting && key == 15) {
             switchTab((tab + (isShiftKeyDown() ? TABS.length - 1 : 1)) % TABS.length);
             return;
         }
-        if (!recruiting && tab == PERSONNEL && organization && nameAction >= 0 && groupName.isFocused()) {
+        if (!recruiting && tab == PERSONNEL && organization && !dismissing && nameAction >= 0 && groupName.isFocused()) {
             if (key == 28 || key == 156) saveGroupName();
             else if (key == 1) {
                 nameAction = -1;
@@ -554,7 +641,7 @@ public final class MilitaryScreen extends GuiContainer {
         int relativeX = x - guiLeft, relativeY = y - guiTop;
         if (trading() && commerce.click(x, y, relativeX, relativeY, button)) return;
         if (questView() && button == 0 && journal.click(relativeX, relativeY)) return;
-        if (!recruiting && tab == PERSONNEL && organization && button == 0) {
+        if (!recruiting && tab == PERSONNEL && organization && !dismissing && button == 0) {
             if (nameAction >= 0) groupName.mouseClicked(x, y, button);
             if (inside(relativeX - rightShift(), relativeY, 153, 65, 122, 39)) {
                 int index = groupOffset + (relativeY - 65) / 13;
@@ -579,6 +666,13 @@ public final class MilitaryScreen extends GuiContainer {
                 if (index < rows().tagCount()) {
                     NBTTagCompound row = rows().getCompoundTagAt(index);
                     select(row);
+                    if (dismissing) {
+                        dismissalAction = -1;
+                        if (!isCtrlKeyDown()) dismissalSelection.clear();
+                        if (dismissible(row) && !dismissalSelection.remove(selectedId)
+                                && dismissalSelection.size() < MilitaryNetwork.MAX_DISMISSAL_SELECTION) dismissalSelection.add(selectedId);
+                        return;
+                    }
                     if (!recruiting && !organization) refreshControls();
                     if (!recruiting && organization && !grouping && "active".equals(row.getString("State"))) {
                         if (!isCtrlKeyDown()) selectedUnits.clear();
@@ -735,7 +829,8 @@ public final class MilitaryScreen extends GuiContainer {
             NBTTagCompound row = rows.getCompoundTagAt(i);
             int rowY = LIST_Y + i * ROW_H;
             String identifier = row.getString("Id");
-            boolean active = !recruiting && organization ? selectedUnits.contains(identifier) : identifier.equals(selectedId);
+            boolean active = dismissing ? dismissalSelection.contains(identifier)
+                    : !recruiting && organization ? selectedUnits.contains(identifier) : identifier.equals(selectedId);
             boolean pointed = inside(x, y, LIST_X, rowY, (LIST_W + rightShift()), ROW_H);
             drawRect(LIST_X, rowY, LIST_X + (LIST_W + rightShift()), rowY + ROW_H - 1, active || pointed ? PICKED : INSET);
             if (active) drawRect(LIST_X, rowY, LIST_X + 2, rowY + ROW_H - 1, 0xFFE7CE87);
@@ -762,11 +857,24 @@ public final class MilitaryScreen extends GuiContainer {
         try {
             GL11.glTranslatef(rightShift(), 0, 0);
             if (recruiting && allegianceView) allegiancePanel();
+            else if (dismissing) dismissalPanel();
             else if (!recruiting && organization) organizationPanel(x - rightShift(), y);
             else if (selected != null) details(selected, x - rightShift(), y);
             else wrapped(label(recruiting ? "pick_offer" : "pick_unit"), 157, LIST_Y + 9, 111, 3, MUTED);
         } finally {
             GL11.glPopMatrix();
+        }
+    }
+
+    private void dismissalPanel() {
+        title(label("dismiss_personnel"), 157, 72, 116, GOLD);
+        title(label("out_of_area_count", outOfArea()), 157, 87, 116, INK);
+        if (dismissalAction >= 0) {
+            wrapped(label("dismiss_warning", dismissalCount), 157, 104, 116, 5, YELLOW);
+        } else if (!feedback.isEmpty()) {
+            wrapped(result(feedback), 157, 104, 116, 5, feedbackColor());
+        } else {
+            wrapped(label("dismiss_selection_tip"), 157, 104, 116, 5, MUTED);
         }
     }
 
@@ -1439,7 +1547,7 @@ public final class MilitaryScreen extends GuiContainer {
     private int feedbackColor() {
         switch (feedback) {
             case "deposited": case "supplied": case "withdrawn": case "hired": case "crew_vehicle_hired": case "group_saved":
-            case "pledged": case "renounced": case "occupied": case "capture_started": case "capture_cancelled": return GREEN;
+            case "pledged": case "renounced": case "occupied": case "capture_started": case "capture_cancelled": case "dismissed": return GREEN;
             case "confirm_withdraw": case "confirm_delete_group": return YELLOW;
             default: return RED;
         }

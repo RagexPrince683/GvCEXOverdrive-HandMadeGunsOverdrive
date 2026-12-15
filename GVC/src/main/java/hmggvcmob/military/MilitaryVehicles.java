@@ -22,6 +22,7 @@ import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
 
 import java.lang.reflect.Method;
 import java.nio.file.Path;
@@ -61,6 +62,7 @@ public final class MilitaryVehicles {
     private static final Map<String, Bay> bays = new LinkedHashMap<>();
     private static final Map<String, Map<String, String>> camouflage = new LinkedHashMap<>();
     private static final Map<Entity, Control> controls = new WeakHashMap<>();
+    private static final Map<World, Map<UUID, Entity>> loadedHulls = new java.util.IdentityHashMap<>();
     private static final java.util.function.Predicate<Entity> OPERATOR_PRESENTATION = entity ->
             entity instanceof EntityMilitaryUnit && ((EntityMilitaryUnit)entity).showsGroundOperator();
     private static final java.util.function.ToIntFunction<Entity> AIM_READER = entity ->
@@ -83,7 +85,55 @@ public final class MilitaryVehicles {
 
     static void stop() {
         controls.clear();
+        loadedHulls.clear();
         loggedFailures.clear();
+    }
+
+    static void joined(Entity entity) {
+        if (bridge == null || entity.isDead || (bridge.combatVehicleClass != null
+                && !bridge.combatVehicleClass.isInstance(entity)) || vehicleOf(entity) != entity) return;
+        loadedHulls.computeIfAbsent(entity.worldObj, ignored -> new java.util.HashMap<>()).put(entity.getUniqueID(), entity);
+    }
+
+    static void unloadChunk(World world, Chunk chunk) {
+        if (bridge == null) return;
+        Map<UUID, Entity> hulls = loadedHulls.get(world);
+        for (List section : chunk.entityLists) for (Object entry : section) {
+            Entity entity = (Entity)entry;
+            if (entity instanceof EntityMilitaryUnit) {
+                detachForUnload(entity);
+            } else if (hulls != null && hulls.remove(entity.getUniqueID(), entity)) {
+                for (Entity occupant : call(bridge.occupants, new Entity[0], entity)) detachForUnload(occupant);
+                controls.remove(entity);
+            }
+            // A secondary native seat can unload while its hull and rider remain present.
+            detachForUnload(entity.riddenByEntity);
+        }
+    }
+
+    static void unloadWorld(World world) {
+        loadedHulls.remove(world);
+    }
+
+    static void pruneHulls(World world) {
+        if (world.getTotalWorldTime() % 200 != 0) return;
+        Map<UUID, Entity> hulls = loadedHulls.get(world);
+        if (hulls != null) hulls.values().removeIf(hull -> !isLoaded(hull));
+    }
+
+    private static boolean isLoaded(Entity entity) {
+        return entity != null && !entity.isDead && entity.worldObj.getEntityByID(entity.getEntityId()) == entity;
+    }
+
+    private static void detachForUnload(Entity rider) {
+        if (!(rider instanceof EntityMilitaryUnit)) return;
+        EntityMilitaryUnit unit = (EntityMilitaryUnit)rider;
+        if (unit.groundVehicle() == null) return;
+        Entity mount = unit.ridingEntity;
+        if (mount != null && mount.riddenByEntity == unit) mount.riddenByEntity = null;
+        // Vanilla dismounting moves the rider and can change the chunk it is about to be saved in.
+        unit.ridingEntity = null;
+        unit.rememberGroundVehicle(null);
     }
 
     static void load(Path directory) {
@@ -963,36 +1013,43 @@ public final class MilitaryVehicles {
 
     static void restoreMount(EntityMilitaryUnit unit, UUID id, int seat) {
         if (bridge == null) return;
-        Entity riding = unit.ridingEntity;
+        Map<UUID, Entity> hulls = loadedHulls.get(unit.worldObj);
+        Entity vehicle = hulls == null ? null : hulls.get(id);
         Entity last = unit.lastGroundVehicle();
-        if (last != null && id.equals(last.getUniqueID()) && (last.isDead || call(bridge.destroyed, false, last))) {
+        Entity known = vehicle == null ? last : vehicle;
+        if (known != null && id.equals(known.getUniqueID()) && (known.isDead || call(bridge.destroyed, false, known))) {
+            Entity riding = unit.ridingEntity;
             unit.assignGroundVehicle(null, -1);
-            if (riding != null && vehicleOf(riding) == last) unit.mountEntity(null);
+            if (riding != null && vehicleOf(riding) == known) unit.mountEntity(null);
             return;
         }
+        if (!isLoaded(vehicle)) return;
+        Entity riding = unit.ridingEntity;
         if (riding != null) {
-            Entity vehicle = vehicleOf(riding);
-            if (vehicle != null && id.equals(vehicle.getUniqueID())) unit.rememberGroundVehicle(vehicle);
-            return;
-        }
-        for (Object nearby : unit.worldObj.getEntitiesWithinAABBExcludingEntity(unit, unit.boundingBox.expand(6, 4, 6))) {
-            Entity vehicle = (Entity)nearby;
-            if (id.equals(vehicle.getUniqueID())) {
-                if (mount(vehicle, unit, seat) || unit.isGroundPassenger()) return;
-                Entity[] occupants = call(bridge.occupants, new Entity[0], vehicle);
-                // An earlier crew recovery or a player can occupy the saved station.
-                // Wait for native seats to initialize before trying a spare station.
-                if (seat >= 0 && seat < occupants.length && occupants[seat] != null) {
-                    for (int vacant : call(bridge.vacant, new int[0], vehicle)) {
-                        if (mount(vehicle, unit, vacant)) {
-                            unit.assignGroundVehicle(id, vacant);
-                            break;
-                        }
-                    }
-                }
+            if (isLoaded(riding) && riding.riddenByEntity == unit) {
+                if (vehicleOf(riding) == vehicle) unit.rememberGroundVehicle(vehicle);
                 return;
             }
+            detachForUnload(unit);
         }
+        if (restoreSeat(vehicle, unit, seat) || unit.isGroundPassenger()) return;
+        Entity[] occupants = call(bridge.occupants, new Entity[0], vehicle);
+        // A surviving occupant can hold the original station. Wait for a loaded seat before trying alternatives.
+        if (seat >= 0 && seat < occupants.length && isLoaded(occupants[seat])) {
+            for (int vacant : call(bridge.vacant, new int[0], vehicle)) {
+                if (restoreSeat(vehicle, unit, vacant)) {
+                    unit.assignGroundVehicle(id, vacant);
+                    return;
+                }
+            }
+        }
+    }
+
+    private static boolean restoreSeat(Entity vehicle, EntityMilitaryUnit unit, int seat) {
+        if (!mount(vehicle, unit, seat)) return false;
+        if (isLoaded(unit.ridingEntity)) return true;
+        detachForUnload(unit);
+        return false;
     }
 
     static PlatoonOBJ assignedSquad(Entity vehicle) {

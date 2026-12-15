@@ -190,6 +190,9 @@ public final class MilitaryContainer extends Container {
                     MilitaryEconomy economy = MilitaryEconomy.get();
                     result = economy.manageCasualties(economy.account(owner.getUniqueID()), value, MilitaryEconomy.parseUuid(preset));
                 }
+                else if (type == MilitaryNetwork.DISMISS_PERSONNEL && view == 1 && owner instanceof EntityPlayerMP) {
+                    result = MilitaryEconomy.get().dismissOutOfArea((EntityPlayerMP)owner, value, preset);
+                }
                 else if (type == MilitaryNetwork.GROUP_EDIT && view == 1) result = MilitaryGroups.edit(owner, value, preset);
                 else if (type == MilitaryNetwork.CAPTURE && view == FACTIONS) {
                     result = TerritoryCapture.resolve(owner, preset, value == 1);

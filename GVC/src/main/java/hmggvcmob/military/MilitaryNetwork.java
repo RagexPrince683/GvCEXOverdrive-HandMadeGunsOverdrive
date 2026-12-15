@@ -15,6 +15,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.server.MinecraftServer;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.UUID;
@@ -25,10 +26,12 @@ public final class MilitaryNetwork {
             TAB = 5, ALL_COINS = 6, HIRE = 7, GROUP_EDIT = 8, GROUP_FILTER = 9,
             COMMAND_MENU = 10, COMMAND_ORDER = 11, PLEDGE = 12, CAPTURE = 13, TRADE_QUERY = 14, TRADE = 15,
             QUEST = 16, COMMAND_SUPPORT_MENU = 17, ATLAS_REFRESH = 18, ATLAS_SITE = 19, ATLAS_OPEN = 20, ATLAS_RENOUNCE = 21,
-            CASUALTIES = 22, ATLAS_TRAVEL = 23, ATLAS_PAN = 24, ATLAS_SYNC = 25, FACTION_EDIT = 26;
+            CASUALTIES = 22, ATLAS_TRAVEL = 23, ATLAS_PAN = 24, ATLAS_SYNC = 25, FACTION_EDIT = 26, DISMISS_PERSONNEL = 27;
     public static final int COMMAND_MENU_WINDOW = -1, COMMAND_MARKER_WINDOW = -2, MANUAL_WINDOW = -3;
     public static final int ALLEGIANCE_WINDOW = -4, COMMAND_SUPPORT_WINDOW = -5;
     public static final int ATLAS_WINDOW = -6, QUEST_MARKERS_WINDOW = -7, SIEGE_WINDOW = -8, FACTION_WINDOW = -9;
+    public static final int MAX_DISMISSAL_SELECTION = 512;
+    private static final int DISMISSAL_BYTES = MAX_DISMISSAL_SELECTION * 37 - 1;
     static final int GUI = 21;
     private static final SimpleNetworkWrapper CHANNEL = NetworkRegistry.INSTANCE.newSimpleChannel("GVCMilitary");
     private static final Map<UUID, Pending> PENDING = new ConcurrentHashMap<>();
@@ -263,17 +266,27 @@ public final class MilitaryNetwork {
             action = buffer.readUnsignedByte();
             value = buffer.readInt();
             transaction = buffer.readInt();
-            preset = hasText(action) ? ByteBufUtils.readUTF8String(buffer) : "";
+            if (action == DISMISS_PERSONNEL) {
+                int length = buffer.readUnsignedShort();
+                if (length > DISMISSAL_BYTES || length != buffer.readableBytes()) throw new IllegalArgumentException("Invalid dismissal list length");
+                preset = buffer.toString(buffer.readerIndex(), length, StandardCharsets.US_ASCII);
+                buffer.skipBytes(length);
+            } else preset = hasText(action) ? ByteBufUtils.readUTF8String(buffer) : "";
         }
         @Override public void toBytes(ByteBuf buffer) {
             buffer.writeInt(window).writeByte(action).writeInt(value).writeInt(transaction);
-            if (hasText(action)) ByteBufUtils.writeUTF8String(buffer, preset);
+            if (action == DISMISS_PERSONNEL) {
+                // Forge's string codec only accepts a two-byte VarInt length.
+                byte[] ids = preset.getBytes(StandardCharsets.US_ASCII);
+                if (ids.length > DISMISSAL_BYTES) throw new IllegalArgumentException("Dismissal list is too long");
+                buffer.writeShort(ids.length).writeBytes(ids);
+            } else if (hasText(action)) ByteBufUtils.writeUTF8String(buffer, preset);
         }
     }
 
     public static final class RequestHandler implements IMessageHandler<Request, IMessage> {
         @Override public IMessage onMessage(Request request, MessageContext context) {
-            if (request.action < OPEN || request.action > FACTION_EDIT || request.preset.length() > 20000
+            if (request.action < OPEN || request.action > DISMISS_PERSONNEL || request.preset.length() > 20000
                     || request.action == ATLAS_OPEN && (request.value < 0 || request.value > TerritoryAtlas.SETTLEMENTS_PAGE)
                     || request.action >= ATLAS_REFRESH && request.action <= ATLAS_RENOUNCE && request.window != ATLAS_WINDOW
                     || request.action >= ATLAS_TRAVEL && request.action <= ATLAS_SYNC && request.window != ATLAS_WINDOW
@@ -286,6 +299,10 @@ public final class MilitaryNetwork {
                         || Math.abs((long)request.transaction) > 29998000 || !request.preset.isEmpty() && !"viewport".equals(request.preset))
                     || request.action == CASUALTIES && (request.value < 0 || request.value > 2
                         || request.preset.length() != (request.value == 0 ? 36 : 0))
+                    || request.action == DISMISS_PERSONNEL && (request.window <= 0 || request.value < 0 || request.value > 2
+                        || request.value == 0 && request.preset.length() != 36
+                        || request.value == 1 && request.preset.length() % 37 != 36
+                        || request.value == 2 && !request.preset.isEmpty())
                     || request.action == ATLAS_SITE && (request.preset.length() != 36 || request.value < 0 || request.value > 1)
                     || request.action == COMMAND_SUPPORT_MENU && (request.preset.length() > 36 || request.value < 0 || request.value > 512)
                     || request.action == QUEST && (request.preset.length() != 36 || request.value < 0 || request.value > 2)
