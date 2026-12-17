@@ -29,6 +29,8 @@ final class MilitaryGroundNavigation {
     private Mobility mobility;
     private long nextPlan, nextProbe, lastProgress, retryAt;
     private long nextAlign, alignProbe;
+    private long trafficSince = -1, nextTrafficPlan;
+    private long trafficBrakeTicks, trafficReplans, plannedSearches, expandedNodes, incidentalImpacts;
     private double progressRemaining;
     private int failures;
     private boolean recovering;
@@ -62,6 +64,7 @@ final class MilitaryGroundNavigation {
             search = null;
             failures = 0;
             retryAt = 0;
+            trafficSince = -1;
             return brake(vehicle, "arrived");
         }
         double closing = distance == 0 ? 0 : ((goal.x - actual.x) * vehicle.motionX + (goal.z - actual.z) * vehicle.motionZ) / distance;
@@ -90,6 +93,22 @@ final class MilitaryGroundNavigation {
                 fail(vehicle, actual, next, station, now, "chassis departed the planned maneuver");
                 return brake(vehicle, "off route");
             }
+            if (trafficAhead(vehicle, actual, next.direction, heading)) {
+                trafficBrakeTicks++;
+                lastProgress = now;
+                if (trafficSince < 0) trafficSince = now;
+                reason = "yielding to traffic";
+                if (now - trafficSince >= 16 && now >= nextTrafficPlan) {
+                    route.clear();
+                    search = null;
+                    recovering = false;
+                    nextPlan = now + (vehicle.getEntityId() & 7);
+                    nextTrafficPlan = now + 32;
+                    trafficReplans++;
+                }
+                return brake(vehicle, "yielding to traffic");
+            }
+            trafficSince = -1;
             if (progressRemaining - remaining > (next.direction == PIVOT ? 3 : .45)) {
                 lastProgress = now;
                 progressRemaining = remaining;
@@ -100,16 +119,15 @@ final class MilitaryGroundNavigation {
             }
             if (now >= nextProbe) {
                 nextProbe = now + 4;
-                Pose ahead = next.probe(actual, vehicle, heading, mobility.pivot);
-                double floor = MilitaryVehicles.sampleGround(vehicle, ahead.x, actual.y, ahead.z, ahead.yaw);
+                Pose ahead = next.probe(actual, vehicle, heading, mobility);
+                double floor = MilitaryVehicles.sampleTerrain(vehicle, ahead.x, actual.y, ahead.z, ahead.yaw);
                 if (!Double.isFinite(floor) || !inside(vehicle, station, actual, ahead.x, floor, ahead.z)) {
-                    boolean terrain = !Double.isFinite(MilitaryVehicles.sampleTerrain(vehicle, ahead.x, actual.y, ahead.z, ahead.yaw));
-                    fail(vehicle, actual, next, station, now, terrain ? "terrain or clearance changed ahead"
-                            : "occupied footprint or station boundary");
-                    return brake(vehicle, terrain ? "blocked by terrain" : "blocked by traffic or boundary");
+                    fail(vehicle, actual, next, station, now, "terrain, clearance or station boundary ahead");
+                    return brake(vehicle, "blocked by terrain or boundary");
                 }
             }
-            double speed = next.direction == REVERSE ? mobility.speed * .65 : mobility.speed;
+            double speed = Math.min(next.direction == REVERSE ? mobility.speed * .65 : mobility.speed,
+                    GroundVehicleTraffic.safeSpeed(mobility.deceleration));
             if (next.direction == FORWARD && Math.abs(next.turn) > 8) speed = Math.min(speed, .24);
             if (next.direction != PIVOT && remaining < 3 && !continuesThroughWaypoint(next)) {
                 speed = Math.min(speed, .085 + remaining * .06);
@@ -121,15 +139,22 @@ final class MilitaryGroundNavigation {
 
         if (now >= nextPlan && search == null && Math.hypot(vehicle.motionX, vehicle.motionZ) <= .09) {
             avoid.values().removeIf(expiry -> expiry <= now);
-            search = new Search(actual, new Vector3d(goal), arrival, station, mobility);
+            search = new Search(vehicle, actual, new Vector3d(goal), arrival, station, mobility);
+            plannedSearches++;
             nextPlan = now + MilitaryConfig.crewRouteInterval + (vehicle.getEntityId() & 3);
         }
         if (search != null && reserve(vehicle, now) && search.advance(vehicle)) {
             search.finish(route);
+            boolean trafficRejected = search.trafficRejected;
             search = null;
             if (route.isEmpty()) {
-                delay(now, "search exhausted without a traversable segment");
-                if (failures == 1) tryReverse(vehicle, actual, station, now);
+                if (trafficRejected) {
+                    reason = "waiting for traffic to clear";
+                    nextPlan = Math.max(nextPlan, now + 16);
+                } else {
+                    delay(now, "search exhausted without a traversable segment");
+                    if (failures == 1) tryReverse(vehicle, actual, station, now);
+                }
             } else {
                 lastProgress = nextProbe = now;
                 progressRemaining = Double.POSITIVE_INFINITY;
@@ -142,12 +167,16 @@ final class MilitaryGroundNavigation {
         if (!Float.isFinite(heading) || now < nextAlign || !"ready".equals(MilitaryVehicles.movementStatus(vehicle))) return null;
         if (mobility == null) mobility = Mobility.read(vehicle);
         if (mobility == null || !mobility.pivot) return null;
+        Pose actual = Pose.actual(vehicle);
+        if (trafficAhead(vehicle, actual, PIVOT, heading)) {
+            trafficBrakeTicks++;
+            reason = "weapon-requested hull turn is blocked by traffic";
+            return brake(vehicle, "yielding to traffic");
+        }
         if (now >= alignProbe) {
             alignProbe = now + 4;
-            Pose actual = Pose.actual(vehicle);
             float turn = MathHelper.clamp_float(angle(heading - actual.yaw), -12, 12);
-            Pose ahead = projected(actual, PIVOT, turn, 0, 1);
-            if (!Double.isFinite(MilitaryVehicles.sampleGround(vehicle, ahead.x, ahead.y, ahead.z, ahead.yaw))) {
+            if (sweep(vehicle, actual, PIVOT, turn, mobility.pivotTravel(turn), null, null) == null) {
                 nextAlign = now + 80;
                 reason = "weapon-requested hull turn is obstructed";
                 return null;
@@ -167,6 +196,8 @@ final class MilitaryGroundNavigation {
         nextPlan = nextProbe = retryAt = 0;
         failures = 0;
         recovering = false;
+        trafficSince = -1;
+        nextTrafficPlan = 0;
     }
 
     boolean blocked(long now) { return now < retryAt || failures > 0 && route.isEmpty(); }
@@ -180,10 +211,13 @@ final class MilitaryGroundNavigation {
     }
 
     String debug(Entity vehicle) {
-        return String.format(Locale.ROOT, "destination=%s route=%s remaining=%d heading=%.1f/%.1f input=%d speed=%.3f/%.3f blocks/tick reason=%s",
+        return String.format(Locale.ROOT, "destination=%s route=%s remaining=%d heading=%.1f/%.1f input=%d speed=%.3f/%.3f blocks/tick reason=%s searches=%d nodes=%d trafficBrakeTicks=%d trafficReplans=%d incidentalImpacts=%d",
                 destination, route, route.size(), requestedHeading, vehicle.rotationYaw, requestedDirection,
-                requestedSpeed, Math.hypot(vehicle.motionX, vehicle.motionZ), reason);
+                requestedSpeed, Math.hypot(vehicle.motionX, vehicle.motionZ), reason,
+                plannedSearches, expandedNodes, trafficBrakeTicks, trafficReplans, incidentalImpacts);
     }
+
+    void incidentalImpact() { incidentalImpacts++; }
 
     private void fail(Entity vehicle, Pose actual, Maneuver failed, Vector3d station, long now, String cause) {
         avoid.put(cell(failed.end.x, failed.end.z), now + 180);
@@ -198,7 +232,8 @@ final class MilitaryGroundNavigation {
     private void tryReverse(Entity vehicle, Pose actual, Vector3d station, long now) {
         if (!mobility.reverse) return;
         Pose end = sweep(vehicle, actual, REVERSE, 0, 2.75, station, null);
-        if (end != null && Double.isFinite(MilitaryVehicles.sampleGround(vehicle, end.x, end.y, end.z, end.yaw))) {
+        GroundVehicleTraffic.Snapshot traffic = GroundVehicleTraffic.nearby(vehicle, 3, true);
+        if (end != null && !sweepsTraffic(traffic, actual, REVERSE, 0, 2.75, end.y)) {
             route.add(new Maneuver(actual, end, REVERSE, 0, 2.75));
             recovering = true;
             lastProgress = nextProbe = now;
@@ -230,25 +265,65 @@ final class MilitaryGroundNavigation {
         MilitaryVehicles.drivePose(vehicle, heading, direction, speed);
     }
 
+    private boolean trafficAhead(Entity vehicle, Pose actual, int direction, float heading) {
+        double speed = Math.hypot(vehicle.motionX, vehicle.motionZ);
+        double stopping = GroundVehicleTraffic.stopDistance(speed, mobility.deceleration);
+        GroundVehicleTraffic.Snapshot traffic = GroundVehicleTraffic.nearby(vehicle,
+                Math.max(stopping, mobility.pivotTravel(180)), true);
+        if (traffic.empty()) return false;
+        if (speed > .045) {
+            double drift = stopping - .45;
+            double dx = vehicle.motionX / speed * drift, dz = vehicle.motionZ / speed * drift;
+            double yaw = Math.toRadians(actual.yaw);
+            boolean backing = direction == REVERSE && vehicle.motionX * -Math.sin(yaw) + vehicle.motionZ * Math.cos(yaw) < 0;
+            int samples = Math.max(1, (int)Math.ceil(drift / .45));
+            for (int i = 1; i <= samples; i++) {
+                double fraction = (double)i / samples;
+                if (traffic.blocked(actual.x + dx * fraction, actual.y, actual.z + dz * fraction, actual.yaw, backing)) return true;
+            }
+        }
+        float turn = angle(heading - actual.yaw);
+        if (direction == PIVOT || mobility.pivot && Math.abs(turn) > 22) {
+            return sweepsTraffic(traffic, actual, PIVOT, turn, mobility.pivotTravel(turn), actual.y);
+        }
+        return sweepsTraffic(traffic, actual, direction, MathHelper.clamp_float(turn, -22, 22), stopping, actual.y);
+    }
+
+    private static boolean sweepsTraffic(GroundVehicleTraffic.Snapshot traffic, Pose source, int direction, float turn,
+                                         double length, double targetY) {
+        if (traffic.empty()) return false;
+        int steps = Math.max(1, (int)Math.ceil((length + Math.abs(Math.toRadians(turn)) * traffic.radius()) / .45));
+        boolean reversing = direction == REVERSE && Math.abs(turn) < 1;
+        for (int i = 1; i <= steps; i++) {
+            double fraction = (double)i / steps;
+            Pose point = projected(source, direction, turn, length, fraction);
+            if (traffic.blocked(point.x, source.y + (targetY - source.y) * fraction, point.z, point.yaw, reversing)) return true;
+        }
+        return false;
+    }
+
     private final class Search {
         final Pose start;
         final Vector3d goal, station;
         final double arrival;
         final Mobility chassis;
         final double reverseLimit;
+        final GroundVehicleTraffic.Snapshot traffic;
         final Map<Long, Double> terrain = new HashMap<>();
         final Map<Long, Node> visited = new HashMap<>();
         final PriorityQueue<Node> open = new PriorityQueue<>(Comparator.comparingDouble(node -> node.cost + 1.3 * node.distance));
         final Node origin;
         Node best, solution;
         int expanded;
+        boolean trafficRejected;
 
-        Search(Pose start, Vector3d goal, double arrival, Vector3d station, Mobility chassis) {
+        Search(Entity vehicle, Pose start, Vector3d goal, double arrival, Vector3d station, Mobility chassis) {
             this.start = start;
             this.goal = goal;
             this.station = station == null ? null : new Vector3d(station);
             this.arrival = arrival;
             this.chassis = chassis;
+            traffic = GroundVehicleTraffic.nearby(vehicle, 15, false);
             reverseLimit = failures == 0 ? 6 : 12;
             origin = new Node(start, null, null, 0, remaining(start), 0);
             best = origin;
@@ -262,6 +337,7 @@ final class MilitaryGroundNavigation {
                 Node parent = open.poll();
                 if (visited.get(parent.pose.key()) != parent) continue;
                 expanded++;
+                expandedNodes++;
                 Pose pose = parent.pose;
                 if (pose.distance(goal.x, goal.z) <= arrival && Math.abs(pose.y - goal.y) <= 2) {
                     solution = parent;
@@ -297,6 +373,7 @@ final class MilitaryGroundNavigation {
 
         private boolean add(Entity vehicle, Node parent, int direction, float turn, double length) {
             Pose source = parent.pose;
+            if (direction == PIVOT) length = chassis.pivotTravel(turn);
             Pose horizontal = projected(source, direction, turn, length, 1);
             if (horizontal.distance(start.x, start.z) > HORIZON) return false;
             boolean parking = source.distance(goal.x, goal.z) <= 7;
@@ -304,6 +381,10 @@ final class MilitaryGroundNavigation {
             if (direction == REVERSE && !parking && backing > reverseLimit) return false;
             Pose end = sweep(vehicle, source, direction, turn, length, station, terrain);
             if (end == null) return false;
+            if (sweepsTraffic(traffic, source, direction, turn, length, end.y)) {
+                trafficRejected = true;
+                return false;
+            }
             double cost = parent.cost + length + Math.abs(end.y - source.y) * .6 + Math.abs(turn) * .033;
             if (direction == REVERSE) {
                 cost += length * (parking ? .65 : 1.5);
@@ -339,7 +420,7 @@ final class MilitaryGroundNavigation {
 
     private Pose sweep(Entity vehicle, Pose source, int direction, float turn, double length, Vector3d station,
                               Map<Long, Double> terrain) {
-        int points = Math.max(1, (int)Math.ceil(Math.max(length / 1.25, Math.abs(turn) / 12)));
+        int points = Math.max(1, (int)Math.ceil(Math.max(length / 1.25, Math.abs(turn) / 8)));
         double floor = source.y;
         Pose prior = source;
         for (int i = 1; i <= points; i++) {
@@ -359,7 +440,7 @@ final class MilitaryGroundNavigation {
 
     private static Pose projected(Pose source, int direction, float turn, double length, double fraction) {
         double a = Math.toRadians(source.yaw), b = a + Math.toRadians(turn * fraction);
-        double scale = direction * length * fraction;
+        double scale = (direction == REVERSE ? -1 : 1) * length * fraction;
         if (Math.abs(b - a) < .0001) return new Pose(source.x - Math.sin(a) * scale, source.y,
                 source.z + Math.cos(a) * scale, source.yaw);
         return new Pose(source.x + scale * (Math.cos(b) - Math.cos(a)) / (b - a), source.y,
@@ -404,19 +485,24 @@ final class MilitaryGroundNavigation {
     }
 
     private static final class Mobility {
-        final double radius, speed;
+        final double radius, speed, deceleration, pivotRadius;
         final boolean pivot, reverse;
 
-        Mobility(double[] profile) {
+        Mobility(double[] profile, double deceleration, double pivotRadius) {
             radius = profile[0];
             pivot = profile[1] != 0;
             reverse = profile[2] != 0;
             speed = profile[3];
+            this.deceleration = deceleration;
+            this.pivotRadius = pivotRadius;
         }
+
+        double pivotTravel(float turn) { return pivotRadius * Math.abs(Math.toRadians(turn)); }
 
         static Mobility read(Entity vehicle) {
             double[] profile = MilitaryVehicles.mobility(vehicle);
-            return profile.length == 4 ? new Mobility(profile) : null;
+            return profile.length == 4 ? new Mobility(profile, MilitaryVehicles.brakingDeceleration(vehicle),
+                    MilitaryVehicles.pivotRadius(vehicle)) : null;
         }
     }
 
@@ -496,10 +582,11 @@ final class MilitaryGroundNavigation {
             return angle(bearing(actual.x, actual.z, look.x, look.z) + (direction == REVERSE ? 180 : 0));
         }
 
-        Pose probe(Pose actual, Entity vehicle, float heading, boolean canPivot) {
+        Pose probe(Pose actual, Entity vehicle, float heading, Mobility mobility) {
             float error = angle(heading - actual.yaw);
-            if (direction == PIVOT || canPivot && Math.abs(error) > 22) {
-                return projected(actual, PIVOT, MathHelper.clamp_float(error, -12, 12), 0, 1);
+            if (direction == PIVOT || mobility.pivot && Math.abs(error) > 22) {
+                float turn = MathHelper.clamp_float(error, -12, 12);
+                return projected(actual, PIVOT, turn, mobility.pivotTravel(turn), 1);
             }
             double speed = Math.hypot(vehicle.motionX, vehicle.motionZ);
             float turnAhead = MathHelper.clamp_float(error, -10, 10);

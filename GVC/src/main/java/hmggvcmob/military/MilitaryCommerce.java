@@ -14,22 +14,25 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraftforge.oredict.OreDictionary;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import hmggvcmob.military.GroundVehicleRoster.Entry;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+import java.util.Random;
+import java.util.Set;
 
 final class MilitaryCommerce {
-    static final int PAGE = 6;
-    static final int MAX_PAGE = 72;
+    public static final int MAX_BATCH_LINES = 64;
+    static final int BATCH_PAYLOAD_LIMIT = 832;
     private static final String[] CATEGORIES = {"all", "firearms", "ammunition", "attachments", "equipment", "supplies", "resources"};
-    private static final String[] FILTERS = {"all", "firearms", "ammunition", "attachments", "armor", "supplies", "vehicles", "misc"};
     private static final Map<String, Listing> BUY = new LinkedHashMap<>();
     private static final Map<String, Listing> CONFIGURED = new HashMap<>();
     private static final Map<String, Rule> ORES = new HashMap<>();
@@ -46,11 +49,17 @@ final class MilitaryCommerce {
         settings.discountCap = Math.max(0, Math.min(50, settings.discountCap));
         settings.saleBonus = Math.max(0, Math.min(100, settings.saleBonus));
         settings.restockTicks = Math.max(200, settings.restockTicks);
+        settings.rotationRestocks = Math.max(1, Math.min(128, settings.rotationRestocks));
+        settings.assortmentSize = Math.max(8, Math.min(60, settings.assortmentSize));
+        settings.specialOfferChance = Math.max(0, Math.min(100, settings.specialOfferChance));
         if (settings.roles == null) settings.roles = new HashMap<>();
         if (settings.items == null) settings.items = new HashMap<>();
         if (settings.blacklist == null) settings.blacklist = new String[0];
         settings.roles.entrySet().removeIf(entry -> !MilitaryRelations.validId(entry.getKey())
                 || entry.getValue() == null || !entry.getValue().valid());
+        settings.roles.putIfAbsent("vehicles", Role.specialty("equipment", "supplies"));
+        settings.roles.putIfAbsent("specialist", Role.specialty("attachments", "firearms", "equipment"));
+        settings.roles.forEach((profession, role) -> role.profession = profession);
 
         for (Map.Entry<String, Rule> entry : settings.items.entrySet()) {
             String id = entry.getKey();
@@ -75,6 +84,7 @@ final class MilitaryCommerce {
             if (listing.rule.buy == 0) BUY.remove(listing.id);
             else BUY.put(listing.id, listing);
         }
+        TradeSearch.indexWeaponCompatibility();
     }
 
     static boolean enabled(String role, boolean sell) {
@@ -172,7 +182,7 @@ final class MilitaryCommerce {
         boolean explicit = Arrays.asList(role.items).contains(listing.id);
         if (!explicit && !Arrays.asList(role.categories).contains(listing.rule.category)) return false;
         String vehicle = MilitaryVehicles.saleCategory(listing.stack.getItem());
-        if (vehicle != null && MilitaryVehicles.marketEntry(faction, listing.stack.getItem()) == null) return false;
+        if (vehicle != null && !enabledVehicle(faction, role, listing, explicit)) return false;
         if (sell || "resources".equals(listing.rule.category) || "supplies".equals(listing.rule.category)) return true;
         MilitaryRelations.Faction profile = MilitaryRelations.definition(faction);
         String[] equipment = !MilitaryRelations.dynamic(faction) && post.equipment.length > 0 ? post.equipment : profile.equipment;
@@ -180,6 +190,14 @@ final class MilitaryCommerce {
         if (explicit || !(listing.stack.getItem() instanceof HMGItem_Unified_Guns) || profile.firearmClasses.length == 0) return true;
         String classification = WeaponCatalog.classification((HMGItem_Unified_Guns)listing.stack.getItem());
         return classification.isEmpty() || Arrays.asList(profile.firearmClasses).contains(classification);
+    }
+
+    private static boolean enabledVehicle(String faction, Role role, Listing listing, boolean explicit) {
+        Entry entry = MilitaryVehicles.marketEntry(faction, listing.stack.getItem());
+        if (entry == null) return false;
+        if (explicit) return true;
+        if ("general".equals(role.profession)) return GroundVehicleRoster.nonCombat(entry.category);
+        return !Arrays.asList("weapons", "ammunition", "resources", "specialist").contains(role.profession);
     }
 
     private static int price(Listing listing, ItemStack stack, String faction, Role role, Occupation post, EntityPlayer player, boolean sell) {
@@ -243,150 +261,308 @@ final class MilitaryCommerce {
         }
     }
 
-    static String transact(EntityPlayer player, EntityMilitaryTrader trader, Bid bid, int count) {
-        if (bid == null || count <= 0 || count > settings.maxQuantity || !enabled(trader.location().role, bid.sell)) return "trade_invalid";
+    static String transact(EntityPlayer player, EntityMilitaryTrader trader, Quote quote, int revision, String request) {
+        MilitarySystem.requireServerThread();
+        if (quote == null || quote.revision != revision) return "trade_changed";
         Occupation.TraderLocation location = trader.location();
-        Role role = settings.roles.get(location.role);
-        String faction = trader.faction();
         Occupation post = trader.post();
+        String faction = trader.faction();
+        long epoch = epoch(player);
+        if (location == null || post == null || !quote.faction.equals(faction)
+                || epoch != quote.epoch || !MilitaryRecruitment.permitted(player, trader, post)) return "trade_changed";
+
+        Map<Integer, Integer> quantities = quantities(request, quote.bids.size());
+        if (quantities.isEmpty()) return "trade_invalid";
+        Role role = settings.roles.get(location.role);
+        Assortment market = assortment(trader, epoch);
         MilitaryEconomy economy = MilitaryEconomy.get();
         MilitaryEconomy.Account account = economy.account(player.getUniqueID());
-        long epoch = epoch(player);
-        long spent = location.commerceEpoch == epoch ? location.liquidityUsed : 0;
-        ItemStack stack = bid.sell ? player.inventory.getStackInSlot(bid.slot) : bid.stack;
-        if (bid.sell && !ItemStack.areItemStacksEqual(bid.stack, stack)) return "trade_changed";
-        Listing listing = bid.sell ? selling(stack) : BUY.get(bid.id);
-        if (!permitted(listing, faction, role, post, bid.sell)) return "trade_invalid";
-        if (!bid.sell) {
-            Entry vehicle = MilitaryVehicles.marketEntry(faction, listing.stack.getItem());
-            if (vehicle != null && !MilitaryVehicles.marketStock(trader, epoch).contains(vehicle)) return "trade_changed";
-            if (!vehicleAllegiance(player, faction, vehicle)) return "allegiance_locked";
-            if (MilitaryRelations.personalReputation(player.getUniqueID(), faction) < required(listing, vehicle)) return "reputation_locked";
-        }
-        int price = price(listing, stack, faction, role, post, player, bid.sell);
-        if (price != bid.price || price <= 0 || count > bid.maximum) return "trade_changed";
-        long total = (long)price * count;
         MilitaryInventory inventory = new MilitaryInventory(player.inventory);
-        if (bid.sell) {
-            if (stack.stackSize < count || total > MilitaryEconomy.MAX_BALANCE - account.currency) return "trade_invalid";
-            if (role.liquidity > 0 && total > role.liquidity - spent) return "trade_liquidity";
-            inventory.takeSlot(bid.slot, count);
-        } else {
-            if (count > available(location, listing, epoch)) return "trade_stock";
-            if (total > account.currency) return "funds";
-            if (!inventory.add(stack, count)) return "trade_inventory";
+        Map<String, Integer> purchases = new LinkedHashMap<>();
+        long buyTotal = 0, sellTotal = 0;
+        int reputation = MilitaryRelations.personalReputation(player.getUniqueID(), faction);
+
+        for (Map.Entry<Integer, Integer> line : quantities.entrySet()) {
+            Bid bid = quote.bids.get(line.getKey());
+            int quantity = line.getValue();
+            if (!enabled(location.role, bid.sell)) return "trade_invalid";
+            ItemStack stack = bid.sell ? player.inventory.getStackInSlot(bid.slot) : bid.stack;
+            Listing listing = bid.sell ? selling(stack) : BUY.get(bid.id);
+            if (!permitted(listing, faction, role, post, bid.sell)) return "trade_invalid";
+            if (bid.sell) {
+                if (!ItemStack.areItemStacksEqual(bid.stack, stack) || stack.stackSize < quantity) return "trade_changed";
+            } else {
+                if (!market.offers.contains(listing)) return "trade_changed";
+                Entry vehicle = MilitaryVehicles.marketEntry(faction, listing.stack.getItem());
+                if (!vehicleAllegiance(player, faction, vehicle)) return "allegiance_locked";
+                if (reputation < required(listing, vehicle)) return "reputation_locked";
+                if (quantity > available(location, listing, epoch, market)) return "trade_stock";
+            }
+            int price = tradePrice(listing, stack, faction, role, post, player, bid.sell, market);
+            if (price <= 0 || price != bid.price || quantity > bid.maximum) return "trade_changed";
+            if (bid.sell) {
+                inventory.takeSlot(bid.slot, quantity);
+                sellTotal += (long)price * quantity;
+            } else {
+                purchases.put(bid.id, quantity);
+                buyTotal += (long)price * quantity;
+            }
         }
+
+        if (role.liquidity > 0 && sellTotal > liquidity(location, role, epoch)) return "trade_liquidity";
+        long net = sellTotal - buyTotal;
+        if (net < -account.currency) return "funds";
+        if (net > MilitaryEconomy.MAX_BALANCE - account.currency) return "trade_balance_full";
+        for (Map.Entry<String, Integer> line : purchases.entrySet()) {
+            if (!inventory.add(BUY.get(line.getKey()).stack, line.getValue())) return "trade_inventory";
+        }
+
+        // All requests are drained on the server thread. The copies and totals above
+        // must pass before any inventory slot, stock counter or balance is changed.
         if (location.commerceEpoch != epoch) {
             location.commerceEpoch = epoch;
             location.liquidityUsed = 0;
             location.stockUsed.clear();
         }
         inventory.commit();
-        account.currency += bid.sell ? total : -total;
-        if (bid.sell && role.liquidity > 0) location.liquidityUsed += total;
-        if (!bid.sell && listing.rule.stock > 0) location.stockUsed.merge(listing.id, count, Integer::sum);
+        account.currency += net;
+        if (role.liquidity > 0) location.liquidityUsed += sellTotal;
+        for (Map.Entry<String, Integer> line : purchases.entrySet()) {
+            if (BUY.get(line.getKey()).rule.stock > 0) location.stockUsed.merge(line.getKey(), line.getValue(), Integer::sum);
+        }
         economy.changed(account);
         WorldSavedData_Flag.get(player.worldObj).markDirty();
-        return bid.sell ? "trade_sold" : "trade_bought";
+        return "trade_complete";
+    }
+
+    private static Map<Integer, Integer> quantities(String request, int size) {
+        if (request.isEmpty() || request.length() > BATCH_PAYLOAD_LIMIT) return Collections.emptyMap();
+        String[] lines = request.split(",", -1);
+        if (lines.length > MAX_BATCH_LINES) return Collections.emptyMap();
+        Map<Integer, Integer> quantities = new LinkedHashMap<>();
+        for (String line : lines) {
+            int split = line.indexOf(':');
+            if (split < 1 || split > 3 || line.length() - split < 2 || line.length() - split > 4) return Collections.emptyMap();
+            try {
+                int key = Integer.parseInt(line.substring(0, split));
+                int quantity = Integer.parseInt(line.substring(split + 1));
+                if (key < 0 || key >= size || quantity <= 0 || quantity > settings.maxQuantity
+                        || quantities.put(key, quantity) != null) return Collections.emptyMap();
+            } catch (NumberFormatException failure) {
+                return Collections.emptyMap();
+            }
+        }
+        return quantities;
     }
 
     static long epoch(EntityPlayer player) { return player.worldObj.getTotalWorldTime() / settings.restockTicks; }
 
-    private static int available(Occupation.TraderLocation location, Listing listing, long epoch) {
+    private static int available(Occupation.TraderLocation location, Listing listing, long epoch, Assortment market) {
         return listing.rule.stock <= 0 ? settings.maxQuantity : Math.max(0, listing.rule.stock
+                + market.surplus.getOrDefault(listing.id, 0)
                 - (location.commerceEpoch == epoch ? location.stockUsed.getOrDefault(listing.id, 0) : 0));
     }
 
-    static void snapshot(NBTTagCompound snapshot, EntityPlayer player, EntityMilitaryTrader trader, boolean sell,
-                         int category, int offset, int page, String query, int quote, Map<String, Bid> bids) {
+    private static long liquidity(Occupation.TraderLocation location, Role role, long epoch) {
+        if (role.liquidity == 0) return Long.MAX_VALUE;
+        return Math.max(0, role.liquidity - (location.commerceEpoch == epoch ? location.liquidityUsed : 0));
+    }
+
+    private static int tradePrice(Listing listing, ItemStack stack, String faction, Role role, Occupation post,
+                                  EntityPlayer player, boolean sell, Assortment market) {
+        int ordinary = price(listing, stack, faction, role, post, player, sell);
+        int discount = sell ? 0 : market.discounts.getOrDefault(listing.id, 0);
+        // Keep the same floor used to cap resale value, including cross-merchant resale.
+        return discount == 0 ? ordinary : Math.max((listing.rule.buy + 2) / 3,
+                (int)((ordinary * (100L - discount) + 99) / 100));
+    }
+
+    static Quote snapshot(NBTTagCompound snapshot, EntityPlayer player, EntityMilitaryTrader trader, int revision) {
         Occupation.TraderLocation location = trader.location();
-        if (location == null || !enabled(location.role, sell)) return;
-        Role role = settings.roles.get(location.role);
         String faction = trader.faction();
-        Occupation post = trader.post();
-        if (!MilitaryRelations.available(faction)) return;
-        String filter = category >= 0 && category < FILTERS.length ? FILTERS[category] : "all";
-        String needle = query.trim().toLowerCase(Locale.ROOT);
-        List<Bid> offers = new ArrayList<>();
+        if (location == null || !MilitaryRelations.available(faction)) return null;
+        Role role = settings.roles.get(location.role);
         long epoch = epoch(player);
-        int reputation = MilitaryRelations.personalReputation(player.getUniqueID(), faction);
+        Quote quote = new Quote(revision, faction, epoch);
+        snapshot.setInteger("TradeRevision", revision);
+        if (role == null) return quote;
+        Occupation post = trader.post();
+        Assortment market = assortment(trader, epoch);
+        long liquidity = liquidity(location, role, epoch);
+        snapshot.setLong("TradeCapacity", liquidity == Long.MAX_VALUE ? -1 : liquidity);
         NBTTagList carried = new NBTTagList();
-        NBTTagList rows = new NBTTagList();
-        for (int slot = 0; slot < player.inventory.mainInventory.length; slot++) {
+        if (enabled(location.role, true)) for (int slot = 0; slot < player.inventory.mainInventory.length; slot++) {
             ItemStack stack = player.inventory.mainInventory[slot];
-            if (stack == null) continue;
-            NBTTagCompound column = item(stack);
-            column.setInteger("Slot", slot);
-            carried.appendTag(column);
-            if (!sell) continue;
             Listing listing = selling(stack);
             if (!permitted(listing, faction, role, post, true)) continue;
-            int price = price(listing, stack, faction, role, post, player, true);
+            int price = tradePrice(listing, stack, faction, role, post, player, true, market);
             if (price == 0) continue;
             int maximum = Math.min(settings.maxQuantity, stack.stackSize);
-            if (role.liquidity > 0) {
-                long remaining = role.liquidity - (location.commerceEpoch == epoch ? location.liquidityUsed : 0);
-                maximum = (int)Math.min(maximum, remaining / price);
-            }
-            Bid bid = new Bid(listing, stack.copy(), true, slot, price, Math.max(0, maximum));
-            String key = quote + ".s" + slot;
-            bids.put(key, bid);
-            writeBid(column, bid, key, false);
-            if (matches(listing, filter, needle)) offers.add(bid);
+            int capacity = (int)Math.min(maximum, liquidity / price);
+            Bid bid = new Bid(listing, stack.copy(), true, slot, price, capacity, listing.rule.reputation);
+            NBTTagCompound row = new NBTTagCompound();
+            row.setInteger("Count", stack.stackSize);
+            writeBid(row, quote, bid);
+            carried.appendTag(row);
         }
-        if (!sell) {
-            List<Entry> stock = MilitaryVehicles.marketStock(trader, epoch);
-            for (Listing listing : BUY.values()) {
-                if (!permitted(listing, faction, role, post, false) || !matches(listing, filter, needle)) continue;
-                Entry vehicle = MilitaryVehicles.marketEntry(faction, listing.stack.getItem());
-                if (vehicle != null && !stock.contains(vehicle)) continue;
-                int requirement = required(listing, vehicle);
-                int count = reputation >= requirement && vehicleAllegiance(player, faction, vehicle)
-                        ? Math.min(settings.maxQuantity, available(location, listing, epoch)) : 0;
-                offers.add(new Bid(listing, listing.stack, false, -1,
-                        price(listing, listing.stack, faction, role, post, player, false), count, requirement));
-            }
-            offers.sort(Comparator.comparing((Bid bid) -> bid.category).thenComparing(bid -> bid.id, String.CASE_INSENSITIVE_ORDER));
-        }
-        int start = Math.max(0, Math.min(offset / page * page, (offers.size() - 1) / page * page));
-        for (int i = start; i < Math.min(offers.size(), start + page); i++) {
-            Bid bid = offers.get(i);
-            String key = quote + "." + (i - start);
-            bids.put(key, bid);
-            NBTTagCompound row = item(bid.stack);
-            writeBid(row, bid, key, true);
+        NBTTagList rows = new NBTTagList();
+        int reputation = MilitaryRelations.personalReputation(player.getUniqueID(), faction);
+        if (enabled(location.role, false)) for (Listing listing : market.offers) {
+            Entry vehicle = MilitaryVehicles.marketEntry(faction, listing.stack.getItem());
+            int requirement = required(listing, vehicle);
+            int stock = available(location, listing, epoch, market);
+            boolean eligible = reputation >= requirement && vehicleAllegiance(player, faction, vehicle);
+            Bid bid = new Bid(listing, listing.stack, false, -1,
+                    tradePrice(listing, listing.stack, faction, role, post, player, false, market),
+                    eligible ? Math.min(settings.maxQuantity, stock) : 0, requirement);
+            NBTTagCompound row = item(listing.stack);
+            row.setInteger("Stock", stock);
+            row.setBoolean("Unlimited", listing.rule.stock == 0);
+            row.setBoolean("Allegiance", vehicleAllegiance(player, faction, vehicle));
+            row.setInteger("Offer", market.discounts.getOrDefault(listing.id, 0));
+            row.setInteger("Surplus", market.surplus.getOrDefault(listing.id, 0));
+            if (listing.rule.aliases.length > 0) row.setString("Aliases", String.join(" ", listing.rule.aliases));
+            writeBid(row, quote, bid);
             rows.appendTag(row);
         }
         snapshot.setTag("TradeRows", rows);
-        snapshot.setTag("Carried", carried);
-        snapshot.setInteger("TradeTotal", offers.size());
-        snapshot.setInteger("TradeOffset", start);
-        snapshot.setInteger("TradePageSize", page);
-        snapshot.setInteger("TradeDiscount", Math.min(settings.discountCap, MilitaryRelations.discount(player.getUniqueID(), faction)));
-        snapshot.setInteger("TradeCategory", category);
-        snapshot.setString("TradeQuery", query);
+        snapshot.setTag("TradeSales", carried);
+        return quote;
     }
 
-    private static void writeBid(NBTTagCompound row, Bid bid, String key, boolean detailed) {
-        row.setString("Key", key);
+    private static void writeBid(NBTTagCompound row, Quote quote, Bid bid) {
+        row.setInteger("Bid", quote.bids.size());
+        quote.bids.add(bid);
         row.setString("Id", bid.id);
         row.setInteger("Slot", bid.slot);
         row.setString("Category", bid.category);
         row.setInteger("Price", bid.price);
         row.setInteger("Max", bid.maximum);
         row.setInteger("Reputation", bid.reputation);
-        if (detailed && bid.stack.getItem() instanceof HMGItem_Unified_Guns) {
-            HMGItem_Unified_Guns gun = (HMGItem_Unified_Guns)bid.stack.getItem();
-            row.setString("Classification", WeaponCatalog.classification(gun));
-            Item magazine = gun.getcurrentMagazine(bid.sell ? bid.stack.copy() : null);
-            if (magazine != null) row.setTag("Magazine", item(new ItemStack(magazine)).getCompoundTag("Stack"));
+    }
+
+    private static Assortment assortment(EntityMilitaryTrader trader, long restock) {
+        Occupation.TraderLocation station = trader.location();
+        Occupation settlement = trader.post();
+        String faction = trader.faction();
+        long rotation = settings.rotatingStock ? restock / settings.rotationRestocks : 0;
+        Assortment cached = station.assortment;
+        if (cached != null && cached.settings == settings && cached.rotation == rotation && faction.equals(cached.faction)) return cached;
+
+        long serviceSeed = settlement.id.getMostSignificantBits() ^ settlement.id.getLeastSignificantBits()
+                ^ ((long)station.key.hashCode() << 32) ^ faction.hashCode();
+        Random random = new Random(serviceSeed + rotation * 0x9E3779B97F4A7C15L);
+        Role role = settings.roles.get(station.role);
+        List<Entry> vehicles = MilitaryVehicles.marketStock(trader, rotation);
+        Set<Item> familiar = rosterEquipment(faction);
+        Map<String, List<Listing>> pools = new LinkedHashMap<>();
+        List<Listing> candidates = new ArrayList<>(BUY.values());
+        candidates.sort(Comparator.comparing(listing -> listing.id));
+        Collections.shuffle(candidates, random);
+        for (Listing listing : candidates) {
+            if (!permitted(listing, faction, role, settlement, false)) continue;
+            Entry vehicle = MilitaryVehicles.marketEntry(faction, listing.stack.getItem());
+            if (vehicle != null && !vehicles.contains(vehicle)) continue;
+            pools.computeIfAbsent(displayCategory(listing), key -> new ArrayList<>()).add(listing);
+        }
+        List<Listing> offers = new ArrayList<>();
+        Set<Listing> added = new HashSet<>();
+        for (List<Listing> pool : pools.values()) {
+            // Give the faction's actual issued equipment an advantage while still cycling related stock.
+            pool.sort(Comparator.comparing(listing -> !familiar.contains(listing.stack.getItem())));
+            if (!pool.isEmpty()) appendOffer(offers, added, pool.get(0));
+        }
+        int scale = assortmentCapacity(settlement, role);
+        for (int round = 0; offers.size() < scale; round++) {
+            int previous = offers.size();
+            for (Map.Entry<String, List<Listing>> group : pools.entrySet()) {
+                List<Listing> pool = group.getValue();
+                if (round < pool.size()) appendOffer(offers, added, pool.get(round));
+                if (offers.size() >= scale) break;
+            }
+            if (offers.size() == previous && round > 0) break;
+        }
+
+        Map<String, Integer> discounts = new HashMap<>();
+        Map<String, Integer> surplus = new HashMap<>();
+        if (settings.rotatingStock && !offers.isEmpty() && random.nextInt(100) < settings.specialOfferChance) {
+            List<Listing> specials = new ArrayList<>(offers);
+            specials.removeIf(listing -> listing.rule.buy < 6 || MilitaryVehicles.isVehicleItem(listing.stack.getItem()));
+            Collections.shuffle(specials, random);
+            for (int i = 0; i < Math.min(specials.size(), scale >= 28 ? 2 : 1); i++) {
+                Listing special = specials.get(i);
+                discounts.put(special.id, 10 + random.nextInt(4) * 5);
+                if (special.rule.stock >= 4 && ("ammunition".equals(special.rule.category) || "supplies".equals(special.rule.category))) {
+                    surplus.put(special.id, special.rule.stock / 2);
+                }
+            }
+        }
+        offers.sort(Comparator.<Listing, Boolean>comparing(listing -> !discounts.containsKey(listing.id))
+                .thenComparing(MilitaryCommerce::displayCategory).thenComparing(listing -> listing.id));
+        return station.assortment = new Assortment(settings, faction, rotation, offers, discounts, surplus);
+    }
+
+    private static int assortmentCapacity(Occupation settlement, Role role) {
+        if (role == null) return 0;
+        int capacity = settings.assortmentSize * (role.assortmentPercent > 0 ? role.assortmentPercent : 100) / 100;
+        SettlementCategory category = settlement.category();
+        if (category == SettlementCategory.CITY || "command".equals(settlement.hierarchy)) capacity += 8;
+        else if (category == SettlementCategory.TOWN || "regional".equals(settlement.hierarchy)) capacity += 3;
+        else if (category == SettlementCategory.SMALL_FORTIFIED_POSITION) capacity -= 4;
+        if (settlement.pricePercent() < 100) capacity += 2;
+        if (settlement.pricePercent() > 110) capacity -= 2;
+        return Math.min(72, Math.max(8, capacity));
+    }
+
+    private static Set<Item> rosterEquipment(String faction) {
+        Set<Item> result = new HashSet<>();
+        for (UnitPresets.Preset preset : UnitPresets.all()) {
+            if (!faction.equals(preset.faction)) continue;
+            for (String id : Arrays.asList(preset.primary, preset.secondary)) {
+                ItemStack stack = UnitPresets.Preset.item(id);
+                if (stack == null) continue;
+                result.add(stack.getItem());
+                if (!(stack.getItem() instanceof HMGItem_Unified_Guns)) continue;
+                HMGItem_Unified_Guns gun = (HMGItem_Unified_Guns)stack.getItem();
+                if (gun.gunInfo.magazine != null) Collections.addAll(result, gun.gunInfo.magazine);
+            }
+        }
+        return result;
+    }
+
+    private static void appendOffer(List<Listing> offers, Set<Listing> added, Listing listing) {
+        if (added.add(listing)) offers.add(listing);
+    }
+
+    static final class Assortment {
+        final Settings settings;
+        final String faction;
+        final long rotation;
+        final List<Listing> offers;
+        final Map<String, Integer> discounts, surplus;
+
+        Assortment(Settings settings, String faction, long rotation, List<Listing> offers,
+                   Map<String, Integer> discounts, Map<String, Integer> surplus) {
+            this.settings = settings;
+            this.faction = faction;
+            this.rotation = rotation;
+            this.offers = offers;
+            this.discounts = discounts;
+            this.surplus = surplus;
         }
     }
 
-    private static boolean matches(Listing listing, String category, String needle) {
-        return ("all".equals(category) || category.equals(displayCategory(listing)))
-                && (needle.isEmpty() || listing.id.toLowerCase(Locale.ROOT).contains(needle)
-                || listing.stack.getDisplayName().toLowerCase(Locale.ROOT).contains(needle));
+    static final class Quote {
+        final int revision;
+        final String faction;
+        final long epoch;
+        final List<Bid> bids = new ArrayList<>();
+
+        Quote(int revision, String faction, long epoch) {
+            this.revision = revision;
+            this.faction = faction;
+            this.epoch = epoch;
+        }
     }
 
     private static String displayCategory(Listing listing) {
@@ -415,13 +591,9 @@ final class MilitaryCommerce {
         final boolean sell;
         final int slot, price, maximum, reputation;
 
-        Bid(Listing listing, ItemStack stack, boolean sell, int slot, int price, int maximum) {
-            this(listing, stack, sell, slot, price, maximum, listing.rule.reputation);
-        }
-
         Bid(Listing listing, ItemStack stack, boolean sell, int slot, int price, int maximum, int reputation) {
             id = listing.id;
-            category = listing.rule.category;
+            category = displayCategory(listing);
             this.reputation = reputation;
             this.stack = stack;
             this.sell = sell;
@@ -444,8 +616,9 @@ final class MilitaryCommerce {
     }
 
     private static final class Settings {
-        boolean enabled = true, vanillaResources = true, oreDictionary = false;
+        boolean enabled = true, vanillaResources = true, oreDictionary = false, rotatingStock = true;
         int maxQuantity = 64, discountCap = 30, saleBonus = 20, restockTicks = 12000;
+        int rotationRestocks = 3, assortmentSize = 24, specialOfferChance = 35;
         String[] blacklist = {};
         Map<String, Rule> items = new LinkedHashMap<>();
         Map<String, Role> roles = new LinkedHashMap<>();
@@ -453,20 +626,32 @@ final class MilitaryCommerce {
 
     private static final class Role {
         String[] categories = {}, items = {}, blacklist = {};
-        int price = 100, liquidity;
+        int price = 100, liquidity, assortmentPercent;
+        transient String profession = "";
         Boolean recruit;
         boolean sellsFrom = true, sellsTo = true, quests = true;
+
+        static Role specialty(String... categories) {
+            Role role = new Role();
+            role.categories = categories;
+            return role;
+        }
+
         boolean valid() {
             return categories != null && items != null && blacklist != null && price >= 25 && price <= 400
-                    && liquidity >= 0 && liquidity <= 1000000;
+                    && liquidity >= 0 && liquidity <= 1000000 && assortmentPercent >= 0 && assortmentPercent <= 200;
         }
     }
 
     private static final class Rule {
         String category = "resources";
+        String[] aliases = {};
         int buy, sell, stock = 32, reputation = -100;
         boolean valid() {
-            return Arrays.asList(CATEGORIES).contains(category) && buy >= 0 && buy <= 100000 && sell >= 0
+            return aliases != null && aliases.length <= 12
+                    && Arrays.stream(aliases).allMatch(alias -> alias != null && alias.length() <= 64)
+                    && String.join(" ", aliases).getBytes(StandardCharsets.UTF_8).length <= 192
+                    && Arrays.asList(CATEGORIES).contains(category) && buy >= 0 && buy <= 100000 && sell >= 0
                     && sell <= 100000 && stock >= 0 && stock <= 10000 && reputation == MilitaryRelations.clamp(reputation);
         }
     }

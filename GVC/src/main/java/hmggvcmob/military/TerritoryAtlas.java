@@ -373,6 +373,7 @@ public final class TerritoryAtlas extends Item {
         row.setString("Faction", post.faction());
         MilitaryRelations.describeIdentity(row, post.faction());
         row.setInteger("Color", powerColor(post.faction(), post.owner));
+        row.setInteger("Accent", powerAccent(post.faction(), post.owner));
         row.setBoolean("Contested", post.attacked);
         row.setBoolean("TravelSite", post.travelDestination());
         row.setBoolean("Capturable", post.capturable());

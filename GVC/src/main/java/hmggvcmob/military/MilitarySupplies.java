@@ -2,18 +2,29 @@
 package hmggvcmob.military;
 
 import cpw.mods.fml.common.FMLLog;
+import cpw.mods.fml.common.eventhandler.Event;
+import cpw.mods.fml.common.eventhandler.EventPriority;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.registry.GameRegistry;
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
 import hmggvcmob.GVCMobPlus;
+import hmggvcmob.military.client.ResourceHud;
+import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemFood;
 import net.minecraft.item.ItemSoup;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.ChatComponentTranslation;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -34,7 +45,7 @@ public final class MilitarySupplies {
 
     static void registerItems() {
         for (int i = 0; i < COINS.length; i++) {
-            Item coin = new Item().setUnlocalizedName("gvc_military_coin_" + i)
+            Item coin = new Coin(i).setUnlocalizedName("gvc_military_coin_" + i)
                     .setTextureName("gvcmob:military_coin_" + i).setCreativeTab(GVCMobPlus.tabgvcm);
             COINS[i] = coin;
             GameRegistry.registerItem(coin, "MilitaryCoin" + i);
@@ -70,6 +81,58 @@ public final class MilitarySupplies {
 
     public static Item coinItem(int index) {
         return COINS[index];
+    }
+
+    private static final class Coin extends Item {
+        private final int denomination;
+
+        Coin(int denomination) {
+            this.denomination = denomination;
+        }
+
+        @Override
+        @SideOnly(Side.CLIENT)
+        @SuppressWarnings({"rawtypes", "unchecked"})
+        public void addInformation(ItemStack stack, EntityPlayer player, List lines, boolean advanced) {
+            int value = ResourceHud.denomination(denomination);
+            lines.add(I18n.format("gvc.currency.denomination", value));
+            lines.add(I18n.format("gvc.currency.stack", (long)value * stack.stackSize));
+            lines.add(I18n.format(coinIndex(stack) < 0 ? "gvc.currency.invalid" : "gvc.currency.instruction"));
+        }
+    }
+
+    public static final class CoinDeposits {
+        @SubscribeEvent(priority = EventPriority.LOWEST)
+        public void interact(PlayerInteractEvent event) {
+            if (event.action != PlayerInteractEvent.Action.RIGHT_CLICK_AIR || event.useItem == Event.Result.DENY
+                    || !(event.entityPlayer instanceof EntityPlayerMP) || event.world.isRemote || !MilitarySystem.onServerThread()) return;
+            EntityPlayerMP player = (EntityPlayerMP)event.entityPlayer;
+            if (!player.isEntityAlive() || player.openContainer != player.inventoryContainer) return;
+            ItemStack held = player.getHeldItem();
+            if (held == null || !(held.getItem() instanceof Coin)) return;
+            int denomination = coinIndex(held);
+            String result = "";
+            if (denomination < 0 || held.stackSize <= 0 || held.stackSize > held.getMaxStackSize()) result = "invalid";
+            long total = 0;
+            MilitaryEconomy economy = MilitaryEconomy.get();
+            MilitaryEconomy.Account account = economy.account(player.getUniqueID());
+            if (result.isEmpty()) {
+                total = (long)MilitaryConfig.denominations[denomination] * held.stackSize;
+                if (total > MilitaryEconomy.MAX_BALANCE - account.currency) result = "overflow";
+            }
+            if (!result.isEmpty()) {
+                player.addChatComponentMessage(new ChatComponentTranslation("gvc.military.result." + result));
+                return;
+            }
+            // Intercept the use before ItemInWorldManager restores the stack count in Creative.
+            event.setCanceled(true);
+            player.inventory.setInventorySlotContents(player.inventory.currentItem, null);
+            player.inventory.markDirty();
+            account.currency += total;
+            economy.changed(account);
+            MilitaryNetwork.updateResources(player, false);
+            player.addChatComponentMessage(new ChatComponentTranslation("gvc.currency.deposited", total, account.currency));
+        }
     }
 
     static int coinIndex(ItemStack stack) {

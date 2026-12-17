@@ -28,6 +28,8 @@ import hmggvcmob.camp.CampObj;
 import hmggvcmob.entity.friend.EntitySoBases;
 import hmggvcmob.entity.friend.GVCEntityFlag;
 import hmggvcmob.entity.util.*;
+import hmggvcmob.entity.navigation.NpcPathNavigate;
+import hmggvcmob.entity.navigation.NpcTraversal;
 import hmggvcmob.tile.TileEntityFlag;
 import net.minecraft.block.Block;
 import net.minecraft.entity.*;
@@ -92,11 +94,11 @@ public class EntityGBases extends EntityMob implements IGVCmob, IFF ,IflagBattle
 
 		this.moveToPositionMng = new MoveToPositionMng(this);
 
-		aiSwimming =new EntityAISwimming(this);
+		if (!(this instanceof hmggvcmob.entity.IIRVING) && !(this instanceof GVCEntityDrawn)) NpcPathNavigate.install(this);
 		EntityAIOpenDoor           =new EntityAIOpenDoor(this, true);
 		this.getNavigator().setBreakDoors(true);
 		this.getNavigator().setAvoidsWater(true);
-		this.tasks.addTask(0, aiSwimming);
+		if (!(getNavigator() instanceof NpcPathNavigate)) this.tasks.addTask(0, aiSwimming = new EntityAISwimming(this));
 		this.tasks.addTask(1, new hmggvcmob.ai.AIInfantryWithdrawal(this));
 		this.tasks.addTask(2, new AIAttackManager(this));
 		if (!(this instanceof hmggvcmob.entity.IIRVING)) this.tasks.addTask(3, new AIattackOnCollide(this));
@@ -106,7 +108,8 @@ public class EntityGBases extends EntityMob implements IGVCmob, IFF ,IflagBattle
 		this.tasks.addTask(5, EntityAIOpenDoor);
 		//こっから先は待機時（？）
 		this.tasks.addTask(8, new AIInfantryWander(this, 0.3));
-		this.tasks.addTask(8, new EntityAILookIdle(this));
+		if (this instanceof IIRVING) this.tasks.addTask(8, new EntityAILookIdle(this));
+		else this.tasks.addTask(8, new AIInfantryObservation(this));
 		//ターゲティング
 		this.targetTasks.addTask(4, new AITargetFlag(this,this,this));
 		this.setCanPickUpLoot(true);
@@ -116,7 +119,8 @@ public class EntityGBases extends EntityMob implements IGVCmob, IFF ,IflagBattle
 	{
 		if (this.isAIEnabled())
 		{
-			this.bodyHelper.func_75664_a();
+			if (ridingEntity != null || this instanceof IIRVING) bodyHelper.func_75664_a();
+			else bodyHelper.updateInfantry(p_110146_1_, p_110146_2_);
 			return p_110146_2_;
 		}
 		else
@@ -148,6 +152,7 @@ public class EntityGBases extends EntityMob implements IGVCmob, IFF ,IflagBattle
 
 	public void onLivingUpdate()
 	{
+        NpcTraversal.updateDimensions(this);
         NpcAppearance.initializeService(this);
 		this.updateArmSwingProgress();
 		float f = this.getBrightness(1.0F);
@@ -158,6 +163,15 @@ public class EntityGBases extends EntityMob implements IGVCmob, IFF ,IflagBattle
 		}
 		super.onLivingUpdate();
 	}
+    @Override public float getEyeHeight() { return NpcTraversal.eye(this, super.getEyeHeight()); }
+
+    @Override public ItemStack getHeldItem() {
+        return NpcTraversal.swimming(this) ? null : super.getHeldItem();
+    }
+
+    @Override public boolean handleWaterMovement() {
+        return NpcTraversal.low(this) ? (inWater = NpcTraversal.probeLowWater(this)) : super.handleWaterMovement();
+    }
 	public int getVerticalFaceSpeed()
 	{
 		return 90;
@@ -223,6 +237,7 @@ public class EntityGBases extends EntityMob implements IGVCmob, IFF ,IflagBattle
 	public void readEntityFromNBT(NBTTagCompound p_70037_1_)
 	{
 		super.readEntityFromNBT(p_70037_1_);
+        NpcTraversal.read(this, p_70037_1_);
         dataWatcher.updateObject(NpcAppearance.SERVICE_WATCHER,
                 p_70037_1_.getInteger(NpcAppearance.TAG));
         dataWatcher.updateObject(FieldAppearance.WATCHER, FieldAppearance.saved(p_70037_1_.getInteger(FieldAppearance.TAG)));
@@ -237,6 +252,7 @@ public class EntityGBases extends EntityMob implements IGVCmob, IFF ,IflagBattle
 	public void writeEntityToNBT(NBTTagCompound p_70014_1_)
 	{
 		super.writeEntityToNBT(p_70014_1_);
+        NpcTraversal.write(this, p_70014_1_);
         p_70014_1_.setInteger(NpcAppearance.TAG,
                 NpcAppearance.serviceContext(this));
         p_70014_1_.setInteger(FieldAppearance.TAG, dataWatcher.getWatchableObjectInt(FieldAppearance.WATCHER));
@@ -245,6 +261,7 @@ public class EntityGBases extends EntityMob implements IGVCmob, IFF ,IflagBattle
 	}
 	protected void entityInit() {
 		super.entityInit();
+        NpcTraversal.register(this);
         dataWatcher.addObject(NpcAppearance.SERVICE_WATCHER, 0);
         dataWatcher.addObject(FieldAppearance.WATCHER, 0);
 	}
@@ -371,7 +388,7 @@ public class EntityGBases extends EntityMob implements IGVCmob, IFF ,IflagBattle
 		this.getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(movespeed);
 
 
-		if (!worldObj.isRemote && cfg_guerrillacanusePlacedGun && canuseAlreadyPlacedGun
+		if (!worldObj.isRemote && !NpcTraversal.swimming(this) && cfg_guerrillacanusePlacedGun && canuseAlreadyPlacedGun
 				&& ridingEntity == null && getAttackTarget() != null && (ticksExisted + getEntityId()) % 12 == 0) {
 			for (Object nearby : worldObj.getEntitiesWithinAABB(PlacedGunEntity.class, boundingBox.expand(2, 3, 2))) {
 				PlacedGunEntity emplacement = (PlacedGunEntity)nearby;
@@ -589,7 +606,7 @@ public class EntityGBases extends EntityMob implements IGVCmob, IFF ,IflagBattle
 		else
 		{
 			f1 = this.prevRotationPitch + (this.rotationPitch - this.prevRotationPitch) * p_70676_1_;
-			f2 = this.prevRotationYaw + (this.rotationYaw - this.prevRotationYaw) * p_70676_1_;
+			f2 = this.prevRotationYawHead + (this.rotationYawHead - this.prevRotationYawHead) * p_70676_1_;
 			f3 = MathHelper.cos(-f2 * 0.017453292F - (float)Math.PI);
 			f4 = MathHelper.sin(-f2 * 0.017453292F - (float)Math.PI);
 			float f5 = -MathHelper.cos(-f1 * 0.017453292F);
@@ -643,7 +660,7 @@ public class EntityGBases extends EntityMob implements IGVCmob, IFF ,IflagBattle
 	}
 
 	public boolean canPickUpLoot(){
-		return staningtime < 0;
+		return !NpcTraversal.swimming(this) && staningtime < 0;
 	}
 	public boolean isAIEnabled() {
 		return true;

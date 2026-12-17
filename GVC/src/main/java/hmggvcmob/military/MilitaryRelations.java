@@ -403,6 +403,10 @@ public final class MilitaryRelations {
         MilitaryEconomy economy = MilitaryEconomy.get();
         MilitaryEconomy.Account account = economy.account(player);
         int value = clamp(score);
+        Integer previous = account.relations.get(faction);
+        boolean earned = previous != null && AlignmentTitles.record(account, faction, previous);
+        earned |= AlignmentTitles.record(account, faction, value);
+        if (earned) economy.markDirty();
         if (!Integer.valueOf(value).equals(account.relations.get(faction))) {
             account.relations.put(faction, value);
             economy.changed(account);

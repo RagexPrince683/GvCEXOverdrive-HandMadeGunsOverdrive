@@ -34,7 +34,7 @@ public final class MilitaryConfig {
     public static boolean factionCapture;
     public static int occupationInterval;
     public static boolean attributePlayer, attributeHired, attributeSquad, attributeVehicle, attributeIndirect, shareReputation;
-    public static boolean rewardOwned, rewardReinforcements, reputationNotices;
+    public static boolean rewardOwned, rewardReinforcements, reputationNotices, chatTitles;
     public static int reputationLoss, ownFactionPenalty, reputationWindow, reputationKillLimit, assistTicks, noticeTicks;
     public static int allegianceCooldown, allegiancePenalty, retaliationTicks;
     static int allegianceMinimum;
@@ -204,6 +204,7 @@ public final class MilitaryConfig {
         assistTicks = config.getInt("attributionWindowTicks", reputation, 200, 20, 1200, "How far back to consider actual damage participation.");
         retaliationTicks = config.getInt("retaliationTicks", reputation, 160, 0, 1200, "How long a directly attacked soldier remembers a local attacker.");
         reputationNotices = config.getBoolean("notifications", reputation, true, "Show aggregated reputation changes on the HUD and unlock notifications in chat.");
+        chatTitles = config.getBoolean("chatTitles", reputation, true, "Display each player's equipped and eligible title in ordinary multiplayer chat.");
         noticeTicks = config.getInt("notificationInterval", reputation, 80, 20, 1200, "Ticks between reputation notice batches.");
         allegianceCooldown = config.getInt("allegianceCooldownTicks", reputation, 1200, 0, 72000, "Cooldown on pledge, switch or renunciation.");
         allegiancePenalty = config.getInt("allegianceLeavingPenalty", reputation, 25, 0, 10000, "Reputation lost with the departing faction when renouncing or switching.");

@@ -60,6 +60,11 @@ public final class MilitaryCommand extends CommandBase {
                 }
                 break;
             case "crew":
+                if ((arguments.length == 2 || arguments.length == 3) && "assets".equals(arguments[1])) {
+                    int page = arguments.length == 3 ? parseIntBounded(sender, arguments[2], 1, 100) - 1 : 0;
+                    rosterHulls(player, page);
+                    return;
+                }
                 if (arguments.length == 4 && "hire".equals(arguments[1])) {
                     reply(player, MilitaryVehicles.hire(player, arguments[2], arguments[3]));
                     return;
@@ -138,6 +143,11 @@ public final class MilitaryCommand extends CommandBase {
     }
 
     private void administer(ICommandSender sender, String[] arguments) {
+        if (arguments[0].equals("persistence") && arguments.length == 2) {
+            UUID owner = playerId(sender, arguments[1]);
+            sender.addChatMessage(new ChatComponentText(MilitaryEconomy.get().persistenceSummary(owner)));
+            return;
+        }
         if (arguments[0].equals("crew")) {
             administerCrew(getCommandSenderAsPlayer(sender), arguments);
             return;
@@ -357,14 +367,37 @@ public final class MilitaryCommand extends CommandBase {
 
     private static void roster(EntityPlayerMP player, int page) {
         int index = 0;
-        for (MilitaryEconomy.Personnel person : MilitaryEconomy.get().account(player.getUniqueID()).roster.values()) {
-            if (!person.active()) continue;
+        MilitaryEconomy economy = MilitaryEconomy.get();
+        for (MilitaryEconomy.Personnel person : economy.account(player.getUniqueID()).roster.values()) {
             if (index >= page * 8 && index < (page + 1) * 8) {
-                player.addChatComponentMessage(new ChatComponentTranslation("gvc.military.command.unit", person.name, person.id.toString()));
+                String status = person.active() ? economy.deployed(person) != null ? "deployed"
+                        : person.missing ? "missing_personnel" : "unloaded_personnel"
+                        : "casualty".equals(person.state) ? "fallen" : "deserted".equals(person.state) ? "deserted" : "invalid_record";
+                player.addChatComponentMessage(new ChatComponentTranslation("gvc.military.command.asset", person.name, person.id.toString(),
+                        new ChatComponentTranslation("gvc.military.gui." + status),
+                        person.located ? assetLocation(person.x, person.y, person.z, person.dimension)
+                                : new ChatComponentTranslation("gvc.military.gui.unknown_location")));
             }
             index++;
         }
         player.addChatComponentMessage(new ChatComponentTranslation("gvc.military.command.roster", page + 1, Math.max(1, (index + 7) / 8)));
+    }
+
+    private static void rosterHulls(EntityPlayerMP player, int page) {
+        List<MilitaryEconomy.OwnedHull> hulls = MilitaryEconomy.get().ownedHulls(player.getUniqueID());
+        for (int i = page * 8; i < Math.min(hulls.size(), (page + 1) * 8); i++) {
+            MilitaryEconomy.OwnedHull hull = hulls.get(i);
+            String status = hull.destroyed ? "fallen"
+                    : MilitaryVehicles.loadedHull(hull.dimension, hull.id) ? "deployed" : "unloaded_personnel";
+            player.addChatComponentMessage(new ChatComponentTranslation("gvc.military.command.asset",
+                    new ChatComponentTranslation("gvc.military.command.ground_hull"), hull.id.toString(),
+                    new ChatComponentTranslation("gvc.military.gui." + status), assetLocation(hull.x, hull.y, hull.z, hull.dimension)));
+        }
+        player.addChatComponentMessage(new ChatComponentTranslation("gvc.military.command.roster", page + 1, Math.max(1, (hulls.size() + 7) / 8)));
+    }
+
+    private static ChatComponentTranslation assetLocation(int x, int y, int z, int dimension) {
+        return new ChatComponentTranslation("gvc.military.gui.last_location", x, y, z, dimension);
     }
 
     private void order(EntityPlayerMP player, String name, String target) {
@@ -400,7 +433,7 @@ public final class MilitaryCommand extends CommandBase {
             if (options != null) return options;
         }
         if (args.length == 1) return getListOfStringsMatchingLastWord(args, admin
-                ? new String[]{"balance", "relation", "occupy", "structure", "crew", "siege"} : new String[]{"hire", "assign", "roster", "order", "relation", "manual", "crew", "factions"});
+                ? new String[]{"balance", "relation", "occupy", "structure", "crew", "siege", "persistence"} : new String[]{"hire", "assign", "roster", "order", "relation", "manual", "crew", "factions"});
         if (!admin && args.length == 2 && "relation".equals(args[0]) && sender instanceof EntityPlayerMP
                 && !FactionOffice.founded(((EntityPlayerMP)sender).getUniqueID()).isEmpty()) {
             return getListOfStringsMatchingLastWord(args, MinecraftServer.getServer().getAllUsernames());
@@ -412,7 +445,7 @@ public final class MilitaryCommand extends CommandBase {
         if (args.length == 2 && "crew".equals(args[0])) {
             if (admin) return getListOfStringsMatchingLastWord(args, "faction", "spawn", "station", "hostile", "friendly", "hired", "dismount", "debug");
             List<String> options = new java.util.ArrayList<>(java.util.Arrays.asList(MilitaryVehicles.CREW_TYPES));
-            java.util.Collections.addAll(options, "assign", "board", "unload", "dismount", "capture", "release", "hire");
+            java.util.Collections.addAll(options, "assign", "board", "unload", "dismount", "capture", "release", "hire", "assets");
             return getListOfStringsMatchingLastWord(args, options.toArray(new String[0]));
         }
         if (!admin && args.length >= 3 && args[0].equals("crew") && "hire".equals(args[1])) {

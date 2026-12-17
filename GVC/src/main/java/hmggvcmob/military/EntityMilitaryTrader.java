@@ -1,6 +1,8 @@
 
 package hmggvcmob.military;
 
+import hmggvcmob.entity.navigation.NpcPathNavigate;
+import hmggvcmob.entity.navigation.NpcTraversal;
 import hmggvcmob.world.WorldSavedData_Flag;
 import net.minecraft.entity.EntityCreature;
 import net.minecraft.entity.ai.EntityAILookIdle;
@@ -23,6 +25,7 @@ public final class EntityMilitaryTrader extends EntityCreature {
     public EntityMilitaryTrader(World world) {
         super(world);
         setSize(.6F, 1.8F);
+        NpcPathNavigate.install(this);
         tasks.addTask(1, new EntityAIWatchClosest(this, EntityPlayer.class, 8F));
         tasks.addTask(2, new EntityAILookIdle(this));
     }
@@ -47,6 +50,7 @@ public final class EntityMilitaryTrader extends EntityCreature {
     @Override
     protected void entityInit() {
         super.entityInit();
+        NpcTraversal.register(this);
         dataWatcher.addObject(DISPLAY_FACTION, "");
         dataWatcher.addObject(DISPLAY_ROLE, "");
         dataWatcher.addObject(CLOTHING, (byte)0);
@@ -164,6 +168,7 @@ public final class EntityMilitaryTrader extends EntityCreature {
 
     @Override
     public void onLivingUpdate() {
+        NpcTraversal.updateDimensions(this);
         if (!worldObj.isRemote && placedFromEgg) refreshFormerFaction();
         if (!worldObj.isRemote && !placedFromEgg && isEntityAlive() && (ticksExisted + getEntityId()) % 10 == 0) {
             Occupation.TraderLocation location = location();
@@ -178,9 +183,17 @@ public final class EntityMilitaryTrader extends EntityCreature {
             }
             double x = location.x + .5;
             double z = location.z + .5;
-            if (getDistanceSq(x, location.y, z) > .15) setPositionAndUpdate(x, location.y, z);
+            if (getDistanceSq(x, location.y, z) > .64 && getNavigator().noPath()) {
+                getNavigator().tryMoveToXYZ(x, location.y, z, .8);
+            }
         }
         super.onLivingUpdate();
+    }
+
+    @Override public float getEyeHeight() { return NpcTraversal.eye(this, super.getEyeHeight()); }
+
+    @Override public boolean handleWaterMovement() {
+        return NpcTraversal.low(this) ? (inWater = NpcTraversal.probeLowWater(this)) : super.handleWaterMovement();
     }
 
     @Override
@@ -199,6 +212,7 @@ public final class EntityMilitaryTrader extends EntityCreature {
     @Override
     public void readEntityFromNBT(NBTTagCompound tag) {
         super.readEntityFromNBT(tag);
+        NpcTraversal.read(this, tag);
         placedFromEgg = tag.getBoolean("PlacedFromEgg");
         if (placedFromEgg) updateIdentity(tag.getString("PlacedFaction"), tag.getString("PlacedRole"));
         postId = MilitaryEconomy.parseUuid(tag.getString("MilitaryPost"));
@@ -211,6 +225,7 @@ public final class EntityMilitaryTrader extends EntityCreature {
     @Override
     public void writeEntityToNBT(NBTTagCompound tag) {
         super.writeEntityToNBT(tag);
+        NpcTraversal.write(this, tag);
         if (placedFromEgg) {
             tag.setBoolean("PlacedFromEgg", true);
             tag.setString("PlacedFaction", displayFaction());

@@ -81,6 +81,8 @@ public final class MilitarySystem implements IGuiHandler {
         MinecraftForge.TERRAIN_GEN_BUS.register(events);
         MinecraftForge.EVENT_BUS.register(respawn);
         MinecraftForge.EVENT_BUS.register(voices);
+        MinecraftForge.EVENT_BUS.register(new AlignmentTitles.Chat());
+        MinecraftForge.EVENT_BUS.register(new MilitarySupplies.CoinDeposits());
         FMLCommonHandler.instance().bus().register(events);
         FMLCommonHandler.instance().bus().register(respawn);
     }
@@ -148,7 +150,7 @@ public final class MilitarySystem implements IGuiHandler {
             event.setCanceled(true);
             return;
         }
-        MilitaryVehicles.joined(event.entity);
+        if (!MilitaryVehicles.joined(event.world, event.entity)) event.setCanceled(true);
     }
 
     @SubscribeEvent
@@ -158,7 +160,9 @@ public final class MilitarySystem implements IGuiHandler {
 
     @SubscribeEvent
     public void mountWorldUnloaded(net.minecraftforge.event.world.WorldEvent.Unload event) {
-        if (!event.world.isRemote && onServerThread()) MilitaryVehicles.unloadWorld(event.world);
+        if (event.world.isRemote || !onServerThread()) return;
+        MilitaryVehicles.unloadWorld(event.world);
+        if (net.minecraftforge.common.DimensionManager.getWorld(0) != null) MilitaryEconomy.get().unloadWorld(event.world);
     }
 
     @SubscribeEvent
@@ -241,6 +245,7 @@ public final class MilitarySystem implements IGuiHandler {
     @SubscribeEvent
     public void load(ChunkEvent.Load event) {
         if (event.world.isRemote || Thread.currentThread() != serverThread) return;
+        if (net.minecraftforge.common.DimensionManager.getWorld(0) != null) MilitaryEconomy.get().visitChunk(event.world, event.getChunk());
         ModularSettlements.chunkLoaded(event.world, event.getChunk());
         for (Object tile : event.getChunk().chunkTileEntityMap.values()) {
             if (tile instanceof hmggvcmob.tile.TileEntityFlag) ((hmggvcmob.tile.TileEntityFlag)tile).setFlagData();
@@ -340,7 +345,7 @@ public final class MilitarySystem implements IGuiHandler {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void militaryReputation(LivingDeathEvent event) {
-        if (event.entityLiving.worldObj.isRemote) return;
+        if (event.entityLiving.worldObj.isRemote || MilitaryVehicles.incidentalCollision(event.source)) return;
         TerritoryCapture.combat(event.entityLiving, event.source, true);
         MilitaryReputation.death(event.entityLiving, event.source);
         recordCombatThreat(event.entityLiving, event.source, true);
@@ -348,7 +353,7 @@ public final class MilitarySystem implements IGuiHandler {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void militaryDamage(LivingHurtEvent event) {
-        if (event.entityLiving.worldObj.isRemote || event.ammount <= 0) return;
+        if (event.entityLiving.worldObj.isRemote || event.ammount <= 0 || MilitaryVehicles.incidentalCollision(event.source)) return;
         Entity source = MilitaryReputation.attackSource(event.source);
         if (source != null && source != event.entityLiving) {
             if (event.entityLiving instanceof EntityPlayer) SettlementTravel.combat(event.entityLiving.getUniqueID());

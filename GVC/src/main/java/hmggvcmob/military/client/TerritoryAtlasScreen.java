@@ -1,11 +1,7 @@
 package hmggvcmob.military.client;
 
-import cpw.mods.fml.client.registry.ClientRegistry;
-import cpw.mods.fml.common.FMLCommonHandler;
-import cpw.mods.fml.common.eventhandler.SubscribeEvent;
-import cpw.mods.fml.common.gameevent.InputEvent;
 import hmggvcmob.military.MilitaryNetwork;
-import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.util.MathHelper;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
@@ -13,7 +9,6 @@ import java.util.Locale;
 import hmggvcmob.military.TerritoryAtlas;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
-import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.nbt.NBTTagCompound;
@@ -22,19 +17,25 @@ import org.lwjgl.input.Mouse;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.lang.ref.WeakReference;
 
-public final class TerritoryAtlasScreen extends GuiScreen {
+public final class TerritoryAtlasScreen extends GvcoDestinationScreen {
     private static final int ATLAS = TerritoryAtlas.TERRITORY_PAGE, DIRECTORY = TerritoryAtlas.DIRECTORY_PAGE;
     private static final int SITES = TerritoryAtlas.OUTPOST_PAGE, ALIGNMENT = TerritoryAtlas.ALIGNMENT_PAGE;
     private static final int REGIONS = TerritoryAtlas.REGIONS_PAGE, SETTLEMENTS = TerritoryAtlas.SETTLEMENTS_PAGE;
     private static final int[] PAGES = {ALIGNMENT, DIRECTORY, REGIONS, SETTLEMENTS, ATLAS};
     private static final String[] TABS = {"alignment", "factions", "regions", "settlements", "map"};
+    private static final int[] CATALOG_PAGES = {SETTLEMENTS, ATLAS};
+    private static final String[] CATALOG_TABS = {"settlements", "map"};
     private static final int CHART = 0xFF262E32, UNCHARTED = 0xFF22292D, GRAPHITE = 0xFF161C1F;
     private static final int LOWER = 0xFFC77D58, RAISE = 0xFF95AE79;
     private static final int START = 10, CANCEL = 11, ZOOM_IN = 12, ZOOM_OUT = 13, RENOUNCE = 14;
     private static final int CENTER = 15, TRAVEL = 16, MAP_ASSAULT = 24, FACTION_OFFICE = 29;
     private static final int LAYERS = 18, MAP_LEGEND = 19, LOCATE = 20, FACTION_FILTER = 21, KIND_FILTER = 22,
             SORT = 25, SITE_TRAVEL = 26;
+    private static WeakReference<WorldClient> cachedWorld = new WeakReference<>(null);
+    private static TerritoryAtlasScreen atlasView, settlementView;
+    private final boolean settlementEntry;
     private NBTTagCompound data;
     private GuiTextField search;
     private String query = "", confirmCapture = "";
@@ -59,25 +60,15 @@ public final class TerritoryAtlasScreen extends GuiScreen {
     private String feedback = "";
 
     private TerritoryAtlasScreen(NBTTagCompound initial, int page) {
+        settlementEntry = page == SETTLEMENTS || page == SITES;
         this.page = page == SITES ? SETTLEMENTS : page;
         accept(initial);
     }
 
-    public static void register() {
-        JourneyMapIntegration.register();
-        OpenKey key = new OpenKey();
-        ClientRegistry.registerKeyBinding(key.binding);
-        FMLCommonHandler.instance().bus().register(key);
-    }
+    public static void register() { JourneyMapIntegration.register(); }
 
-    public static final class OpenKey {
-        private final KeyBinding binding = new KeyBinding("gvc.atlas.key", Keyboard.KEY_M, "gvc.army.key.category");
-
-        @SubscribeEvent public void open(InputEvent.KeyInputEvent event) {
-            if (binding.isPressed() && Minecraft.getMinecraft().currentScreen == null) {
-                MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_OPEN, ATLAS);
-            }
-        }
+    static void open(int page) {
+        MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_OPEN, page);
     }
 
     public static void receive(Minecraft client, NBTTagCompound update) {
@@ -87,7 +78,19 @@ public final class TerritoryAtlasScreen extends GuiScreen {
             JourneyMapIntegration.accept(update);
             return;
         }
-        if (page >= 0 && page <= SETTLEMENTS) client.displayGuiScreen(new TerritoryAtlasScreen(update, page));
+        if (page >= 0 && page <= SETTLEMENTS) {
+            if (cachedWorld.get() != client.theWorld) {
+                cachedWorld = new WeakReference<>(client.theWorld);
+                atlasView = settlementView = null;
+            }
+            TerritoryAtlasScreen view = page == ATLAS ? atlasView : page == SETTLEMENTS ? settlementView : null;
+            if (view == null || !update.getString("FocusSite").isEmpty()) view = new TerritoryAtlasScreen(update, page);
+            else view.accept(update);
+            if (page == ATLAS) atlasView = view;
+            if (page == SETTLEMENTS) settlementView = view;
+            if (client.currentScreen != view) client.displayGuiScreen(view);
+            if (view.page == ATLAS) view.requestCenter();
+        }
         else if (client.currentScreen instanceof TerritoryAtlasScreen) ((TerritoryAtlasScreen)client.currentScreen).accept(update);
     }
 
@@ -127,30 +130,34 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         left = (width - frameWidth) / 2;
         top = (height - frameHeight) / 2;
         bodyX = left + 10;
-        bodyY = top + 52;
+        bodyY = top + 47;
         bodyW = frameWidth - 20;
-        bodyH = frameHeight - 66;
+        bodyH = frameHeight - 58;
         int sidebar = Math.min(198, Math.max(103, bodyW / 4));
         mapSize = Math.max(56, bodyW - sidebar - 15);
         mapX = bodyX + 6;
         mapY = bodyY + 5;
         buttonList.clear();
-        buttonList.add(new FieldMenuStyle.Button(FACTION_OFFICE, left + frameWidth - 83, top + 5, 73, 16,
-                I18n.format("gvc.faction.office.title")));
+        addMenuButton(left + frameWidth - 59, top + 5, 51);
+        if (!settlementEntry) buttonList.add(new FieldMenuStyle.Button(FACTION_OFFICE, left + frameWidth - 135,
+                top + 5, 73, 16, I18n.format("gvc.faction.office.title")));
+        String[] tabs = settlementEntry ? CATALOG_TABS : TABS;
+        int[] pages = settlementEntry ? CATALOG_PAGES : PAGES;
         int tabTextWidth = 0;
-        for (String tab : TABS) tabTextWidth += fontRendererObj.getStringWidth(text(tab)) + 12;
-        int tabsPerRow = bodyW >= tabTextWidth + 12 ? TABS.length : 3;
-        if (tabsPerRow == 3) {
+        for (String tab : tabs) tabTextWidth += fontRendererObj.getStringWidth(text(tab)) + 12;
+        boolean wraps = tabs.length > 3 && bodyW < tabTextWidth + 12;
+        int tabsPerRow = wraps ? 3 : tabs.length;
+        if (wraps) {
             bodyY += 18;
             bodyH -= 18;
             mapY += 18;
         }
         int tabWidth = (bodyW - (tabsPerRow - 1) * 3) / tabsPerRow;
         int nextX = bodyX;
-        for (int i = 0; i < PAGES.length; i++) {
+        for (int i = 0; i < pages.length; i++) {
             if (i % tabsPerRow == 0) nextX = bodyX;
-            int size = tabsPerRow == 3 ? tabWidth : fontRendererObj.getStringWidth(text(TABS[i])) + 12 + (bodyW - tabTextWidth - 12) / TABS.length;
-            tab(PAGES[i], nextX, top + 31 + i / tabsPerRow * 18, size, TABS[i]);
+            int size = wraps ? tabWidth : fontRendererObj.getStringWidth(text(tabs[i])) + 12 + (bodyW - tabTextWidth - 12) / tabs.length;
+            tab(pages[i], nextX, top + 28 + i / tabsPerRow * 18, size, tabs[i]);
             nextX += size + 3;
         }
         buttonList.add(new FieldMenuStyle.Button(RENOUNCE, bodyX + bodyW - 92, bodyY + bodyH - 20, 86, 15,
@@ -234,8 +241,12 @@ public final class TerritoryAtlasScreen extends GuiScreen {
     }
 
     @Override protected void actionPerformed(GuiButton button) {
-        if (button.id == FACTION_OFFICE) {
-            MilitaryNetwork.request(MilitaryNetwork.FACTION_WINDOW, MilitaryNetwork.FACTION_EDIT, 0);
+        if (button.id == MENU_BUTTON) {
+            super.actionPerformed(button);
+        } else if (button.id == FACTION_OFFICE) {
+            FactionOfficeScreen.open();
+        } else if (button.id == DIRECTORY) {
+            FactionOverviewScreen.open();
         } else if (button.id <= SETTLEMENTS) {
             page = button.id;
             detailOffset = locationOffset = locationSelection = 0;
@@ -324,13 +335,16 @@ public final class TerritoryAtlasScreen extends GuiScreen {
         drawDefaultBackground();
         FieldMenuStyle.frame(mc, left, top, frameWidth, frameHeight, 27);
         FactionInsignia.fromKey("independent").draw(bodyX + 1, top + 8, FieldMenuStyle.GOLD);
-        fontRendererObj.drawStringWithShadow(text("title"), bodyX + 18, top + 9, FieldMenuStyle.INK);
+        String heading = settlementEntry ? I18n.format("gvc.menu.settlements") : text("title");
+        fontRendererObj.drawStringWithShadow(trim(heading, frameWidth - (settlementEntry ? 95 : 171)),
+                bodyX + 18, top + 9, FieldMenuStyle.INK);
         FieldMenuStyle.recess(bodyX, bodyY, bodyW, bodyH);
         if (page == ATLAS) drawChart(mouseX, mouseY);
         else if (page == DIRECTORY || page == ALIGNMENT) drawDirectory();
         else if (catalog()) drawCatalog();
         else drawRegions();
         super.drawScreen(mouseX, mouseY, partialTicks);
+        drawButtonHint(mouseX, mouseY);
         if (catalog()) catalogTooltip(mouseX, mouseY);
     }
 

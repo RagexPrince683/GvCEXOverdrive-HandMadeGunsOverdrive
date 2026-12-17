@@ -2,12 +2,12 @@ package hmggvcmob.military.client;
 
 import hmggvcmob.military.EntityMilitaryUnit;
 import hmggvcmob.military.MilitaryNetwork;
-import hmggvcmob.military.TerritoryAtlas;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.gui.inventory.GuiInventory;
+import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -18,16 +18,20 @@ import org.lwjgl.opengl.GL11;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.lang.ref.WeakReference;
 
 /** Faction office for founding, pledge applications, diplomacy and crew contracts. */
-public final class FactionOfficeScreen extends GuiScreen {
+public final class FactionOfficeScreen extends GvcoDestinationScreen {
     private static final int RESTITUTION = 4, SERVICE = 5;
     private static final int PLEDGE = 30, RENOUNCE = 31, INDEPENDENCE = 32;
-    private static final int REFRESH = 40, BACK = 41, RESTORE_LAND = 60, DECLINE_RESTITUTION = 61, DEFER_RESTITUTION = 62;
+    private static final int REFRESH = 40, RESTORE_LAND = 60, DECLINE_RESTITUTION = 61, DEFER_RESTITUTION = 62;
+    private static final int ROW_HEIGHT = 14;
     private static final String[] TABS = {"found", "members", "diplomacy", "crew", "restitution", "service"};
     private static final String[] EMBLEMS = {"independent", "defense", "insurgents", "company", "boreal", "northline", "orkhon", "dune", "cooperative"};
     private static final String[] UNIFORMS = {"free_company", "maritime", "insurgency", "boreal", "northline", "orkhon", "dunewatch"};
     private static final String[] POLICIES = {"DISALLOWED", "ALLOWED", "ENCOURAGED"};
+    private static WeakReference<WorldClient> cachedWorld = new WeakReference<>(null);
+    private static FactionOfficeScreen cachedOffice;
     private int left, top, frameWidth, frameHeight, body, split, end;
     private int page, emblem, uniform, doctrine, policy, offset, selected, equipmentPage, confirmation;
     private boolean vehiclePreview;
@@ -45,7 +49,15 @@ public final class FactionOfficeScreen extends GuiScreen {
         else if (!packet.getString("Allegiance").isEmpty()) page = 1;
     }
 
+    public static void open() {
+        MilitaryNetwork.request(MilitaryNetwork.FACTION_WINDOW, MilitaryNetwork.FACTION_EDIT, 0);
+    }
+
     public static void receive(Minecraft mc, NBTTagCompound update) {
+        if (cachedWorld.get() != mc.theWorld) {
+            cachedWorld = new WeakReference<>(mc.theWorld);
+            cachedOffice = null;
+        }
         if (mc.currentScreen instanceof FactionConfirmationScreen) {
             FactionConfirmationScreen confirmation = (FactionConfirmationScreen)mc.currentScreen;
             FactionOfficeScreen office = confirmation.office;
@@ -57,8 +69,10 @@ public final class FactionOfficeScreen extends GuiScreen {
         }
         boolean alreadyOpen = mc.currentScreen instanceof FactionOfficeScreen;
         if (!alreadyOpen && !update.hasKey("Doctrines")) return;
-        FactionOfficeScreen office = alreadyOpen ? (FactionOfficeScreen)mc.currentScreen : new FactionOfficeScreen(update);
-        if (alreadyOpen) office.update(update);
+        FactionOfficeScreen office = alreadyOpen ? (FactionOfficeScreen)mc.currentScreen : cachedOffice;
+        if (office == null) office = new FactionOfficeScreen(update);
+        else office.update(update);
+        cachedOffice = office;
         if (update.hasKey("Confirmation")) {
             NBTTagCompound preview = update.getCompoundTag("Confirmation");
             if (!preview.getString("Action").equals("dissolve")) office.page = SERVICE;
@@ -67,6 +81,7 @@ public final class FactionOfficeScreen extends GuiScreen {
     }
 
     private void update(NBTTagCompound packet) {
+        saveInputs();
         boolean lostLeadership = data.getBoolean("Founder") && !packet.getBoolean("Founder");
         String choice = page == 0 ? "" : selected().getString("Id");
         data = packet;
@@ -93,11 +108,11 @@ public final class FactionOfficeScreen extends GuiScreen {
     }
 
     @Override public void initGui() {
-        frameWidth = Math.min(524, width - 14);
-        frameHeight = Math.min(320, height - 12);
+        frameWidth = Math.min(600, width - 14);
+        frameHeight = Math.min(380, height - 12);
         left = (width - frameWidth) / 2;
         top = (height - frameHeight) / 2;
-        body = top + 54;
+        body = top + 48;
         split = left + frameWidth / 2;
         end = top + frameHeight - 28;
         rebuild();
@@ -107,8 +122,8 @@ public final class FactionOfficeScreen extends GuiScreen {
         buttonList.clear();
         name = primary = secondary = null;
         int tabs = (frameWidth - 16) / TABS.length;
-        for (int i = 0; i < TABS.length; i++) btn(i, left + 8 + tabs * i, top + 29, tabs - 2, text(TABS[i]), true);
-        btn(BACK, left + frameWidth - 69, top + 6, 60, text("back"), true);
+        for (int i = 0; i < TABS.length; i++) btn(i, left + 8 + tabs * i, top + 28, tabs - 2, text(TABS[i]), true);
+        addMenuButton(left + frameWidth - 69, top + 6, 60);
         btn(REFRESH, left + 8, top + frameHeight - 22, 60, text("refresh"), true);
         if (page == 0) buildFound();
         else buildActions();
@@ -141,8 +156,8 @@ public final class FactionOfficeScreen extends GuiScreen {
             btn(22, x, body + 65, wide, text(confirmation == 22 ? "confirm_remove" : "remove"),
                     !id.isEmpty() && !row.getBoolean("Founder") && !row.getBoolean("Pending"));
             NBTTagCompound ours = profile(allegiance);
-            name = input(x, body + 96, wide, 40, inputName.isEmpty() ? ours.getString("Name") : inputName);
-            btn(24, x, body + 114, wide, text("rename"), true);
+            name = input(x, body + 94, wide, 40, inputName.isEmpty() ? ours.getString("Name") : inputName);
+            btn(24, x, body + 111, wide, text("rename"), true);
             btn(25, x, end - 17, wide, text("policy_short", policy(ours.getString("CivilianPolicy"))), true);
             btn(29, x, top + frameHeight - 22, wide, text("dissolve"), true);
         } else if (page == 1) {
@@ -189,6 +204,10 @@ public final class FactionOfficeScreen extends GuiScreen {
     @Override protected void actionPerformed(GuiButton button) {
         saveInputs();
         int id = button.id;
+        if (id == MENU_BUTTON) {
+            super.actionPerformed(button);
+            return;
+        }
         if (id < TABS.length) {
             if (page != id) inputName = "";
             page = id;
@@ -197,10 +216,6 @@ public final class FactionOfficeScreen extends GuiScreen {
             return;
         }
         if (id == REFRESH) { request(""); return; }
-        if (id == BACK) {
-            MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_OPEN, TerritoryAtlas.DIRECTORY_PAGE);
-            return;
-        }
         if (id == 6) emblem = (emblem + 1) % EMBLEMS.length;
         if (id == 7) uniform = (uniform + 1) % UNIFORMS.length;
         if (id == 8) { doctrine = (doctrine + 1) % doctrines.tagCount(); equipmentPage = 0; }
@@ -288,6 +303,7 @@ public final class FactionOfficeScreen extends GuiScreen {
         }
         GL11.glDisable(GL11.GL_DEPTH_TEST);
         super.drawScreen(mouseX, mouseY, partial);
+        drawButtonHint(mouseX, mouseY);
     }
 
     private void drawFound(int mouseX, int mouseY) {
@@ -356,8 +372,8 @@ public final class FactionOfficeScreen extends GuiScreen {
                 x, body + 14, w, FieldMenuStyle.MUTED);
         for (int i = offset; i < rows.tagCount() && i < offset + visible(); i++) {
             NBTTagCompound row = rows.getCompoundTagAt(i);
-            int y = body + 6 + (i - offset) * 16;
-            drawRect(x, y, split - 5, y + 15, i == selected ? 0xFF595643 : 0xFF353932);
+            int y = body + 6 + (i - offset) * ROW_HEIGHT;
+            drawRect(x, y, split - 5, y + ROW_HEIGHT - 1, i == selected ? 0xFF595643 : 0xFF353932);
             int badge = row.hasKey("Insignia") ? 13 : 0;
             if (badge != 0) {
                 if (page == 3) FactionInsignia.drawMilitaryBadge(row, x + 2, y + 2, 11);
@@ -433,7 +449,7 @@ public final class FactionOfficeScreen extends GuiScreen {
         fontRendererObj.drawString(fontRendererObj.trimStringToWidth(value, Math.max(0, w)), x, y, color);
     }
 
-    private int visible() { return Math.max(1, (end - body - 12) / 16); }
+    private int visible() { return Math.max(1, (end - body - 12) / ROW_HEIGHT); }
     private static String policy(String id) { return text(id.toLowerCase(Locale.ROOT)); }
     private static String label(String value) { return hmggvcmob.military.SiteNames.fallback(value.toLowerCase(Locale.ROOT)); }
     private static String text(String key, Object... args) { return I18n.format("gvc.faction.office." + key, args); }
@@ -459,15 +475,21 @@ public final class FactionOfficeScreen extends GuiScreen {
     }
 
     @Override protected void keyTyped(char character, int code) {
-        for (GuiTextField field : new GuiTextField[]{name, primary, secondary}) if (field != null && field.textboxKeyTyped(character, code)) return;
+        if (code != org.lwjgl.input.Keyboard.KEY_ESCAPE) {
+            for (GuiTextField field : new GuiTextField[]{name, primary, secondary})
+                if (field != null && field.textboxKeyTyped(character, code)) return;
+        }
         super.keyTyped(character, code);
     }
 
     @Override protected void mouseClicked(int x, int y, int button) {
         for (GuiTextField field : new GuiTextField[]{name, primary, secondary}) if (field != null) field.mouseClicked(x, y, button);
-        if (button == 0 && page != 0 && list().tagCount() > 0 && x >= left + 11 && x < split && y >= body + 6 && y < end - 6) {
+        if (button == 0 && page != 0 && list().tagCount() > 0 && x >= left + 11 && x < split
+                && y >= body + 6 && y < body + 6 + visible() * ROW_HEIGHT) {
             saveInputs();
-            selected = Math.min(list().tagCount() - 1, offset + (y - body - 6) / 16);
+            int row = offset + (y - body - 6) / ROW_HEIGHT;
+            if (row >= list().tagCount()) return;
+            selected = row;
             confirmation = 0;
             rebuild();
         }
@@ -482,6 +504,12 @@ public final class FactionOfficeScreen extends GuiScreen {
             NBTTagList gear = doctrine().getTagList(vehiclePreview ? "VehicleCategories" : "Roles", 10);
             equipmentPage = Math.max(0, Math.min(gear.tagCount() - Math.max(1, (end - body - 97) / 16), equipmentPage - steps));
         } else offset = Math.max(0, Math.min(list().tagCount() - visible(), offset - steps));
+    }
+
+    @Override public void onGuiClosed() {
+        saveInputs();
+        portrait = null;
+        confirmation = 0;
     }
 
     @Override public boolean doesGuiPauseGame() { return false; }

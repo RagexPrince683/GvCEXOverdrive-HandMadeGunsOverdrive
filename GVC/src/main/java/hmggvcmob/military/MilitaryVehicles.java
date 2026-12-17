@@ -10,6 +10,7 @@ import hmggvcmob.entity.util.PlatoonOBJ;
 import hmggvcmob.entity.util.PlatoonOrder;
 import hmggvcmob.world.WorldSavedData_Flag;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
@@ -17,6 +18,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.ChunkCoordinates;
+import net.minecraft.util.DamageSource;
 import net.minecraft.util.MathHelper;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
@@ -78,6 +80,7 @@ public final class MilitaryVehicles {
             entity instanceof EntityMilitaryUnit ? MilitaryConfig.crewReserveDelay : 0;
     private static final java.util.function.Consumer<Entity> CONTROLLER = MilitaryVehicles::tick;
     private static final java.util.function.BiConsumer<Entity, Entity> ATTACK_LISTENER = MilitaryVehicles::onNativeAttack;
+    private static final java.util.function.BiPredicate<Entity, Entity> INCIDENTAL_COLLISION = MilitaryVehicles::incidentalCollision;
     private static final Set<Method> loggedFailures = new HashSet<>();
     private static Bridge bridge;
 
@@ -89,10 +92,18 @@ public final class MilitaryVehicles {
         loggedFailures.clear();
     }
 
-    static void joined(Entity entity) {
+    static boolean joined(World world, Entity entity) {
         if (bridge == null || entity.isDead || (bridge.combatVehicleClass != null
-                && !bridge.combatVehicleClass.isInstance(entity)) || vehicleOf(entity) != entity) return;
-        loadedHulls.computeIfAbsent(entity.worldObj, ignored -> new java.util.HashMap<>()).put(entity.getUniqueID(), entity);
+                && !bridge.combatVehicleClass.isInstance(entity)) || vehicleOf(entity) != entity) return true;
+        Map<UUID, Entity> hulls = loadedHulls.computeIfAbsent(world, ignored -> new java.util.HashMap<>());
+        Entity existing = hulls.get(entity.getUniqueID());
+        if (existing != null && existing != entity && !existing.isDead) {
+            entity.isDead = true;
+            return false;
+        }
+        hulls.put(entity.getUniqueID(), entity);
+        syncOwnedHull(world, entity);
+        return true;
     }
 
     static void unloadChunk(World world, Chunk chunk) {
@@ -103,6 +114,7 @@ public final class MilitaryVehicles {
             if (entity instanceof EntityMilitaryUnit) {
                 detachForUnload(entity);
             } else if (hulls != null && hulls.remove(entity.getUniqueID(), entity)) {
+                syncOwnedHull(world, entity);
                 for (Entity occupant : call(bridge.occupants, new Entity[0], entity)) detachForUnload(occupant);
                 controls.remove(entity);
             }
@@ -112,13 +124,41 @@ public final class MilitaryVehicles {
     }
 
     static void unloadWorld(World world) {
+        Map<UUID, Entity> hulls = loadedHulls.get(world);
+        if (hulls != null) for (Entity hull : hulls.values()) syncOwnedHull(world, hull);
         loadedHulls.remove(world);
     }
 
     static void pruneHulls(World world) {
         if (world.getTotalWorldTime() % 200 != 0) return;
         Map<UUID, Entity> hulls = loadedHulls.get(world);
-        if (hulls != null) hulls.values().removeIf(hull -> !isLoaded(hull));
+        if (hulls != null) hulls.values().removeIf(hull -> {
+            syncOwnedHull(world, hull);
+            return !isLoaded(hull);
+        });
+    }
+
+    private static void syncOwnedHull(World world, Entity hull) {
+        if (bridge == null || net.minecraftforge.common.DimensionManager.getWorld(0) == null) return;
+        boolean destroyed = call(bridge.destroyed, false, hull);
+        UUID owner = invoke(hull, bridge.nativeOwner, null);
+        if (bridge.nativeOwner == null && !destroyed) owner = call(bridge.owner, null, hull);
+        if (hull.isDead && !destroyed) owner = null;
+        MilitaryEconomy.get().updateOwnedHull(world, hull, owner,
+                MilitaryEconomy.parseUuid(hull.getEntityData().getString(CREW_SQUAD)), destroyed, ownedHullName(hull, owner));
+    }
+
+    private static String ownedHullName(Entity hull, UUID owner) {
+        if (owner == null) return "";
+        String type = invoke(hull, bridge.vehicleType, "");
+        Item item = type.isEmpty() ? null : call(bridge.item, null, type);
+        return item == null ? SiteNames.fallback(type) : new ItemStack(item).getDisplayName();
+    }
+
+    static boolean loadedHull(int dimension, UUID id) {
+        World world = net.minecraftforge.common.DimensionManager.getWorld(dimension);
+        Map<UUID, Entity> hulls = loadedHulls.get(world);
+        return hulls != null && isLoaded(hulls.get(id));
     }
 
     private static boolean isLoaded(Entity entity) {
@@ -159,6 +199,7 @@ public final class MilitaryVehicles {
         }
         else FMLLog.warning("[GVC military] Native ground crew AI needs the matching MCHeli Overdrive build");
         call(bridge.registerAttackListener, null, ATTACK_LISTENER);
+        call(bridge.registerIncidentalCollision, null, INCIDENTAL_COLLISION);
         Settings settings = MilitarySites.read(directory, "ground-vehicles.json", Settings.class, new Settings(), true);
         if (settings.camouflage != null) settings.camouflage.forEach((vehicle, skins) -> {
             if (vehicle != null && skins != null) camouflage.put(vehicle, skins);
@@ -259,6 +300,31 @@ public final class MilitaryVehicles {
 
     static void equipmentSummary(String faction, NBTTagCompound row) {
         equipmentSummary(roster(faction), support(faction), row);
+    }
+
+    static void writeFactionCatalog(NBTTagCompound packet, EntityPlayer player, String faction) {
+        net.minecraft.nbt.NBTTagList catalog = new net.minecraft.nbt.NBTTagList();
+        GroundVehicleRoster ground = roster(faction);
+        if (ground != null) for (List<Entry> entries : ground.categories.values()) {
+            for (Entry entry : entries) appendFactionVehicle(catalog, player, faction, entry, !entry.tier.regional());
+        }
+        for (Entry entry : support(faction)) appendFactionVehicle(catalog, player, faction, entry, true);
+        packet.setTag("Vehicles", catalog);
+    }
+
+    private static void appendFactionVehicle(net.minecraft.nbt.NBTTagList catalog, EntityPlayer player, String faction,
+                                             Entry entry, boolean command) {
+        NBTTagCompound row = new NBTTagCompound();
+        row.setString("Category", entry.category);
+        row.setTag("Item", new ItemStack(entry.item).writeToNBT(new NBTTagCompound()));
+        row.setInteger("Required", MilitaryCommerce.vehicleCrewRequirement(entry));
+        row.setBoolean("Command", command);
+        row.setBoolean("Allegiance", entry.tier == GroundVehicleRoster.Tier.EXCEPTIONAL);
+        if (!MilitaryRelations.permitsTrade(player, faction)) row.setString("Restriction", "denied");
+        else if (MilitaryRelations.personalReputation(player.getUniqueID(), faction) < row.getInteger("Required")) {
+            row.setString("Restriction", "reputation_locked");
+        } else if (!MilitaryCommerce.vehicleAllegiance(player, faction, entry)) row.setString("Restriction", "allegiance_locked");
+        catalog.appendTag(row);
     }
 
     private static void equipmentSummary(GroundVehicleRoster roster, List<Entry> support, NBTTagCompound row) {
@@ -1032,6 +1098,10 @@ public final class MilitaryVehicles {
             }
             detachForUnload(unit);
         }
+        // The hull can leave the area while a rider's adjacent chunk is unloaded.
+        // Do not use the saved UUID to mount a distant hull.
+        double radius = Math.max(6, call(bridge.clearanceRadius, 0D, vehicle) + 3);
+        if (unit.getDistanceSqToEntity(vehicle) > radius * radius) return;
         if (restoreSeat(vehicle, unit, seat) || unit.isGroundPassenger()) return;
         Entity[] occupants = call(bridge.occupants, new Entity[0], vehicle);
         // A surviving occupant can hold the original station. Wait for a loaded seat before trying alternatives.
@@ -1064,6 +1134,7 @@ public final class MilitaryVehicles {
         vehicle.getEntityData().setString(CREW_SQUAD, squad.id().toString());
         vehicle.getEntityData().setString(CREW_FACTION, faction);
         vehicle.getEntityData().setString(CREW_OWNER, owner == null ? "" : owner.toString());
+        syncOwnedHull(vehicle.worldObj, vehicle);
     }
 
     static ChatComponentText debug(Entity vehicle) {
@@ -1708,6 +1779,103 @@ public final class MilitaryVehicles {
         return call(bridge.sampleTerrain, Double.NaN, vehicle, x, y, z, yaw);
     }
 
+    static double clearanceRadius(Entity vehicle) {
+        return call(bridge.clearanceRadius, Math.max(vehicle.width, 1.0) * .75, vehicle);
+    }
+
+    static double brakingDeceleration(Entity vehicle) {
+        return Math.max(.001, call(bridge.groundServiceBrake, .025, vehicle)) * .65;
+    }
+
+    static double pivotRadius(Entity vehicle) {
+        return call(bridge.groundPivotRadius, 0.0, vehicle);
+    }
+
+    static AxisAlignedBB[] impactVolumes(Entity vehicle) {
+        AxisAlignedBB[] nativeVolumes = call(bridge.groundImpactVolumes, null, vehicle);
+        if (nativeVolumes != null && nativeVolumes.length > 0) return nativeVolumes;
+        double radius = clearanceRadius(vehicle);
+        return new AxisAlignedBB[]{AxisAlignedBB.getBoundingBox(vehicle.posX - radius, vehicle.boundingBox.minY,
+                vehicle.posZ - radius, vehicle.posX + radius, vehicle.boundingBox.maxY, vehicle.posZ + radius)};
+    }
+
+    static EntityMilitaryUnit trafficDriver(Entity vehicle) {
+        return assignedOperator(vehicle, vehicle.riddenByEntity);
+    }
+
+    private static boolean personnel(Entity entity) {
+        return entity instanceof EntityPlayer || entity instanceof EntityLivingBase && MilitaryRelations.faction(entity) != null;
+    }
+
+    static boolean trafficObstacle(Entity vehicle, EntityMilitaryUnit driver, Entity other) {
+        if (other.isDead || other.boundingBox == null) return false;
+        if (isCombatVehicle(other)) return true;
+        return personnel(other) && other.isEntityAlive() && other.ridingEntity == null
+                && (driver == null || !MilitaryRelations.hostile(driver, other));
+    }
+
+    private static boolean incidentalCollision(Entity vehicle, Entity struck) {
+        EntityMilitaryUnit driver = trafficDriver(vehicle);
+        boolean incidental = driver != null && (personnel(struck) && !MilitaryRelations.hostile(driver, struck)
+                || isCombatVehicle(struck) && !hostileVehicle(driver, struck));
+        if (incidental) {
+            Control control = controls.get(vehicle);
+            if (control != null) control.route.incidentalImpact();
+        }
+        return incidental;
+    }
+
+    static boolean incidentalCollision(DamageSource source) {
+        return "mcheli.incidentalGroundCollision".equals(source.getDamageType());
+    }
+
+    /** Supplies a nearby point beside a friendly vehicle's approach. The NPC navigator decides if it is safe to use. */
+    public static Vec3 infantryYield(EntityLiving unit) {
+        if (bridge == null || bridge.combatVehicleClass == null || unit.worldObj.isRemote || unit.ridingEntity != null) return null;
+        Map<UUID, Entity> hulls = loadedHulls.get(unit.worldObj);
+        if (hulls == null || hulls.isEmpty()) return null;
+        Vec3 candidate = null;
+        double nearest = Double.POSITIVE_INFINITY;
+        for (Object entry : unit.worldObj.getEntitiesWithinAABB(bridge.combatVehicleClass, unit.boundingBox.expand(13, 2, 13))) {
+            Entity vehicle = (Entity)entry;
+            Entity rider = vehicle.riddenByEntity;
+            double speed = Math.hypot(vehicle.motionX, vehicle.motionZ);
+            if (speed < .085 || rider == null || !rider.isEntityAlive() || vehicle.isDead) continue;
+            if (!call(bridge.isGroundVehicle, false, vehicle)) continue;
+            if (rider instanceof EntityMilitaryUnit && MilitaryRelations.hostile(rider, unit)
+                    || rider instanceof EntityPlayer && MilitaryRelations.hostile(unit, rider)
+                    || !(rider instanceof EntityMilitaryUnit || rider instanceof EntityPlayer)) continue;
+            double proximity = unit.getDistanceSqToEntity(vehicle);
+            if (proximity >= nearest) continue;
+            double dx = vehicle.motionX / speed, dz = vehicle.motionZ / speed;
+            double ahead = (unit.posX - vehicle.posX) * dx + (unit.posZ - vehicle.posZ) * dz;
+            double lateral = (unit.posX - vehicle.posX) * -dz + (unit.posZ - vehicle.posZ) * dx;
+            double edge = unit.width * .5 + .45;
+            boolean inLane = false;
+            for (AxisAlignedBB volume : impactVolumes(vehicle)) {
+                double cx = (volume.minX + volume.maxX) * .5 - vehicle.posX;
+                double cz = (volume.minZ + volume.maxZ) * .5 - vehicle.posZ;
+                double halfX = (volume.maxX - volume.minX) * .5, halfZ = (volume.maxZ - volume.minZ) * .5;
+                double along = cx * dx + cz * dz;
+                double width = Math.abs(dz) * halfX + Math.abs(dx) * halfZ;
+                double length = Math.abs(dx) * halfX + Math.abs(dz) * halfZ;
+                double side = cx * -dz + cz * dx;
+                if (ahead < along - length || ahead > along + length + Math.max(2, speed * 13)
+                        || Math.abs(lateral - side) > width + unit.width * .5 + .3
+                        || unit.boundingBox.maxY < volume.minY - .4 || unit.boundingBox.minY > volume.maxY + .4) continue;
+                edge = Math.max(edge, width + Math.abs(side) + unit.width * .5 + .45);
+                inLane = true;
+            }
+            if (!inLane) continue;
+            double side = lateral < -.1 || Math.abs(lateral) <= .1 && (unit.getEntityId() & 1) == 0 ? -1 : 1;
+            double step = side * edge - lateral;
+            if (Math.abs(step) > 4.5) continue;
+            nearest = proximity;
+            candidate = Vec3.createVectorHelper(unit.posX - dz * step, unit.boundingBox.minY, unit.posZ + dx * step);
+        }
+        return candidate;
+    }
+
     private static boolean replaceSeat(Entity vehicle, Entity[] occupants, boolean moving, Entity target, int modes) {
         if (occupants.length < 2) return false;
         int[] vacancies = call(bridge.vacant, new int[0], vehicle);
@@ -1767,6 +1935,7 @@ public final class MilitaryVehicles {
         if (!call(bridge.setOwner, false, vehicle, release ? null : player.getUniqueID())) return "crew_unavailable";
         vehicle.getEntityData().removeTag(SITE_FACTION);
         vehicle.getEntityData().removeTag(SITE_POST);
+        syncOwnedHull(vehicle.worldObj, vehicle);
         return release ? "crew_released" : "crew_captured";
     }
 
@@ -1911,11 +2080,15 @@ public final class MilitaryVehicles {
         }
     }
 
-    @SuppressWarnings("unchecked")
     private static <T> T call(Method method, T fallback, Object... args) {
+        return invoke(null, method, fallback, args);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T invoke(Object receiver, Method method, T fallback, Object... args) {
         if (method == null) return fallback;
         try {
-            return (T)method.invoke(null, args);
+            return (T)method.invoke(receiver, args);
         } catch (ReflectiveOperationException | LinkageError failure) {
             if (loggedFailures.add(method)) {
                 FMLLog.severe("[GVC military] MCHeli Overdrive %s failed: %s", method.getName(),
@@ -1967,12 +2140,13 @@ public final class MilitaryVehicles {
     private static final class Bridge {
         final Method category, item, place, crewType, isGroundVehicle, vacant, occupants, mount, vehicleOf, owner, setOwner,
                 passengers, clearRiderPersistence, destroyed, registerOperatorPresentation;
-        final Method capability, capabilityById, clearGroundShot, groundAmmunition, vehicleType;
+        final Method capability, capabilityById, clearGroundShot, groundAmmunition, vehicleType, nativeOwner;
         final Method registerController, vehicleCategory, movementStatus, drivePose, mobility, sampleGround, sampleTerrain, clearanceRadius,
                 canEngage, operate, registerAttackListener, healthFraction, stockDeployment, stationCount,
                 registerOperatorAim, registerOperatorAimError, registerOperatorSupply, projectileInfo, recognize, recognizeFromSeat, scan, track, stationCanEngage, stationRole,
                 describeIndirect, operateIndirect, operateIndirectGroup, placeIndirect, awareness, combatHull, liveCombatHull,
                 combatRider, legacyCombatTarget, recognizeHull, stationCanEngageHull, crewCanEngageHull, operateHull;
+        final Method groundImpactVolumes, groundServiceBrake, groundPivotRadius, registerIncidentalCollision;
         final Class<? extends Entity> combatVehicleClass;
         final Class<?> nativeProjectile;
         final java.lang.reflect.Field projectileShooter, nuclearYield;
@@ -2027,6 +2201,10 @@ public final class MilitaryVehicles {
             sampleGround = optional(api, "sampleGround", Entity.class, double.class, double.class, double.class, float.class);
             sampleTerrain = optional(api, "sampleGroundTerrain", Entity.class, double.class, double.class, double.class, float.class);
             clearanceRadius = optional(api, "clearanceRadius", Entity.class);
+            groundImpactVolumes = optional(api, "groundImpactVolumes", Entity.class);
+            groundServiceBrake = optional(api, "groundServiceBrake", Entity.class);
+            groundPivotRadius = optional(api, "groundPivotRadius", Entity.class);
+            registerIncidentalCollision = optional(api, "registerIncidentalGroundCollision", java.util.function.BiPredicate.class);
             combatHull = optional(api, "combatTarget", Entity.class);
             legacyCombatTarget = optional(api, "combatTarget", EntityLivingBase.class);
             liveCombatHull = optional(api, "liveCombatVehicle", Entity.class);
@@ -2034,6 +2212,7 @@ public final class MilitaryVehicles {
             combatVehicleClass = combatHull == null ? null
                     : Class.forName("mcheli.aircraft.MCH_EntityBaseVehicle").asSubclass(Entity.class);
             vehicleType = combatVehicleClass == null ? null : optional(combatVehicleClass, "getTypeName");
+            nativeOwner = combatVehicleClass == null ? null : optional(combatVehicleClass, "getVehicleOwnerUUID");
             awareness = optional(api, "awarenessRange", Entity.class, double.class);
             recognizeHull = optional(api, "recognizeFromSeat", Entity.class, EntityLivingBase.class, Entity.class);
             stationCanEngageHull = optional(api, "stationCanEngage", Entity.class, EntityLivingBase.class, Entity.class, int.class);

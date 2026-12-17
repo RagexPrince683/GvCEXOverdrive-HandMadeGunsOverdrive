@@ -21,6 +21,10 @@ import net.minecraftforge.common.MinecraftForge;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 public final class MilitaryReputationHud {
     private static final MilitaryReputationHud INSTANCE = new MilitaryReputationHud();
     private static final ResourceLocation TEXTURE = new ResourceLocation("gvcmob", "textures/gui/reputation_hud.png");
@@ -29,12 +33,14 @@ public final class MilitaryReputationHud {
     private static final int WIDTH = 208, HEIGHT = 46, INSET = 10;
     private static final int MARKER_WIDTH = 9, MARKER_HEIGHT = 13, MARKER_V = 50;
     private static final int CHANGE_TICKS = 100, CHANGE_HEIGHT = 19, CHANGE_ROW_HEIGHT = 21, CHANGE_V = 66;
+    private static final int ANIMATION_TICKS = 15;
     private static final double METER_LOG_LIMIT = Math.log1p(1500);
     private static final int NEGATIVE = 0xFFAA9C, NEUTRAL = 0xEEF2F5, POSITIVE = 0xA4E3EE;
     private final KeyBinding previous = new KeyBinding("gvc.reputation.key.previous", Keyboard.KEY_LEFT, "gvc.army.key.category");
     private final KeyBinding next = new KeyBinding("gvc.reputation.key.next", Keyboard.KEY_RIGHT, "gvc.army.key.category");
     private final KeyBinding pledged = new KeyBinding("gvc.reputation.key.pledged", Keyboard.KEY_UP, "gvc.army.key.category");
     private final KeyBinding visibility = new KeyBinding("gvc.reputation.key.toggle", Keyboard.KEY_DOWN, "gvc.army.key.category");
+    private final Map<String, Movement> movements = new HashMap<>();
     private World world, siegeWorld;
     private NBTTagCompound siege = new NBTTagCompound();
     private NBTTagList factions = new NBTTagList();
@@ -43,6 +49,7 @@ public final class MilitaryReputationHud {
     private float anchorX, anchorY, interfaceScale;
     private int index;
     private int changeTicks;
+    private long clock;
     private boolean visible = true;
     private boolean showcase;
 
@@ -62,6 +69,7 @@ public final class MilitaryReputationHud {
         }
         FMLCommonHandler.instance().bus().register(INSTANCE);
         MinecraftForge.EVENT_BUS.register(INSTANCE);
+        ResourceHud.register();
     }
 
     static NBTTagCompound profile(String id) {
@@ -84,7 +92,7 @@ public final class MilitaryReputationHud {
     }
 
     static NBTTagCompound recentChange(String id) {
-        if (INSTANCE.world == Minecraft.getMinecraft().theWorld) {
+        if (INSTANCE.world == Minecraft.getMinecraft().theWorld && INSTANCE.changeTicks > 0) {
             for (int i = 0; i < INSTANCE.changes.tagCount(); i++) {
                 NBTTagCompound change = INSTANCE.changes.getCompoundTagAt(i);
                 if (id.equals(change.getString("Id"))) return change;
@@ -95,7 +103,7 @@ public final class MilitaryReputationHud {
 
     private boolean draws(Minecraft client) {
         return visible && !client.gameSettings.hideGUI && client.currentScreen == null && client.thePlayer != null
-                && client.theWorld == world && factions.tagCount() != 0 && !showcase;
+                && client.theWorld == world && factions.tagCount() != 0 && !showcase && !ResourceHud.playerListVisible(client);
     }
 
     private void update(World current, NBTTagCompound snapshot) {
@@ -103,13 +111,29 @@ public final class MilitaryReputationHud {
         if (world != current) {
             changes = new NBTTagList();
             changeTicks = 0;
+            movements.clear();
         }
         if (snapshot.hasKey("Changes", 9)) {
-            changes = snapshot.getTagList("Changes", 10);
+            mergeChanges(snapshot.getTagList("Changes", 10));
             changeTicks = CHANGE_TICKS;
         }
+        NBTTagList incoming = snapshot.getTagList("Factions", 10);
+        if (world == current) {
+            for (int row = 0; row < incoming.tagCount(); row++) {
+                NBTTagCompound faction = incoming.getCompoundTagAt(row);
+                String id = faction.getString("Id");
+                int previousIndex = find(id);
+                if (previousIndex < 0) continue;
+                int previous = factions.getCompoundTagAt(previousIndex).getInteger("Reputation");
+                int score = faction.getInteger("Reputation");
+                if (previous != score) {
+                    double start = marker(id, previous, 0);
+                    movements.put(id, new Movement(start, marker(score), clock));
+                }
+            }
+        }
         world = current;
-        factions = snapshot.getTagList("Factions", 10);
+        factions = incoming;
         allegiance = snapshot.getString("Allegiance");
         settlement = snapshot.getString("SettlementType");
         settlementName = snapshot.getString("SettlementName");
@@ -118,6 +142,32 @@ public final class MilitaryReputationHud {
         EventRenderPlatoonInfo.updateAllegiance(current, allegiance);
         int saved = find(selected.isEmpty() ? allegiance : selected);
         index = Math.max(0, saved);
+    }
+
+    private void mergeChanges(NBTTagList incoming) {
+        Map<String, NBTTagCompound> combined = new LinkedHashMap<>();
+        accumulate(combined, incoming);
+        if (changeTicks > 0) accumulate(combined, changes);
+        changes = new NBTTagList();
+        for (NBTTagCompound entry : combined.values()) {
+            if (entry.getInteger("Delta") != 0) changes.appendTag(entry);
+        }
+    }
+
+    private static void accumulate(Map<String, NBTTagCompound> combined, NBTTagList batch) {
+        for (int i = 0; i < batch.tagCount(); i++) {
+            NBTTagCompound entry = batch.getCompoundTagAt(i);
+            String id = entry.getString("Id");
+            NBTTagCompound existing = combined.get(id);
+            if (existing == null) {
+                combined.put(id, (NBTTagCompound)entry.copy());
+                continue;
+            }
+            existing.setInteger("Delta", existing.getInteger("Delta") + entry.getInteger("Delta"));
+            if (!existing.getString("Reason").equals(entry.getString("Reason"))) {
+                existing.setString("Reason", "gvc.hud.alignment.recent_activity");
+            }
+        }
     }
 
     private int find(String id) {
@@ -130,6 +180,8 @@ public final class MilitaryReputationHud {
     @SubscribeEvent
     public void tick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
+        clock++;
+        if (!movements.isEmpty()) movements.values().removeIf(movement -> clock - movement.started >= ANIMATION_TICKS);
         if (changeTicks > 0) changeTicks--;
         Minecraft client = Minecraft.getMinecraft();
         int step = 0;
@@ -186,7 +238,7 @@ public final class MilitaryReputationHud {
         GL11.glTranslatef(x, y, 0);
         GL11.glScalef(scale, scale, 1);
         try {
-            drawPlate(client, factions.getCompoundTagAt(index), rows);
+            drawPlate(client, factions.getCompoundTagAt(index), rows, event.partialTicks);
         } finally {
             GL11.glPopMatrix();
         }
@@ -214,12 +266,11 @@ public final class MilitaryReputationHud {
                 x + 7 + Math.max(1, (width - 13) * progress / 100), y + 49, 0xFFD7B36F);
     }
 
-    private void drawPlate(Minecraft client, NBTTagCompound faction, int rows) {
+    private void drawPlate(Minecraft client, NBTTagCompound faction, int rows, float partialTicks) {
         FontRenderer font = client.fontRenderer;
         int score = faction.getInteger("Reputation");
         String value = (score > 0 ? "+" : "") + score;
-        double travel = Math.min(1, Math.log1p(Math.abs((double)score)) / METER_LOG_LIMIT);
-        double marker = WIDTH / 2.0 + Integer.signum(score) * travel * (WIDTH / 2 - INSET - 2);
+        double marker = marker(faction.getString("Id"), score, partialTicks);
         int alpha = Math.min(255, changeTicks * 15);
         int noticeY = HEIGHT + 2 - Math.max(0, 2 - (CHANGE_TICKS - changeTicks));
         drawTextures(client, marker, noticeY, rows, alpha);
@@ -257,6 +308,30 @@ public final class MilitaryReputationHud {
 
     private static int standingColor(int score) {
         return score < 0 ? NEGATIVE : score > 0 ? POSITIVE : NEUTRAL;
+    }
+
+    private double marker(String id, int score, float partialTicks) {
+        Movement movement = movements.get(id);
+        if (movement == null) return marker(score);
+        double time = Math.min(1, (clock - movement.started + partialTicks) / ANIMATION_TICKS);
+        double eased = time * time * (3 - 2 * time);
+        return movement.from + (movement.to - movement.from) * eased;
+    }
+
+    private static double marker(int score) {
+        double travel = Math.min(1, Math.log1p(Math.abs((double)score)) / METER_LOG_LIMIT);
+        return WIDTH / 2.0 + Integer.signum(score) * travel * (WIDTH / 2 - INSET - 2);
+    }
+
+    private static final class Movement {
+        final double from, to;
+        final long started;
+
+        Movement(double from, double to, long started) {
+            this.from = from;
+            this.to = to;
+            this.started = started;
+        }
     }
 
     private static void drawTextures(Minecraft client, double marker, int noticeY, int rows, int alpha) {

@@ -1,6 +1,7 @@
 package hmggvcmob.military.client;
 
 import hmggvcmob.military.EntityCivilian;
+import hmggvcmob.render.NpcPoseRender;
 import net.minecraft.client.model.ModelBiped;
 import net.minecraft.client.model.ModelRenderer;
 import net.minecraft.client.renderer.entity.RenderLiving;
@@ -31,6 +32,11 @@ public final class RenderCivilian extends RenderLiving {
         GL11.glScalef(scale, scale, scale);
     }
 
+    @Override protected void rotateCorpse(EntityLivingBase entity, float age, float yaw, float partialTick) {
+        super.rotateCorpse(entity, age, yaw, partialTick);
+        NpcPoseRender.rotate(entity);
+    }
+
     @Override protected ResourceLocation getEntityTexture(Entity entity) {
         NpcTextures textures = NpcTextures.INSTANCE;
         return textures.texture(textures.resident((EntityCivilian)entity));
@@ -43,6 +49,11 @@ public final class RenderCivilian extends RenderLiving {
         AdultModel(boolean slim) {
             super(0, 0, NpcClothing.WIDTH, NpcClothing.HEIGHT);
             clothes = new NpcClothing(this, false, slim);
+        }
+
+        @Override public void setRotationAngles(float time, float stride, float age, float yaw, float pitch, float scale, Entity entity) {
+            super.setRotationAngles(time, stride, age, yaw, pitch, scale, entity);
+            NpcPoseRender.animate(this, entity, time, stride, false);
         }
 
         @Override public void render(Entity entity, float time, float stride, float age, float yaw, float pitch, float scale) {
@@ -99,6 +110,7 @@ public final class RenderCivilian extends RenderLiving {
             bipedRightLeg.rotationPointY = bipedLeftLeg.rotationPointY = 16;
             bipedRightArm.rotationPointX = -4.5F;
             bipedLeftArm.rotationPointX = 4.5F;
+            NpcPoseRender.animate(this, entity, time, stride, false);
         }
     }
 }

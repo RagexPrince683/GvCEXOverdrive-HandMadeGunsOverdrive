@@ -16,6 +16,25 @@ public class EntityBodyHelper_modified
         this.theLiving = p_i1611_1_;
     }
 
+    public void updateInfantry(float movementYaw, float stride) {
+        double dx = theLiving.posX - theLiving.prevPosX;
+        double dz = theLiving.posZ - theLiving.prevPosZ;
+        double distance = dx * dx + dz * dz;
+        boolean moving = distance > .0016 && distance < 16;
+        float body = theLiving.renderYawOffset;
+        if (moving) {
+            // Vanilla substitutes rotationYaw for displacement during swings.
+            body = stride > 0 && theLiving.swingProgress <= 0 ? movementYaw
+                    : (float)Math.toDegrees(Math.atan2(-dx, dz));
+        }
+        float headTurn = MathHelper.wrapAngleTo180_float(theLiving.rotationYawHead - body);
+        // Allow rear contacts to turn the torso without changing the aim direction.
+        body += headTurn - MathHelper.clamp_float(headTurn, -65, 65);
+        float delta = MathHelper.wrapAngleTo180_float(body - theLiving.renderYawOffset);
+        float limit = moving ? 24 : 9;
+        theLiving.renderYawOffset += MathHelper.clamp_float(delta, -limit, limit);
+    }
+
     public void func_75664_a()
     {
         {

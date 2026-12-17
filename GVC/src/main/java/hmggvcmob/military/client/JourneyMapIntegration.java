@@ -37,7 +37,6 @@ public final class JourneyMapIntegration {
     private static final String OWNER = GVCMobPlus.modid;
     private static final String API = "journeymap.api.v2.";
     private static JourneyMapIntegration instance;
-    private final Map<String, ResourceLocation> icons = new HashMap<>();
     private Bridge bridge;
     private LegacyMarkers legacy;
     private WorldClient world;
@@ -106,9 +105,10 @@ public final class JourneyMapIntegration {
             EntityMilitaryUnit unit = (EntityMilitaryUnit)entity;
             String faction = unit.faction();
             if (faction.isEmpty()) return;
-            ResourceLocation image = icons.computeIfAbsent(faction, id -> FactionInsignia.map(MilitaryRelations.insignia(id)));
+            NBTTagCompound profile = MilitaryReputationHud.profile(faction);
+            ResourceLocation image = FactionInsignia.map(profile.hasKey("Insignia") ? profile.getString("Insignia") : MilitaryRelations.insignia(faction));
             bridge.entityIcon.invoke(wrapped, image);
-            bridge.entityColor.invoke(wrapped, MilitaryRelations.color(faction));
+            bridge.entityColor.invoke(wrapped, profile.hasKey("Color") ? profile.getInteger("Color") : MilitaryRelations.color(faction));
         } catch (ReflectiveOperationException failure) {
             if (radar) FMLLog.warning("[GVC map] JourneyMap radar callback failed: %s", failure.toString());
             radar = false;
@@ -295,7 +295,7 @@ public final class JourneyMapIntegration {
         final Object api;
         final Constructor<?> point, polygon, shape, regionOverlay, markerOverlay, mapImage;
         final Method show, remove, removeAll, dimension, title, group, activeUis;
-        final Method fill, stroke, fillOpacity, strokeOpacity, imageWidth, imageHeight, centerAnchors;
+        final Method fill, stroke, fillOpacity, strokeOpacity, imageWidth, imageHeight, centerAnchors, anchorX;
         final Method wrappedEntity, entityRef, entityIcon, entityColor;
         final Method uiState, pointX, pointZ;
         final java.lang.reflect.Field mapActive, mapCenter, mapDimension;
@@ -340,6 +340,7 @@ public final class JourneyMapIntegration {
             imageWidth = image.getMethod("setDisplayWidth", double.class);
             imageHeight = image.getMethod("setDisplayHeight", double.class);
             centerAnchors = image.getMethod("centerAnchors");
+            anchorX = image.getMethod("setAnchorX", double.class);
             Class<?> entity = type("client.entity.WrappedEntity");
             wrappedEntity = type("client.event.EntityRadarUpdateEvent").getMethod("getWrappedEntity");
             entityRef = entity.getMethod("getEntityRef");
@@ -388,10 +389,12 @@ public final class JourneyMapIntegration {
         }
 
         Object marker(int dim, int x, int y, int z, NBTTagCompound site) throws ReflectiveOperationException, java.io.IOException {
-            Object image = mapImage.newInstance(AtlasSymbol.of(site).image(site));
-            imageWidth.invoke(image, 17D);
+            BufferedImage pixels = AtlasSymbol.of(site).image(site);
+            Object image = mapImage.newInstance(pixels);
+            imageWidth.invoke(image, pixels.getWidth() * .85D);
             imageHeight.invoke(image, 17D);
             centerAnchors.invoke(image);
+            anchorX.invoke(image, 8.5D);
             Object marker = markerOverlay.newInstance(OWNER, point.newInstance(x, y, z), image);
             dimension.invoke(marker, dim);
             title.invoke(marker, markerTitle(site));

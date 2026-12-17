@@ -66,10 +66,15 @@ final class FieldMenuStyle extends Gui {
             super(id, x, y, width, height, text);
         }
 
+        boolean contains(int x, int y) {
+            return x >= xPosition && x < xPosition + width && y >= yPosition && y < yPosition + height;
+        }
+
+        boolean trims(Minecraft client) { return client.fontRenderer.getStringWidth(displayString) > width - 6; }
+
         @Override public void drawButton(Minecraft client, int mouseX, int mouseY) {
             if (!visible) return;
-            boolean hover = enabled && mouseX >= xPosition && mouseX < xPosition + width
-                    && mouseY >= yPosition && mouseY < yPosition + height;
+            boolean hover = enabled && contains(mouseX, mouseY);
             drawRect(xPosition, yPosition + 1, xPosition + width, yPosition + height, 0xFF111311);
             drawRect(xPosition + 1, yPosition + 1, xPosition + width - 1, yPosition + height - 1,
                     selected ? 0xFF535343 : hover ? 0xFF484D41 : 0xFF333731);

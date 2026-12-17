@@ -20,6 +20,7 @@ import hmggvcmob.military.client.ArmyCommandScreen;
 import hmggvcmob.military.MilitaryNetwork;
 import hmggvcmob.military.client.MilitaryFieldManual;
 import hmggvcmob.military.client.MilitaryScreen;
+import hmggvcmob.military.client.MerchantScreen;
 import hmggvcmob.military.client.RenderMilitaryUnit;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.nbt.NBTTagCompound;
@@ -46,7 +47,7 @@ public class ClientProxyGVCM extends CommonSideProxyGVCM {
 	@Override
 	public void registerClientEvents() {
 		MinecraftForge.EVENT_BUS.register(new EventRenderPlatoonInfo());
-        MinecraftForge.EVENT_BUS.register(new MilitaryClientEvents());
+        MilitaryClientEvents.register();
         MinecraftForge.EVENT_BUS.register(new hmggvcmob.military.client.QuestMarkers());
         ArmyCommandScreen.register();
         hmggvcmob.military.client.TerritoryAtlasScreen.register();
@@ -69,6 +70,14 @@ public class ClientProxyGVCM extends CommonSideProxyGVCM {
         }
         scheduleClientPacket(world -> {
             Minecraft client = Minecraft.getMinecraft();
+            if (window == MilitaryNetwork.TITLES_WINDOW) {
+                hmggvcmob.military.client.TitlesScreen.receive(client, snapshot);
+                return;
+            }
+            if (window == MilitaryNetwork.RESOURCES_WINDOW) {
+                hmggvcmob.military.client.ResourceHud.receive(world, snapshot);
+                return;
+            }
             if (window == MilitaryNetwork.SIEGE_WINDOW) {
                 hmggvcmob.military.client.MilitaryReputationHud.acceptSiege(world, snapshot);
                 return;
@@ -79,6 +88,10 @@ public class ClientProxyGVCM extends CommonSideProxyGVCM {
             }
             if (window == MilitaryNetwork.FACTION_WINDOW) {
                 hmggvcmob.military.client.FactionOfficeScreen.receive(client, snapshot);
+                return;
+            }
+            if (window == MilitaryNetwork.FACTION_OVERVIEW_WINDOW) {
+                hmggvcmob.military.client.FactionOverviewScreen.receive(client, snapshot);
                 return;
             }
             if (window == MilitaryNetwork.ATLAS_WINDOW) {
@@ -92,6 +105,8 @@ public class ClientProxyGVCM extends CommonSideProxyGVCM {
             if (ArmyCommandScreen.snapshot(window, snapshot)) return;
             if (client.currentScreen instanceof MilitaryScreen) {
                 ((MilitaryScreen) client.currentScreen).applySnapshot(window, snapshot);
+            } else if (client.currentScreen instanceof MerchantScreen) {
+                ((MerchantScreen) client.currentScreen).applySnapshot(window, snapshot);
             }
         });
     }

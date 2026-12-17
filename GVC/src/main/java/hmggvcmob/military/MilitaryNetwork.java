@@ -24,12 +24,14 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class MilitaryNetwork {
     public static final int OPEN = 0, ROSTER = 1, WITHDRAW = 2, DEPOSIT_COINS = 3, DEPOSIT_FOOD = 4,
             TAB = 5, ALL_COINS = 6, HIRE = 7, GROUP_EDIT = 8, GROUP_FILTER = 9,
-            COMMAND_MENU = 10, COMMAND_ORDER = 11, PLEDGE = 12, CAPTURE = 13, TRADE_QUERY = 14, TRADE = 15,
+            COMMAND_MENU = 10, COMMAND_ORDER = 11, PLEDGE = 12, CAPTURE = 13, TRADE = 15,
             QUEST = 16, COMMAND_SUPPORT_MENU = 17, ATLAS_REFRESH = 18, ATLAS_SITE = 19, ATLAS_OPEN = 20, ATLAS_RENOUNCE = 21,
             CASUALTIES = 22, ATLAS_TRAVEL = 23, ATLAS_PAN = 24, ATLAS_SYNC = 25, FACTION_EDIT = 26, DISMISS_PERSONNEL = 27;
     public static final int COMMAND_MENU_WINDOW = -1, COMMAND_MARKER_WINDOW = -2, MANUAL_WINDOW = -3;
     public static final int ALLEGIANCE_WINDOW = -4, COMMAND_SUPPORT_WINDOW = -5;
     public static final int ATLAS_WINDOW = -6, QUEST_MARKERS_WINDOW = -7, SIEGE_WINDOW = -8, FACTION_WINDOW = -9;
+    public static final int TITLES = 30, TITLES_WINDOW = -11, RESOURCES_WINDOW = -12;
+    public static final int FACTION_OVERVIEW = 31, FACTION_OVERVIEW_WINDOW = -13;
     public static final int MAX_DISMISSAL_SELECTION = 512;
     private static final int DISMISSAL_BYTES = MAX_DISMISSAL_SELECTION * 37 - 1;
     static final int GUI = 21;
@@ -38,6 +40,7 @@ public final class MilitaryNetwork {
     private static final Map<UUID, NBTTagCompound> HUD_SNAPSHOTS = new HashMap<>(), QUEST_MARKERS = new HashMap<>();
 
     private static final Map<UUID, NBTTagCompound> SIEGE_HUD = new HashMap<>();
+    private static final Map<UUID, NBTTagCompound> RESOURCES = new HashMap<>();
 
     private MilitaryNetwork() {}
 
@@ -64,6 +67,20 @@ public final class MilitaryNetwork {
 
     static void updateReputationHud(EntityPlayerMP player, boolean force) {
         updateReputationHud(player, force, null);
+        updateResources(player, force);
+    }
+
+    static void updateResources(EntityPlayerMP player, boolean force) {
+        MilitaryEconomy.Account account = MilitaryEconomy.get().findAccount(player.getUniqueID());
+        NBTTagCompound data = new NBTTagCompound();
+        data.setInteger("Dimension", player.dimension);
+        data.setLong("Treasury", account == null ? 0 : account.currency);
+        data.setLong("Rations", account == null ? 0 : account.food);
+        data.setIntArray("Denominations", MilitaryConfig.denominations);
+        if (force || !data.equals(RESOURCES.get(player.getUniqueID()))) {
+            RESOURCES.put(player.getUniqueID(), data);
+            send(player, RESOURCES_WINDOW, data);
+        }
     }
 
     static void updateReputationHud(EntityPlayerMP player, boolean force, NBTTagList changes) {
@@ -117,6 +134,7 @@ public final class MilitaryNetwork {
         FactionOffice.clearConfirmation(player);
         SIEGE_HUD.remove(player);
         HUD_SNAPSHOTS.remove(player);
+        RESOURCES.remove(player);
         QUEST_MARKERS.remove(player);
     }
 
@@ -126,6 +144,9 @@ public final class MilitaryNetwork {
             EntityPlayerMP player = (EntityPlayerMP) playerEntry;
             Pending batch = PENDING.remove(player.getUniqueID());
             if (batch == null || batch.sender != player || !player.isEntityAlive()) continue;
+            if (batch.titles != null && player.openContainer == player.inventoryContainer) {
+                AlignmentTitles.request(player, batch.titles.value, batch.titles.preset, batch.titles.transaction == 1);
+            }
             if (batch.faction != null && player.openContainer == player.inventoryContainer) {
                 MilitaryEconomy.Account account = MilitaryEconomy.get().account(player.getUniqueID());
                 long now = MilitaryEconomy.now();
@@ -158,6 +179,14 @@ public final class MilitaryNetwork {
                 if (page < 0 || player.openContainer == player.inventoryContainer) TerritoryAtlas.send(player, page, "");
             }
             if (player.openContainer == player.inventoryContainer) {
+                if (batch.overview != null) {
+                    MilitaryEconomy.Account account = MilitaryEconomy.get().account(player.getUniqueID());
+                    long now = MilitaryEconomy.now();
+                    if (now >= account.nextFactionOverview) {
+                        account.nextFactionOverview = now + 4;
+                        FactionOverview.send(player, batch.overview.preset);
+                    }
+                }
                 if (batch.menu != null) {
                     MilitaryEconomy.Account account = MilitaryEconomy.get().account(player.getUniqueID());
                     long now = MilitaryEconomy.now();
@@ -181,7 +210,6 @@ public final class MilitaryNetwork {
                 deliver((MilitaryContainer)player.openContainer, batch.tab);
                 deliver((MilitaryContainer)player.openContainer, batch.roster);
                 deliver((MilitaryContainer)player.openContainer, batch.group);
-                deliver((MilitaryContainer)player.openContainer, batch.trade);
                 deliver((MilitaryContainer)player.openContainer, batch.transaction);
             }
         }
@@ -193,6 +221,7 @@ public final class MilitaryNetwork {
         FactionOffice.clearConfirmations();
         PENDING.clear();
         HUD_SNAPSHOTS.clear();
+        RESOURCES.clear();
         QUEST_MARKERS.clear();
     }
 
@@ -203,17 +232,20 @@ public final class MilitaryNetwork {
     }
 
     private static final class Pending {
+        Request overview;
         final EntityPlayerMP sender;
-        Request open, tab, roster, group, trade, transaction, menu, order, support, atlas, atlasSite, atlasRenounce, travel, faction;
+        Request titles;
+        Request open, tab, roster, group, transaction, menu, order, support, atlas, atlasSite, atlasRenounce, travel, faction;
 
         Pending(EntityPlayerMP sender) { this.sender = sender; }
 
         Pending enqueue(Request request) {
-            if (request.action == OPEN) open = request;
+            if (request.action == FACTION_OVERVIEW) overview = request;
+            else if (request.action == TITLES) titles = request;
+            else if (request.action == OPEN) open = request;
             else if (request.action == TAB) tab = request;
             else if (request.action == ROSTER) roster = request;
             else if (request.action == GROUP_FILTER) group = request;
-            else if (request.action == TRADE_QUERY) trade = request;
             else if (request.action == COMMAND_MENU) menu = request;
             else if (request.action == COMMAND_SUPPORT_MENU) support = request;
             else if (request.action == ATLAS_OPEN || request.action == ATLAS_PAN
@@ -233,9 +265,10 @@ public final class MilitaryNetwork {
 
     private static boolean hasText(int action) {
         return action == HIRE || action == GROUP_EDIT || action == GROUP_FILTER || action == COMMAND_ORDER
-                || action == PLEDGE || action == CAPTURE || action == TRADE_QUERY || action == TRADE || action == QUEST
+                || action == PLEDGE || action == CAPTURE || action == TRADE || action == QUEST
                 || action == COMMAND_SUPPORT_MENU || action == ATLAS_SITE || action == CASUALTIES
-                || action == ATLAS_TRAVEL || action == ATLAS_PAN || action == ATLAS_SYNC || action == FACTION_EDIT;
+                || action == ATLAS_TRAVEL || action == ATLAS_PAN || action == ATLAS_SYNC || action == FACTION_EDIT
+                || action == TITLES || action == FACTION_OVERVIEW;
     }
 
     static void open(EntityPlayerMP player) {
@@ -286,7 +319,12 @@ public final class MilitaryNetwork {
 
     public static final class RequestHandler implements IMessageHandler<Request, IMessage> {
         @Override public IMessage onMessage(Request request, MessageContext context) {
-            if (request.action < OPEN || request.action > DISMISS_PERSONNEL || request.preset.length() > 20000
+            if (request.action < OPEN || request.action > FACTION_OVERVIEW || request.preset.length() > 20000
+                    || request.action == FACTION_OVERVIEW && (request.window != FACTION_OVERVIEW_WINDOW
+                        || !request.preset.isEmpty() && !MilitaryRelations.validId(request.preset))
+                    || request.action == TITLES && (request.window != TITLES_WINDOW || request.value < 0
+                        || request.transaction < 0 || request.transaction > 1 || request.preset.length() > 96
+                        || request.transaction == 0 && !request.preset.isEmpty())
                     || request.action == ATLAS_OPEN && (request.value < 0 || request.value > TerritoryAtlas.SETTLEMENTS_PAGE)
                     || request.action >= ATLAS_REFRESH && request.action <= ATLAS_RENOUNCE && request.window != ATLAS_WINDOW
                     || request.action >= ATLAS_TRAVEL && request.action <= ATLAS_SYNC && request.window != ATLAS_WINDOW
@@ -306,8 +344,8 @@ public final class MilitaryNetwork {
                     || request.action == ATLAS_SITE && (request.preset.length() != 36 || request.value < 0 || request.value > 1)
                     || request.action == COMMAND_SUPPORT_MENU && (request.preset.length() > 36 || request.value < 0 || request.value > 512)
                     || request.action == QUEST && (request.preset.length() != 36 || request.value < 0 || request.value > 2)
-                    || request.action == TRADE_QUERY && request.preset.length() > 64
-                    || request.action == TRADE && request.preset.length() > 20
+                    || request.action == TRADE && (request.window <= 0 || request.value <= 0
+                        || request.preset.length() > MilitaryCommerce.BATCH_PAYLOAD_LIMIT)
                     || request.action == HIRE && !MilitaryRelations.validId(request.preset) && !MilitaryVehicles.isCrewOffer(request.preset)
                     || request.action == PLEDGE && !request.preset.isEmpty() && !MilitaryRelations.validId(request.preset)
                     || request.action == COMMAND_ORDER && (request.value < 0 || request.value >= ArmyOrders.Order.values().length
@@ -331,7 +369,7 @@ public final class MilitaryNetwork {
         }
         @Override public void fromBytes(ByteBuf buffer) {
             window = buffer.readInt();
-            if (window != ATLAS_WINDOW && window != FACTION_WINDOW) {
+            if (window != ATLAS_WINDOW && window != FACTION_WINDOW && window != FACTION_OVERVIEW_WINDOW) {
                 data = ByteBufUtils.readTag(buffer);
                 return;
             }
@@ -350,7 +388,7 @@ public final class MilitaryNetwork {
         }
         @Override public void toBytes(ByteBuf buffer) {
             buffer.writeInt(window);
-            if (window != ATLAS_WINDOW && window != FACTION_WINDOW) {
+            if (window != ATLAS_WINDOW && window != FACTION_WINDOW && window != FACTION_OVERVIEW_WINDOW) {
                 ByteBufUtils.writeTag(buffer, data);
                 return;
             }

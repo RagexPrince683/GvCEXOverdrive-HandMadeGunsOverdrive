@@ -71,6 +71,8 @@ The ray intentionally does not include Combatives' rendered camera shake, bob, l
 
 This integration is reflected and cached on the common side. If Combatives is absent, its class or method shape is incompatible, or invocation fails, HMG uses its legacy `getEyeHeight()` and `GunsUtils.getLook()` aim inputs. Placed guns, connected turrets, vehicles, NPCs, and unrelated `GunsUtils.getLook()` callers do not consume this optional ray.
 
+GVCO has a separate NPC navigation integration for Combatives. When installed on the server, the navigation planner can use Combatives' low geometry for deep water and traversable crawlspaces. GVCO synchronizes the NPC pose through entity metadata and applies the corresponding collision and eye height. Standing-size wading and swimming remain available in standalone GVCO. The NPC integration supports standing, swimming and crawling.
+
 HMG firearm projectile heading and velocity setters derive initial yaw/pitch from the completed velocity,
 after spread and any inherited shooter motion: yaw is `-atan2(motionX, motionZ)`
 and pitch is `-atan2(motionY, horizontalSpeed)`, in degrees. Native HMG and

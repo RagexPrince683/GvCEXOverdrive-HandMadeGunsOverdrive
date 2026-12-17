@@ -1,14 +1,14 @@
 package hmggvcmob.military;
 
 import hmggvcmob.world.WorldSavedData_Flag;
-import hmggvcmob.entity.util.MoveToPositionMng;
+import hmggvcmob.entity.navigation.NpcPathNavigate;
+import hmggvcmob.entity.navigation.NpcTraversal;
 import net.minecraft.pathfinding.PathEntity;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityCreature;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
-import net.minecraft.entity.ai.EntityAISwimming;
 import net.minecraft.entity.ai.EntityAIWatchClosest;
 import net.minecraft.entity.monster.IMob;
 import net.minecraft.entity.player.EntityPlayer;
@@ -32,13 +32,13 @@ public final class EntityCivilian extends EntityCreature {
     public EntityCivilian(World world) {
         super(world);
         setSize(.58F, 1.78F);
-        getNavigator().setAvoidsWater(true);
-        tasks.addTask(0, new EntityAISwimming(this));
+        NpcPathNavigate.install(this);
         tasks.addTask(1, new EntityAIWatchClosest(this, EntityPlayer.class, 5F));
     }
 
     @Override protected void entityInit() {
         super.entityInit();
+        NpcTraversal.register(this);
         dataWatcher.addObject(24, "");
         dataWatcher.addObject(25, 0);
         dataWatcher.addObject(26, "resident");
@@ -57,7 +57,11 @@ public final class EntityCivilian extends EntityCreature {
     @Override public boolean canPickUpLoot() { return false; }
     @Override public boolean attackEntityAsMob(Entity target) { return false; }
     @Override public boolean isChild() { return category() >= 2; }
-    @Override public float getEyeHeight() { return isChild() ? 1.03F : 1.60F; }
+    @Override public float getEyeHeight() { return NpcTraversal.eye(this, isChild() ? 1.03F : 1.60F); }
+
+    @Override public boolean handleWaterMovement() {
+        return NpcTraversal.low(this) ? (inWater = NpcTraversal.probeLowWater(this)) : super.handleWaterMovement();
+    }
 
     public String faction() { return dataWatcher.getWatchableObjectString(24); }
     public int category() { return dataWatcher.getWatchableObjectInt(25) & 3; }
@@ -130,7 +134,7 @@ public final class EntityCivilian extends EntityCreature {
     private void resize() {
         float size = isChild() ? .44F : .58F;
         float height = isChild() ? 1.31F : 1.78F;
-        if (width != size || this.height != height) setSize(size, height);
+        ((NpcPathNavigate)getNavigator()).dimensions(size, height);
     }
 
     @Override public boolean interact(EntityPlayer player) {
@@ -181,12 +185,6 @@ public final class EntityCivilian extends EntityCreature {
     boolean inDanger() { return ticksExisted < dangerUntil; }
 
     private void moveAround(Occupation post) {
-        PathEntity pathInUse = getNavigator().getPath();
-        if (pathInUse != null && !pathInUse.isFinished() && MoveToPositionMng.unsafeSegment(this, pathInUse.getPosition(this))) {
-            getNavigator().clearPathEntity();
-            getMoveHelper().setMoveTo(posX, boundingBox.minY, posZ, 0);
-            nextMove = ticksExisted;
-        }
         Entity threat = nearestThreat();
         if (threat != null) dangerUntil = ticksExisted + 100;
         boolean night = !worldObj.isDaytime();
@@ -201,12 +199,11 @@ public final class EntityCivilian extends EntityCreature {
         ChunkCoordinates spot = destination(hiding ? post.civilianShelters : post.civilianActivities, threat, hiding);
         if (spot == null && hiding && threat != null) spot = destination(post.civilianActivities, threat, false);
         if (spot == null) spot = nearbyDestination(post, x, y, z, threat, hiding && threat == null);
-        if (spot == null || !worldObj.checkChunksExist(Math.min(x, spot.posX) - 10, y - 4, Math.min(z, spot.posZ) - 10,
-                Math.max(x, spot.posX) + 10, y + 5, Math.max(z, spot.posZ) + 10)) {
+        if (spot == null) {
             if (hiding) getNavigator().clearPathEntity();
             return;
         }
-        PathEntity path = MoveToPositionMng.safePath(this, spot.posX, spot.posY, spot.posZ, 16);
+        PathEntity path = ((NpcPathNavigate)getNavigator()).plan(spot.posX, spot.posY, spot.posZ, 16);
         getNavigator().setPath(path, threat == null ? .72 : 1.25);
     }
 
@@ -270,11 +267,12 @@ public final class EntityCivilian extends EntityCreature {
     }
 
     private boolean safe(int x, int y, int z, boolean shelter) {
-        return CivilianPopulation.standing(worldObj, x, y, z) && (!shelter || !worldObj.canBlockSeeTheSky(x, y, z));
+        return ((NpcPathNavigate)getNavigator()).standing(x, y, z) != null && (!shelter || !worldObj.canBlockSeeTheSky(x, y, z));
     }
 
     @Override public void writeEntityToNBT(NBTTagCompound tag) {
         super.writeEntityToNBT(tag);
+        NpcTraversal.write(this, tag);
         if (placedFromEgg) tag.setBoolean("PlacedFromEgg", true);
         if (settlement != null) tag.setString("Settlement", settlement.toString());
         tag.setInteger("CivilianSlot", slot);
@@ -296,6 +294,7 @@ public final class EntityCivilian extends EntityCreature {
         dataWatcher.updateObject(26, tag.getString("Occupation"));
         dataWatcher.updateObject(27, tag.getInteger(NpcAppearance.TAG));
         resize();
+        NpcTraversal.read(this, tag);
     }
 
     @Override protected String getLivingSound() { return NpcVoice.IDLE; }

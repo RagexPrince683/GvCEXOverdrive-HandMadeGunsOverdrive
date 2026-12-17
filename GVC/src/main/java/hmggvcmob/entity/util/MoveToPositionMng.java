@@ -1,6 +1,7 @@
 package hmggvcmob.entity.util;
 
 import hmggvcmob.ai.BattlefieldWithdrawal;
+import hmggvcmob.entity.navigation.NpcPathNavigate;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.Entity;
 import net.minecraft.block.Block;
@@ -123,6 +124,9 @@ public class MoveToPositionMng {
     }
 
     public static PathEntity safePath(EntityLiving entity, int x, int y, int z, int range) {
+        if (entity.getNavigator() instanceof NpcPathNavigate) {
+            return ((NpcPathNavigate)entity.getNavigator()).plan(x, y, z, range);
+        }
         World world = entity.worldObj;
         int margin = range + 8;
         int sx = MathHelper.floor_double(entity.posX), sy = MathHelper.floor_double(entity.boundingBox.minY);
@@ -147,6 +151,7 @@ public class MoveToPositionMng {
     }
 
     public static boolean unsafeSegment(EntityLiving entity, Vec3 next) {
+        if (entity.getNavigator() instanceof NpcPathNavigate) return ((NpcPathNavigate)entity.getNavigator()).hazardous(next);
         World world = entity.worldObj;
         if (next == null) return false;
         double dx = next.xCoord - entity.posX, dz = next.zCoord - entity.posZ;
@@ -179,16 +184,19 @@ public class MoveToPositionMng {
                     || Math.hypot(x + .5 - anchor.x, z + .5 - anchor.z) > outer) continue;
             for (int step = 0; step <= vertical * 2; step++) {
                 int y = MathHelper.floor_double(anchor.y) + (step + 1) / 2 * (step % 2 == 0 ? -1 : 1);
-                if (!standing(unit, x, y, z)) continue;
-                if (unit.getDistanceSq(x + .5, y, z + .5) < 1.6) continue;
+                Vec3 footing = unit.getNavigator() instanceof NpcPathNavigate
+                        ? ((NpcPathNavigate)unit.getNavigator()).standing(x, y, z)
+                        : standing(unit, x, y, z) ? Vec3.createVectorHelper(x + .5, y, z + .5) : null;
+                if (footing == null || unit.getDistanceSq(footing.xCoord, footing.yCoord, footing.zCoord) < 1.6) continue;
                 if (vertical == 0 && !supportedWalk(unit, x + .5, y, z + .5)) continue;
-                return new Vector3d(x + .5, y, z + .5);
+                return new Vector3d(footing.xCoord, footing.yCoord, footing.zCoord);
             }
         }
         return null;
     }
 
     private static boolean standing(EntityLiving unit, int x, int y, int z) {
+        if (unit.getNavigator() instanceof NpcPathNavigate) return ((NpcPathNavigate)unit.getNavigator()).standing(x, y, z) != null;
         World world = unit.worldObj;
         if (y < 1 || y + 2 >= world.getActualHeight() || !world.getChunkProvider().chunkExists(x >> 4, z >> 4)) return false;
         if (!world.isSideSolid(x, y - 1, z, net.minecraftforge.common.util.ForgeDirection.UP)
@@ -247,7 +255,7 @@ public class MoveToPositionMng {
             nextSearch = tick;
         }
         boolean following = ownedPath != null && navigator.getPath() == ownedPath && !navigator.noPath();
-        if (following && unsafeSegment(entity, ownedPath.getPosition(entity))) {
+        if (following && !(navigator instanceof NpcPathNavigate) && unsafeSegment(entity, ownedPath.getPosition(entity))) {
             // Vanilla can skip waypoints after a block changes or take a shortcut across a non-solid hazard.
             clearOwnedPath();
             entity.getMoveHelper().setMoveTo(entity.posX, entity.boundingBox.minY, entity.posZ, 0);

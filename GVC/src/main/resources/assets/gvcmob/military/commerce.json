@@ -6,6 +6,10 @@
   "discountCap": 30,
   "saleBonus": 20,
   "restockTicks": 12000,
+  "rotatingStock": true,
+  "rotationRestocks": 3,
+  "assortmentSize": 24,
+  "specialOfferChance": 35,
   "blacklist": [],
   "roles": {
     "quartermaster": {
@@ -16,7 +20,8 @@
         "equipment",
         "supplies",
         "resources"
-      ]
+      ],
+      "liquidity": 650
     },
     "contract": {
       "categories": [
@@ -27,7 +32,8 @@
         "supplies",
         "resources"
       ],
-      "price": 105
+      "price": 105,
+      "liquidity": 900
     },
     "weapons": {
       "categories": [
@@ -36,7 +42,9 @@
         "attachments",
         "equipment"
       ],
-      "price": 98
+      "price": 98,
+      "assortmentPercent": 85,
+      "liquidity": 500
     },
     "ammunition": {
       "categories": [
@@ -44,21 +52,36 @@
         "attachments",
         "supplies"
       ],
-      "price": 95
+      "price": 95,
+      "assortmentPercent": 80,
+      "liquidity": 250
     },
     "resources": {
       "categories": [
         "resources",
         "supplies"
       ],
-      "price": 97
+      "price": 97,
+      "assortmentPercent": 70,
+      "liquidity": 600
     },
     "general": {
       "categories": [
         "resources",
         "supplies",
         "equipment"
-      ]
+      ],
+      "assortmentPercent": 75,
+      "liquidity": 350
+    },
+    "vehicles": {
+      "categories": ["equipment"],
+      "liquidity": 1200
+    },
+    "specialist": {
+      "categories": ["firearms", "attachments", "equipment"],
+      "price": 110,
+      "liquidity": 650
     },
     "recruitment": {
       "recruit": true

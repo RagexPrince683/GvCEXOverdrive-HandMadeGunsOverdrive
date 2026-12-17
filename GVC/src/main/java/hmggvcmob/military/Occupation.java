@@ -590,6 +590,7 @@ public final class Occupation extends CampObjAndPos {
         UUID entity;
         long nextTrader, retry, commerceEpoch = Long.MIN_VALUE, liquidityUsed;
         final Map<String, Integer> stockUsed = new LinkedHashMap<>();
+        MilitaryCommerce.Assortment assortment;
 
         TraderLocation(String key, String role) {
             this.key = key;

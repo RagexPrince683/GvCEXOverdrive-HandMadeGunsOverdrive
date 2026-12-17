@@ -20,10 +20,12 @@ import java.util.Objects;
 import java.util.UUID;
 
 public final class MilitaryContainer extends Container {
+    public static final int MAX_TRADE_LINES = MilitaryCommerce.MAX_BATCH_LINES;
     public static final int VISIBLE_ROWS = 6;
     public static final int MAX_ROSTER_ROWS = 24;
     public static final int TREASURY = 2, SUPPLIES = 3, FACTIONS = 4;
-    public static final int JOURNAL = 5, RECRUIT = 10, BUY = 11, SELL = 12, ALLEGIANCE = 13, CONTRACTS = 14;
+    public static final int VEHICLES = 6;
+    public static final int JOURNAL = 5, RECRUIT = 10, BUY = 11, ALLEGIANCE = 13, CONTRACTS = 14;
     private final EntityPlayer owner;
     private final int traderId;
     final InventoryBasic deposit = new InventoryBasic("Military deposits", false, 2);
@@ -34,14 +36,15 @@ public final class MilitaryContainer extends Container {
     private String groupFilter = MilitaryGroups.ALL;
     private NBTTagCompound settlement = new NBTTagCompound();
     private long settlementCheck = -1;
+    private NBTTagCompound vehiclePage = new NBTTagCompound();
+    private long vehicleCheck = -1;
     private boolean sentCooldown;
     private ItemStack lastCurrency, lastFood;
     private String result = "";
-    private int tradeOffset, tradeCategory, quote, tradePage = MilitaryCommerce.PAGE, rosterRows = VISIBLE_ROWS;
-    private String tradeQuery = "";
+    private int tradeRevision, rosterRows = VISIBLE_ROWS;
     private long tradeCheck = -1;
     private int tradeState;
-    private final Map<String, MilitaryCommerce.Bid> bids = new LinkedHashMap<>();
+    private MilitaryCommerce.Quote tradeQuote;
     private final Map<String, MilitaryQuests.Contract> questOffers = new LinkedHashMap<>();
 
     public MilitaryContainer(EntityPlayer owner, int traderId) {
@@ -49,6 +52,19 @@ public final class MilitaryContainer extends Container {
         this.traderId = traderId;
         if (isRecruitment()) {
             view = RECRUIT;
+            if (!owner.worldObj.isRemote) {
+                Entity provider = owner.worldObj.getEntityByID(traderId);
+                if (provider instanceof EntityMilitaryTrader) {
+                    Occupation.TraderLocation station = ((EntityMilitaryTrader)provider).location();
+                    if (station != null && (MilitaryCommerce.enabled(station.role, false)
+                            || MilitaryCommerce.enabled(station.role, true))) view = BUY;
+                }
+            }
+            // Vanilla carries the real inventory and its NBT over the open window. The
+            // merchant screen stages sales by slot, and slotClick blocks inventory moves.
+            for (int slot = 0; slot < owner.inventory.mainInventory.length; slot++) {
+                addSlotToContainer(new Slot(owner.inventory, slot, -1024, 0));
+            }
             return;
         }
         addSlotToContainer(new Slot(deposit, 0, 17, 84) {
@@ -142,19 +158,12 @@ public final class MilitaryContainer extends Container {
             if (rows != rosterRows) sentRevision = -1;
             rosterRows = rows;
         } else if (type == MilitaryNetwork.TAB) {
-            int tab = isRecruitment() ? Math.max(RECRUIT, Math.min(CONTRACTS, value)) : Math.max(0, Math.min(JOURNAL, value));
+            int tab = isRecruitment() ? Math.max(RECRUIT, Math.min(CONTRACTS, value)) : Math.max(0, Math.min(VEHICLES, value));
             if (tab != view) {
-                bids.clear();
+                tradeQuote = null;
                 questOffers.clear();
                 view = tab;
             }
-            sentRevision = -1;
-        } else if (type == MilitaryNetwork.TRADE_QUERY && isRecruitment() && (view == BUY || view == SELL)) {
-            tradeOffset = value & 65535;
-            tradeCategory = value >> 16 & 7;
-            int requested = value >> 20 & 127;
-            tradePage = requested == 0 ? MilitaryCommerce.PAGE : Math.min(MilitaryCommerce.MAX_PAGE, requested);
-            tradeQuery = preset;
             sentRevision = -1;
         } else if (type == MilitaryNetwork.GROUP_FILTER && !isRecruitment()) {
             MilitaryEconomy.Account account = MilitaryEconomy.get().account(owner.getUniqueID());
@@ -170,11 +179,10 @@ public final class MilitaryContainer extends Container {
             result = "invalid";
             if (type == MilitaryNetwork.HIRE && isRecruitment()) {
                 result = MilitaryRecruitment.hire(owner, traderId, preset);
-            } else if (type == MilitaryNetwork.TRADE && isRecruitment() && (view == BUY || view == SELL)) {
-                MilitaryCommerce.Bid bid = bids.remove(preset);
+            } else if (type == MilitaryNetwork.TRADE && isRecruitment() && view == BUY) {
                 Entity trader = owner.worldObj.getEntityByID(traderId);
-                result = trader instanceof EntityMilitaryTrader && bid != null && bid.sell == (view == SELL)
-                        ? MilitaryCommerce.transact(owner, (EntityMilitaryTrader)trader, bid, value) : "trade_changed";
+                result = trader instanceof EntityMilitaryTrader
+                        ? MilitaryCommerce.transact(owner, (EntityMilitaryTrader)trader, tradeQuote, value, preset) : "trade_changed";
             } else if (type == MilitaryNetwork.QUEST && (view == JOURNAL || view == CONTRACTS)) {
                 Entity provider = isRecruitment() ? owner.worldObj.getEntityByID(traderId) : null;
                 UUID id = MilitaryEconomy.parseUuid(preset);
@@ -232,12 +240,13 @@ public final class MilitaryContainer extends Container {
         boolean settlementChanged = false;
         boolean tradeChanged = false;
         boolean questView = view == JOURNAL || view == CONTRACTS;
-        boolean tradeView = trader != null && (view == BUY || view == SELL);
+        boolean tradeView = trader != null && view == BUY;
         if ((questView || tradeView) && (tradeCheck < 0 || now >= tradeCheck)) {
             int current;
             if (tradeView) {
                 Occupation.TraderLocation location = trader.location();
-                current = Objects.hash(location.commerceEpoch, location.stockUsed, location.liquidityUsed, MilitaryCommerce.epoch(owner));
+                current = Objects.hash(location.commerceEpoch, location.stockUsed, location.liquidityUsed, MilitaryCommerce.epoch(owner),
+                        MilitaryRelations.personalReputation(owner.getUniqueID(), faction), MilitaryRelations.serviceFaction(owner.getUniqueID()));
             } else current = Long.hashCode(now / 100);
             for (ItemStack stack : owner.inventory.mainInventory) {
                 current = 31 * current + (stack == null ? 0 : Objects.hash(stack.getItem(), stack.getItemDamage(),
@@ -257,17 +266,26 @@ public final class MilitaryContainer extends Container {
         ItemStack food = deposit.getStackInSlot(1);
         long carried = view == TREASURY ? carriedCoins() : 0;
         int selection = offset | filter << 10 | (grouping ? 4096 : 0);
-        if (sentRevision == account.revision && sentRoster == selection && result.isEmpty() && !settlementChanged && !tradeChanged
+        boolean vehicleChanged = false;
+        if (view == VEHICLES && (now >= vehicleCheck || sentRevision != account.revision || sentRoster != selection)) {
+            NBTTagCompound page = MilitaryAssets.vehicles(economy, account, offset, rosterRows);
+            vehicleChanged = !vehiclePage.equals(page);
+            vehiclePage = page;
+            vehicleCheck = now + 20;
+        }
+        if (sentRevision == account.revision && sentRoster == selection && result.isEmpty() && !settlementChanged && !tradeChanged && !vehicleChanged
                 && sentCooldown == cooldown
                 && sentCarried == carried && sentFaction.equals(faction)
                 && ItemStack.areItemStacksEqual(lastCurrency, currency) && ItemStack.areItemStacksEqual(lastFood, food)) return;
 
         long wage = 0, ration = 0;
-        int active = 0, warnings = 0, deployed = 0;
+        int active = 0, warnings = 0, deployed = 0, dismissible = 0;
         for (MilitaryEconomy.Personnel person : account.roster.values()) {
+            EntityMilitaryUnit unit = economy.deployed(person);
+            if (person.dismissible() && MilitaryEconomy.isOutOfArea(owner, unit)) dismissible++;
             if (!person.active()) continue;
             active++;
-            if (economy.loaded(person.id) != null) deployed++;
+            if (unit != null) deployed++;
             wage += person.wage();
             ration += person.ration();
             if (person.missedWage > 0 || person.missedFood > 0) warnings++;
@@ -281,6 +299,7 @@ public final class MilitaryContainer extends Container {
         snapshot.setInteger("Interval", MilitaryConfig.upkeepInterval);
         snapshot.setInteger("Active", active);
         snapshot.setInteger("Deployed", deployed);
+        snapshot.setInteger("Dismissible", dismissible);
         snapshot.setInteger("Limit", MilitaryConfig.playerLimit);
         snapshot.setInteger("Warnings", warnings);
         snapshot.setInteger("View", view);
@@ -304,12 +323,9 @@ public final class MilitaryContainer extends Container {
             snapshot.setBoolean("CanSell", trader != null && MilitaryCommerce.enabled(role, true));
             snapshot.setBoolean("QuestsEnabled", MilitaryQuests.providersEnabled() && MilitaryCommerce.offersQuests(role));
             if (trader != null && view == RECRUIT) writeOffers(snapshot, trader);
-            if (tradeView) {
-                MilitaryCommerce.snapshot(snapshot, owner, trader, view == SELL, tradeCategory, tradeOffset, tradePage, tradeQuery, ++quote, bids);
-                while (bids.size() > 126) bids.remove(bids.keySet().iterator().next());
-            }
+            if (tradeView) tradeQuote = MilitaryCommerce.snapshot(snapshot, owner, trader, ++tradeRevision);
             if (questView) MilitaryQuests.writeJournal(snapshot, owner, entity, questOffers);
-            else MilitaryRelations.writeFactions(snapshot, account.owner);
+            else if (!tradeView) MilitaryRelations.writeFactions(snapshot, account.owner);
         } else if (view == FACTIONS) {
             MilitaryRelations.writeFactions(snapshot, account.owner);
             snapshot.setTag("Settlement", settlement);
@@ -317,6 +333,9 @@ public final class MilitaryContainer extends Container {
             writeGroups(snapshot, economy, account);
             snapshot.setBoolean("AutoClearCasualties", account.autoClearCasualties);
             writeRoster(snapshot, economy, account);
+        } else if (view == VEHICLES) {
+            boundOffset(snapshot, vehiclePage.getInteger("Total"));
+            snapshot.setTag("Rows", vehiclePage.getTagList("Rows", 10));
         } else if (questView) {
             MilitaryQuests.writeJournal(snapshot, owner, null, questOffers);
         }
@@ -394,10 +413,12 @@ public final class MilitaryContainer extends Container {
         for (MilitaryEconomy.Personnel person : personnel) {
             UUID assigned = account.groups.containsKey(person.group) ? person.group : null;
             if (!MilitaryGroups.ALL.equals(groupFilter) && !Objects.equals(group, assigned)) continue;
-            boolean deployed = economy.loaded(person.id) != null;
-            if (filter == 1 && (!person.active() || !deployed) || filter == 2 && (!person.active() || deployed)
+            EntityMilitaryUnit unit = economy.deployed(person);
+            boolean deployed = unit != null;
+            if (filter == 1 && (!person.active() || !deployed)
+                    || filter == 2 && (!person.dismissible() || !MilitaryEconomy.isOutOfArea(owner, unit))
                     || filter == 3 && person.active()) continue;
-            String key = grouping ? person.preset + "|" + person.state + "|" + deployed + "|" + person.assignment
+            String key = grouping ? person.preset + "|" + person.state + "|" + person.missing + "|" + deployed + "|" + person.assignment
                     : person.id.toString();
             RosterEntry row = entries.computeIfAbsent(key, ignored -> new RosterEntry(person, deployed));
             row.count++;
@@ -420,9 +441,16 @@ public final class MilitaryContainer extends Container {
             MilitaryEconomy.Personnel leader = account.roster.get(person.leader);
             if (entry.count == 1 && leader != null && leader != person) row.setString("LeaderName", leader.name);
             UnitPresets.Preset preset = UnitPresets.get(person.preset);
-            if (preset != null) writePreset(row, preset, person.weapon.isEmpty() ? preset.previewWeapon() : UnitPresets.Preset.item(person.weapon));
-            EntityMilitaryUnit unit = economy.loaded(person.id);
-            if (unit != null && entry.count == 1) row.setFloat("CurrentHealth", unit.getHealth());
+            EntityMilitaryUnit unit = economy.deployed(person);
+            if (preset != null) {
+                ItemStack weapon = unit != null && entry.count == 1 ? unit.getEquipmentInSlot(0)
+                        : person.skill == 0 && person.weapon.isEmpty() ? preset.previewWeapon() : UnitPresets.Preset.item(person.weapon);
+                writePreset(row, preset, weapon);
+            }
+            if (entry.count == 1) {
+                row.setBoolean("Dismissible", person.dismissible() && MilitaryEconomy.isOutOfArea(owner, unit));
+                if (unit != null) row.setFloat("CurrentHealth", unit.getHealth());
+            }
             rows.appendTag(row);
         }
         snapshot.setTag("Rows", rows);

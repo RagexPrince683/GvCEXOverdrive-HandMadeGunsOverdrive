@@ -32,6 +32,8 @@ import hmggvcmob.entity.guerrilla.EntityGBase;
 import hmggvcmob.entity.guerrilla.EntityGBases;
 import hmggvcmob.entity.util.EntityAndPos;
 import hmggvcmob.entity.util.MoveToPositionMng;
+import hmggvcmob.entity.navigation.NpcPathNavigate;
+import hmggvcmob.entity.navigation.NpcTraversal;
 import hmggvcmob.entity.util.PlatoonOBJ;
 import littleMaidMobX.LMM_EntityLittleMaid;
 import net.minecraft.block.Block;
@@ -83,9 +85,10 @@ public abstract class EntitySoBases extends EntityCreature implements INpc ,  IF
 
 		this.moveToPositionMng = new MoveToPositionMng(this);
 
+		if (!(this instanceof hmggvcmob.entity.IIRVING)) NpcPathNavigate.install(this);
 		this.getNavigator().setBreakDoors(true);
 		this.getNavigator().setAvoidsWater(true);
-		this.tasks.addTask(0, aiSwimming = new EntityAISwimming(this));
+		if (!(getNavigator() instanceof NpcPathNavigate)) this.tasks.addTask(0, aiSwimming = new EntityAISwimming(this));
 		this.tasks.addTask(1, new hmggvcmob.ai.AIInfantryWithdrawal(this));
 		this.tasks.addTask(2, new AIAttackManager(this));
 		if (!(this instanceof hmggvcmob.entity.IIRVING)) this.tasks.addTask(3, new AIattackOnCollide(this));
@@ -94,8 +97,10 @@ public abstract class EntitySoBases extends EntityCreature implements INpc ,  IF
 //		this.tasks.addTask(3, new AIDriveTank(this, null, worldForPathfind));
 		this.tasks.addTask(6, new EntityAIOpenDoor(this, true));
 		this.tasks.addTask(8, new AIInfantryWander(this, 1.0D));
-		this.tasks.addTask(8, new EntityAIWatchClosest(this, EntityPlayer.class, 8.0F));
-		this.tasks.addTask(8, new EntityAILookIdle(this));
+		if (this instanceof IIRVING) {
+			this.tasks.addTask(8, new EntityAIWatchClosest(this, EntityPlayer.class, 8.0F));
+			this.tasks.addTask(8, new EntityAILookIdle(this));
+		} else this.tasks.addTask(8, new AIInfantryObservation(this));
 		
 	}
 
@@ -103,7 +108,8 @@ public abstract class EntitySoBases extends EntityCreature implements INpc ,  IF
 	{
 		if (this.isAIEnabled())
 		{
-			this.bodyHelper.func_75664_a();
+			if (ridingEntity != null || this instanceof IIRVING) bodyHelper.func_75664_a();
+			else bodyHelper.updateInfantry(p_110146_1_, p_110146_2_);
 			return p_110146_2_;
 		}
 		else
@@ -114,6 +120,7 @@ public abstract class EntitySoBases extends EntityCreature implements INpc ,  IF
 
 	protected void entityInit() {
 		super.entityInit();
+        NpcTraversal.register(this);
         dataWatcher.addObject(NpcAppearance.SERVICE_WATCHER, 0);
         dataWatcher.addObject(FieldAppearance.WATCHER, 0);
 	}
@@ -121,6 +128,7 @@ public abstract class EntitySoBases extends EntityCreature implements INpc ,  IF
     public void readEntityFromNBT(NBTTagCompound p_70037_1_)
     {
         super.readEntityFromNBT(p_70037_1_);
+        NpcTraversal.read(this, p_70037_1_);
         dataWatcher.updateObject(NpcAppearance.SERVICE_WATCHER,
                 p_70037_1_.getInteger(NpcAppearance.TAG));
         dataWatcher.updateObject(FieldAppearance.WATCHER, FieldAppearance.saved(p_70037_1_.getInteger(FieldAppearance.TAG)));
@@ -133,6 +141,8 @@ public abstract class EntitySoBases extends EntityCreature implements INpc ,  IF
     public void writeEntityToNBT(NBTTagCompound p_70014_1_)
     {
         super.writeEntityToNBT(p_70014_1_);
+        NpcTraversal.write(this, p_70014_1_);
+        p_70014_1_.setBoolean("CanPickUpLoot", super.canPickUpLoot());
         p_70014_1_.setInteger(NpcAppearance.TAG,
                 NpcAppearance.serviceContext(this));
         p_70014_1_.setInteger(FieldAppearance.TAG, dataWatcher.getWatchableObjectInt(FieldAppearance.WATCHER));
@@ -232,7 +242,7 @@ public abstract class EntitySoBases extends EntityCreature implements INpc ,  IF
 		else
 		{
 			f1 = this.prevRotationPitch + (this.rotationPitch - this.prevRotationPitch) * p_70676_1_;
-			f2 = this.prevRotationYaw + (this.rotationYaw - this.prevRotationYaw) * p_70676_1_;
+			f2 = this.prevRotationYawHead + (this.rotationYawHead - this.prevRotationYawHead) * p_70676_1_;
 			f3 = MathHelper.cos(-f2 * 0.017453292F - (float)Math.PI);
 			f4 = MathHelper.sin(-f2 * 0.017453292F - (float)Math.PI);
 			float f5 = -MathHelper.cos(-f1 * 0.017453292F);
@@ -352,6 +362,8 @@ public abstract class EntitySoBases extends EntityCreature implements INpc ,  IF
 			} else {
 				this.getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(movespeed);
 			}
+		} else if (NpcTraversal.swimming(this)) {
+			this.getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(movespeed);
 		}
 		if(ridingEntity instanceof PlacedGunEntity){
 			if(this.getEntityData().getBoolean("HMGisUsingItem")){
@@ -372,6 +384,7 @@ public abstract class EntitySoBases extends EntityCreature implements INpc ,  IF
 
 	public void onLivingUpdate()
 	{
+        NpcTraversal.updateDimensions(this);
         NpcAppearance.initializeService(this);
 		this.updateArmSwingProgress();
 		float f = this.getBrightness(1.0F);
@@ -383,6 +396,20 @@ public abstract class EntitySoBases extends EntityCreature implements INpc ,  IF
 		
 		super.onLivingUpdate();
 	}
+
+    @Override public float getEyeHeight() { return NpcTraversal.eye(this, super.getEyeHeight()); }
+
+    @Override public ItemStack getHeldItem() {
+        // Equipment slot zero remains the sole owner of the stack while the active hand is empty.
+        // The synchronized pose gates the hand for combat, item ticking and both renderers.
+        return NpcTraversal.swimming(this) ? null : super.getHeldItem();
+    }
+
+    @Override public boolean canPickUpLoot() { return !NpcTraversal.swimming(this) && super.canPickUpLoot(); }
+
+    @Override public boolean handleWaterMovement() {
+        return NpcTraversal.low(this) ? (inWater = NpcTraversal.probeLowWater(this)) : super.handleWaterMovement();
+    }
 	
 	protected void updateAITasks()
 	{

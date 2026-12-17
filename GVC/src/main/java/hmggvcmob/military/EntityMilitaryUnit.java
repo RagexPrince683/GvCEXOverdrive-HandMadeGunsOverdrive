@@ -26,7 +26,8 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     private static final int GROUND_OPERATOR = 28, GROUND_AIM = 31;
     static final int NO_GROUND_AIM = Integer.MIN_VALUE;
     private static final UUID HUNGER = UUID.fromString("3474f71d-1f8f-478a-aba9-f28d24025dff");
-    private UUID owner, post;
+    private UUID owner, post, releasedOwner;
+    private boolean readReleasedOwner;
     private UUID territorialOwner;
     long regionalKey, regionalExpiry;
     private static final int PORTRAIT = 25, APPEARANCE = 26, UNIFORM = 27;
@@ -469,9 +470,9 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     }
 
     void unloadRecruit() {
-        if (owner == null) return;
+        if (owner == null && releasedOwner == null) return;
         MilitaryEconomy economy = MilitaryEconomy.get();
-        economy.updateAssignment(this);
+        if (isEntityAlive() && economy.loaded(getUniqueID()) == this) economy.updateAssignment(this);
         economy.unload(this);
         unloadPlatoon();
         checkRegistration = true;
@@ -479,27 +480,45 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     }
 
     boolean admitSavedRecruit() {
-        return !returningRecruit || owner == null || registerRecruit(MilitaryEconomy.get());
+        return !returningRecruit && releasedOwner == null || registerRecruit(MilitaryEconomy.get());
     }
 
     private boolean registerRecruit(MilitaryEconomy economy) {
-        if (economy.loaded(getUniqueID()) == this || economy.attach(this)) return true;
-        if (!economy.hasActiveRecruit(this)) PlatoonOBJ.forgetSavedMember(this);
+        if (economy.reconcileRecruit(this)) return true;
+        if (economy.loaded(getUniqueID()) == null) PlatoonOBJ.forgetSavedMember(this);
+        else unloadPlatoon(); // This object may share its saved membership with the accepted entity.
         setDead();
         return false;
+    }
+
+    UUID releasedOwner() { return releasedOwner; }
+
+    boolean readReleasedOwner() { return readReleasedOwner; }
+
+    void releaseRecruit() {
+        if (owner == null) return;
+        setPlatoon(null);
+        PlatoonOBJ.forgetSavedMember(this);
+        if (ridingEntity != null && MilitaryVehicles.vehicleOf(ridingEntity) != null) mountEntity(null);
+        assignGroundVehicle(null, -1);
+        platoonName = null;
+        setSupplyPenalty(false, false);
+        releasedOwner = owner;
+        owner = null;
+        dataWatcher.updateObject(COMMAND_OWNER, "");
     }
 
     @Override
     public void onUpdate() {
         if (!worldObj.isRemote && checkRegistration) {
             checkRegistration = false;
-            MilitaryEconomy economy = owner != null || preset == null ? MilitaryEconomy.get() : null;
+            MilitaryEconomy economy = owner != null || releasedOwner != null || preset == null ? MilitaryEconomy.get() : null;
             refreshFormerFaction();
             if (preset == null) {
                 preset = UnitPresets.get(presetId);
                 if (preset != null) movespeed = preset.speed;
             }
-            if (owner != null && !registerRecruit(economy)) return;
+            if ((owner != null || releasedOwner != null) && !registerRecruit(economy)) return;
             if (regionalExpiry > 0) RegionalForces.track(this);
             if (regionalExpiry <= 0 || NpcAppearance.serviceContext(this) == 0) updateUniform();
             else FieldAppearance.initializeUnit(this);
@@ -567,7 +586,11 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     public void setDead() {
         if (!worldObj.isRemote) {
             RegionalForces.untrack(this);
-            if (owner != null) MilitaryEconomy.get().lost(this);
+            if (owner != null || releasedOwner != null) {
+                MilitaryEconomy economy = MilitaryEconomy.get();
+                if (owner != null && getHealth() <= 0) economy.lost(this);
+                else economy.removed(this);
+            }
         }
         super.setDead();
     }
@@ -576,6 +599,8 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     public void readEntityFromNBT(NBTTagCompound tag) {
         super.readEntityFromNBT(tag);
         owner = MilitaryEconomy.parseUuid(tag.getString("MilitaryOwner"));
+        releasedOwner = MilitaryEconomy.parseUuid(tag.getString("ReleasedMilitaryOwner"));
+        readReleasedOwner = releasedOwner != null;
         if (owner != null) {
             func_110163_bv();
             returningRecruit = true;
@@ -620,6 +645,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     public void writeEntityToNBT(NBTTagCompound tag) {
         super.writeEntityToNBT(tag);
         if (owner != null) tag.setString("MilitaryOwner", owner.toString());
+        if (releasedOwner != null) tag.setString("ReleasedMilitaryOwner", releasedOwner.toString());
         if (territorialOwner != null) tag.setString("TerritorialOwner", territorialOwner.toString());
         if (regionalExpiry > 0) {
             tag.setLong("RegionalKey", regionalKey);

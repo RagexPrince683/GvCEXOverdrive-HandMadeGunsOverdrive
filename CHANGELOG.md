@@ -363,3 +363,11 @@ Add historical restitution with a persistent deadline and one return reward per 
 Use native entity persistence for recruits. Release live roster and platoon references when chunks unload, and reconnect the saved soldier UUID to its existing assignment when the chunk returns. Restore compatible MCHeli vehicle and seat links as the saved entities become available.
 
 Add dismissal for one, selected, or all out-of-area soldiers in Personnel. Dismissal clears the recruits from their roster and group assignments without loading their chunks.
+
+2026-12-16 23:03 — Persist military assets and improve infantry and crew movement
+
+Reconcile recruited soldiers and owned ground vehicles by their saved identities. Keep last known positions for unloaded assets and distinguish unload, casualty and missing records. Apply dismissal to the original soldier on return and restore crew seats from native vehicle and personnel saves.
+
+Route infantry and civilians over actual collision surfaces, across reachable water and around environmental hazards. Use synchronized low collision and eye height for deep swimming and crawlspaces with Combatives. Add staggered head movements during patrol, formation travel and guard duty while keeping firing direction under combat control.
+
+Brake and route around nearby personnel and vehicles, and check the swept hull before turning. Let infantry clear a safe path when there is room. Attribute physical impacts from GVCO-operated MCHeli hulls separately from deliberate friendly attacks. Expose roster, route and traffic diagnostics.

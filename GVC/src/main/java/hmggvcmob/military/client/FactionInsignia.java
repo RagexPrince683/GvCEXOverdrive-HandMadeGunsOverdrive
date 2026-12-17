@@ -10,6 +10,11 @@ import java.util.Locale;
 import net.minecraft.client.renderer.Tessellator;
 import org.lwjgl.opengl.GL11;
 
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
+import javax.imageio.ImageIO;
+
 @SideOnly(Side.CLIENT)
 public enum FactionInsignia {
     DEFENSE(0x74996D, 0xECDCB5, new String[]{
@@ -91,6 +96,7 @@ public enum FactionInsignia {
     private final int color, accent;
     private final String[] pixels;
     private final ResourceLocation icon, map, insignia, military, flag, banner;
+    private BufferedImage mapPixels;
 
     FactionInsignia(int color, int accent, String[] pixels) {
         this.color = color;
@@ -137,7 +143,7 @@ public enum FactionInsignia {
             try {
                 GL11.glTranslatef(x, y, 0);
                 GL11.glScalef(size / 11F, size / 11F, 1);
-                design.draw(0, 0, row.getInteger("Color"));
+                design.draw(0, 0, row.getInteger("Color"), row.hasKey("Accent") ? row.getInteger("Accent") : design.accent);
             } finally {
                 GL11.glPopMatrix();
             }
@@ -154,6 +160,31 @@ public enum FactionInsignia {
     }
 
     static ResourceLocation map(String key) { return fromKey(key).map; }
+
+    static BufferedImage mapImage(NBTTagCompound row) {
+        FactionInsignia design = fromKey(row.getString("Insignia"));
+        return design.mapImage(row.getInteger("Color"), row.hasKey("Accent") ? row.getInteger("Accent") : design.accent,
+                row.getBoolean("PlayerFaction"));
+    }
+
+    private BufferedImage mapImage(int primary, int trim, boolean custom) {
+        if (!custom && mapPixels != null) return mapPixels;
+        if (!custom) {
+            try (InputStream input = Minecraft.getMinecraft().getResourceManager().getResource(map).getInputStream()) {
+                BufferedImage image = ImageIO.read(input);
+                if (image != null) return mapPixels = image;
+            } catch (IOException unavailable) {
+                // The pixel insignia also serves as a fallback for incomplete resource packs.
+            }
+        }
+        BufferedImage image = new BufferedImage(11, 11, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < pixels.length; y++) for (int x = 0; x < pixels[y].length(); x++) {
+            char pixel = pixels[y].charAt(x);
+            if (pixel != '.') image.setRGB(x, y, 0xFF000000 | (pixel == 'a' ? primary : pixel == 'b' ? trim : OUTLINE));
+        }
+        if (!custom) mapPixels = image;
+        return image;
+    }
     ResourceLocation standard(int style) {
         switch (style) {
             case hmggvcmob.military.FactionStandard.BANNER: return banner;
@@ -201,6 +232,10 @@ public enum FactionInsignia {
     }
 
     public void draw(int x, int y, int primary) {
+        draw(x, y, primary, accent);
+    }
+
+    private void draw(int x, int y, int primary, int trim) {
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT);
         GL11.glDisable(GL11.GL_TEXTURE_2D);
         GL11.glDisable(GL11.GL_LIGHTING);
@@ -209,7 +244,7 @@ public enum FactionInsignia {
         for (int row = 0; row < pixels.length; row++) for (int col = 0; col < pixels[row].length(); col++) {
             char pixel = pixels[row].charAt(col);
             if (pixel == '.') continue;
-            mesh.setColorOpaque_I(pixel == 'a' ? primary : pixel == 'b' ? accent : OUTLINE);
+            mesh.setColorOpaque_I(pixel == 'a' ? primary : pixel == 'b' ? trim : OUTLINE);
             int left = x + col, top = y + row;
             mesh.addVertex(left, top + 1, 0);
             mesh.addVertex(left + 1, top + 1, 0);

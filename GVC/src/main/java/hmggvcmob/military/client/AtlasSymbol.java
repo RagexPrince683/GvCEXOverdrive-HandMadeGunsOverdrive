@@ -7,6 +7,8 @@ import net.minecraft.util.ResourceLocation;
 import org.lwjgl.opengl.GL11;
 
 import java.awt.image.BufferedImage;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
@@ -66,7 +68,8 @@ enum AtlasSymbol {
             }
             if (pixels == null) throw new IOException("Invalid atlas icon " + texture);
         }
-        BufferedImage image = new BufferedImage(20, 20, BufferedImage.TYPE_INT_ARGB);
+        boolean controlled = !"uncontrolled".equals(site.getString("Relationship")) && !site.getString("Faction").isEmpty();
+        BufferedImage image = new BufferedImage(controlled ? 33 : 20, 20, BufferedImage.TYPE_INT_ARGB);
         for (int y = 1; y < 19; y++) for (int x = 1; x < 19; x++) image.setRGB(x, y, 0xEB20282A);
         for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
             int pixel = pixels.getRGB(x * pixels.getWidth() / 16, y * pixels.getHeight() / 16);
@@ -76,6 +79,16 @@ enum AtlasSymbol {
         badge(image, 0, 0, relationship(site));
         if (site.getBoolean("Contested")) badge(image, 16, 0, 0xFFF5A257);
         if (canTravel(site)) badge(image, 16, 16, 0xFFBEE7A6);
+        if (controlled) {
+            for (int y = 4; y < 16; y++) for (int x = 21; x < 33; x++) image.setRGB(x, y, 0xEB20282A);
+            Graphics2D graphics = image.createGraphics();
+            try {
+                graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+                graphics.drawImage(FactionInsignia.mapImage(site), 22, 5, 10, 10, null);
+            } finally {
+                graphics.dispose();
+            }
+        }
         return image;
     }
 
