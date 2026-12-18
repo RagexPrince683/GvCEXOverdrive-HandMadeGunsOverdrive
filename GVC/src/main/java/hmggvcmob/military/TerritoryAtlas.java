@@ -212,7 +212,16 @@ public final class TerritoryAtlas extends Item {
         long now = MilitaryEconomy.now();
         if (now < account.nextJourneyMapRefresh) return;
         account.nextJourneyMapRefresh = now + 40;
-        NBTTagCompound snapshot = snapshot(player, account, false, x, z, scale);
+        int politicalScale = scale;
+        if (MilitaryConfig.atlasDiscovery && scale > STEP) {
+            World world = player.worldObj;
+            int discoveryStep = MilitaryRegions.enabled(world) ? step(MilitaryRegions.get(world)) : 24;
+            // A coarse political cell must fit inside one discovery tile. Align both grids at world zero.
+            politicalScale = Math.min(scale, discoveryStep);
+            while (politicalScale >= 24 && discoveryStep % politicalScale != 0) politicalScale--;
+            if (politicalScale < 24) politicalScale = STEP;
+        }
+        NBTTagCompound snapshot = snapshot(player, account, false, x, z, politicalScale, scale);
         snapshot.setInteger("OpenPage", -2);
         if (snapshot.equals(journeyCharts.get(account))) return;
         journeyCharts.put(account, snapshot);
@@ -382,6 +391,11 @@ public final class TerritoryAtlas extends Item {
 
     private static NBTTagCompound snapshot(EntityPlayerMP player, MilitaryEconomy.Account account,
                                           boolean chart, Integer chartX, Integer chartZ, int scale) {
+        return snapshot(player, account, chart, chartX, chartZ, scale, scale);
+    }
+
+    private static NBTTagCompound snapshot(EntityPlayerMP player, MilitaryEconomy.Account account,
+                                          boolean chart, Integer chartX, Integer chartZ, int scale, int landmarkScale) {
         long started = System.nanoTime();
         World world = player.worldObj;
         int dimension = world.provider.dimensionId;
@@ -450,8 +464,10 @@ public final class TerritoryAtlas extends Item {
         if (chart) packet.setIntArray("Terrain", surface(account, terrain, known, originX, originZ, discoveryStep, dimension));
         NBTTagList landmarks = new NBTTagList();
         long now = MilitaryEconomy.now();
-        List<Occupation> posts = sites.inBounds(originX, originZ,
-                originX + SIDE * scale - 1, originZ + SIDE * scale - 1);
+        int landmarkWest = (Math.floorDiv(centerX, landmarkScale) - SIDE / 2) * landmarkScale;
+        int landmarkNorth = (Math.floorDiv(centerZ, landmarkScale) - SIDE / 2) * landmarkScale;
+        List<Occupation> posts = sites.inBounds(landmarkWest, landmarkNorth,
+                landmarkWest + SIDE * landmarkScale - 1, landmarkNorth + SIDE * landmarkScale - 1);
         posts.removeIf(post -> !visible(player, account, post));
         posts.sort(java.util.Comparator.<Occupation>comparingInt(post -> post.attacked ? -1 : post.category().ordinal())
                 .thenComparingDouble(post -> Math.hypot(post.flagPos[0] - centerX, post.flagPos[2] - centerZ))

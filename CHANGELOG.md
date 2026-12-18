@@ -389,3 +389,7 @@ Record a commander's recruitment unlocks and campaign achievements across losses
 Assess committed troops, vehicles, and participants during an assault. Use the defending faction's existing roster, infrastructure, regional stock, and siege reserves to determine which responses it can deploy. Keep routine patrols on their existing local rules.
 
 Add campaign administration diagnostics and extend the military acceptance tools with decision replay, catalogue export, and saved campaign inspection.
+
+2026-12-18 06:05 — Keep JourneyMap territory visible across zoom levels
+
+Align wide political samples with the discovery grid so partly explored areas keep their surveyed territory. Let region names display at close zoom and put authority and occupation details on a single region tooltip instead of on overlapping polygons.

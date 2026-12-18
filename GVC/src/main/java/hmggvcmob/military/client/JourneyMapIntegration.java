@@ -224,7 +224,7 @@ public final class JourneyMapIntegration {
         status(desired, flags, TerritoryAtlas.NO_MANS_LAND, Layer.FRONTIER, west, north, step);
         status(desired, flags, TerritoryAtlas.REGIONAL_OCCUPIED, Layer.OCCUPATION, west, north, step);
         status(desired, flags, TerritoryAtlas.REGIONAL_CONTESTED, Layer.CONTESTED, west, north, step);
-        if (local.length == control.length && step == TerritoryAtlas.STEP) {
+        if (local.length == control.length && step <= TerritoryAtlas.STEP) {
             areas(desired, local, west, north, step, powers, Layer.LOCAL, .31F);
             status(desired, flags, TerritoryAtlas.CONTESTED, Layer.LOCAL_FRONT, west, north, step);
         }
@@ -269,21 +269,20 @@ public final class JourneyMapIntegration {
             String name = row.getString("Name");
             String id = row.getString("Key");
             if (id.isEmpty()) id = name + "/" + row.getString("Insignia") + "/" + row.getInteger("Color");
-            addArea(desired, component, west, north, step, id, name, AtlasLayers.color(powers, component.value), layer, opacity);
+            addArea(desired, component, west, north, step, id, AtlasLayers.color(powers, component.value), layer, opacity);
         }
     }
 
     private static void status(Map<String, Area> desired, int[] flags, int flag, Layer layer, int west, int north, int step) {
         int[] mask = new int[flags.length];
         for (int i = 0; i < mask.length; i++) if ((flags[i] & flag) != 0) mask[i] = 1;
-        String text = I18n.format("gvc.atlas." + layer.title);
         for (PoliticalGeometry.Component component : PoliticalGeometry.components(mask, TerritoryAtlas.SIDE)) {
-            addArea(desired, component, west, north, step, "", text, layer.tint, layer, layer.opacity);
+            addArea(desired, component, west, north, step, "", layer.tint, layer, layer.opacity);
         }
     }
 
     private static void addArea(Map<String, Area> desired, PoliticalGeometry.Component component, int west, int north,
-                                int step, String group, String name, int tint, Layer layer, float opacity) {
+                                int step, String group, int tint, Layer layer, float opacity) {
         int[][] rings = new int[component.rings.size()][];
         if (rings.length == 0) return;
         for (int i = 0; i < rings.length; i++) {
@@ -295,7 +294,7 @@ public final class JourneyMapIntegration {
         }
         int[] edge = rings[0];
         desired.put(layer + "/" + group + "/" + edge[0] + "/" + edge[1] + "/" + (edge[2] == edge[0]),
-                new Area(rings, name, tint, layer, opacity));
+                new Area(rings, tint, layer, opacity));
     }
 
     private static void borders(Map<String, Area> desired, int[] regions, int[] control, int west, int north, int step) {
@@ -307,7 +306,7 @@ public final class JourneyMapIntegration {
             int[] edge = {x1, z1, x2, z1, x2, z2, x1, z2};
             Layer layer = segment.external ? Layer.BORDER : Layer.DISTRICT;
             desired.put(layer + "/" + x1 + "/" + z1 + "/" + x2 + "/" + z2,
-                    new Area(new int[][]{edge}, "", layer.tint, layer, layer.opacity));
+                    new Area(new int[][]{edge}, layer.tint, layer, layer.opacity));
         }
     }
 
@@ -337,7 +336,7 @@ public final class JourneyMapIntegration {
             int available = (2 * Math.min(patch.anchorX - left, right - patch.anchorX) + 1) * step;
             int pixels = Math.max(34, Minecraft.getMinecraft().fontRenderer.getStringWidth(name) + 8);
             int zoom = Math.max(48, (pixels * 512 + available - 1) / available);
-            if (zoom <= 1024) desired.put(key, new RegionLabel(name, tooltip, x, z, zoom));
+            desired.put(key, new RegionLabel(name, tooltip, x, z, zoom));
         }
     }
 
@@ -413,22 +412,21 @@ public final class JourneyMapIntegration {
     }
 
     private enum Layer {
-        POLITICAL("jm_territories", "", 0, 0, 0F, 0F, 10, 2),
-        DISTRICT("jm_territories", "", 0xD5D4BD, .10F, .27F, .8F, 14, 48),
-        BORDER("jm_territories", "", 0xF7EAD3, .27F, .58F, 1.3F, 15, 2),
-        OCCUPATION("jm_frontier", "region_occupied", 0xF1D09B, .07F, .29F, 1.2F, 16, 2),
-        CONTESTED("jm_frontier", "region_contested", 0xE8A75B, .10F, .52F, 1.3F, 17, 2),
-        FRONTIER("jm_frontier", "no_mans_land", 0xDED2B7, .11F, .26F, .9F, 18, 2),
-        LOCAL("jm_territories", "", 0, 0, .55F, 1.2F, 22, 256),
-        LOCAL_FRONT("jm_frontier", "contested", 0xE9A66B, .14F, .58F, 1.3F, 23, 256);
+        POLITICAL("jm_territories", 0, 0, 0F, 0F, 10, 2),
+        DISTRICT("jm_territories", 0xD5D4BD, .10F, .27F, .8F, 14, 48),
+        BORDER("jm_territories", 0xF7EAD3, .27F, .58F, 1.3F, 15, 2),
+        OCCUPATION("jm_frontier", 0xF1D09B, .07F, .29F, 1.2F, 16, 2),
+        CONTESTED("jm_frontier", 0xE8A75B, .10F, .52F, 1.3F, 17, 2),
+        FRONTIER("jm_frontier", 0xDED2B7, .11F, .26F, .9F, 18, 2),
+        LOCAL("jm_territories", 0, 0, .55F, 1.2F, 22, 256),
+        LOCAL_FRONT("jm_frontier", 0xE9A66B, .14F, .58F, 1.3F, 23, 256);
 
-        final String group, title;
+        final String group;
         final int tint, order, minZoom;
         final float opacity, stroke, width;
 
-        Layer(String group, String title, int tint, float opacity, float stroke, float width, int order, int minZoom) {
+        Layer(String group, int tint, float opacity, float stroke, float width, int order, int minZoom) {
             this.group = group;
-            this.title = title;
             this.tint = tint;
             this.opacity = opacity;
             this.stroke = stroke;
@@ -440,15 +438,13 @@ public final class JourneyMapIntegration {
 
     private static final class Area {
         final int[][] rings;
-        final String name;
         final int color;
         final Layer layer;
         final float opacity;
         Object handle;
 
-        Area(int[][] rings, String name, int color, Layer layer, float opacity) {
+        Area(int[][] rings, int color, Layer layer, float opacity) {
             this.rings = rings;
-            this.name = name;
             this.color = color;
             this.layer = layer;
             this.opacity = opacity;
@@ -456,7 +452,7 @@ public final class JourneyMapIntegration {
 
         boolean same(Area other) {
             return color == other.color && layer == other.layer && opacity == other.opacity
-                    && name.equals(other.name) && Arrays.deepEquals(rings, other.rings);
+                    && Arrays.deepEquals(rings, other.rings);
         }
     }
 
@@ -541,7 +537,7 @@ public final class JourneyMapIntegration {
         final Object api;
         final Constructor<?> point, polygon, shape, regionOverlay, markerOverlay, mapImage, text;
         final Method show, remove, removeAll, dimension, title, group, activeUis, label, textProperties;
-        final Method minZoom, maxZoom, order;
+        final Method minZoom, order;
         final Method fill, stroke, fillOpacity, strokeOpacity, strokeWidth, imageWidth, imageHeight, centerAnchors, anchorX;
         final Method textColor, textBackground, textScale, textShadow, textMinZoom, textOffsetY;
         final Method wrappedEntity, entityRef, entityIcon, entityColor;
@@ -573,7 +569,6 @@ public final class JourneyMapIntegration {
             label = overlay.getMethod("setLabel", String.class);
             textProperties = overlay.getMethod("setTextProperties", textStyle);
             minZoom = overlay.getMethod("setMinZoom", int.class);
-            maxZoom = overlay.getMethod("setMaxZoom", int.class);
             order = overlay.getMethod("setDisplayOrder", int.class);
             fullscreen = Array.newInstance(ui, 1);
             Array.set(fullscreen, 0, ui.getField("Fullscreen").get(null));
@@ -662,7 +657,7 @@ public final class JourneyMapIntegration {
             strokeOpacity.invoke(style, area.layer.stroke);
             strokeWidth.invoke(style, area.layer.width);
             Object region = regionOverlay.newInstance(OWNER, dim, style, ring(area.rings[0]), holes);
-            if (!area.name.isEmpty()) title.invoke(region, area.name);
+            // JourneyMap renders every polygon title under the cursor. Region markers own the hover text.
             group.invoke(region, I18n.format("gvc.atlas." + area.layer.group));
             activeUis.invoke(region, fullscreen);
             minZoom.invoke(region, area.layer.minZoom);
@@ -679,7 +674,6 @@ public final class JourneyMapIntegration {
             group.invoke(marker, I18n.format("gvc.atlas.jm_territories"));
             activeUis.invoke(marker, fullscreen);
             minZoom.invoke(marker, region.zoom);
-            maxZoom.invoke(marker, 1024);
             order.invoke(marker, 40);
             textProperties.invoke(marker, textStyle(region.zoom, 0, .91F, .52F));
             show.invoke(api, marker);
