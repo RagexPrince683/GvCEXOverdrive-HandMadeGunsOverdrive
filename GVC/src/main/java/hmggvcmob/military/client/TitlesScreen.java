@@ -131,7 +131,7 @@ public final class TitlesScreen extends GvcoDestinationScreen {
             text(name, x + 18, rowY + 4, panelWidth * 62 / 100 - 20,
                     title.getBoolean("Equipped") ? FieldMenuStyle.GOLD : FieldMenuStyle.INK);
             int column = panelWidth * 62 / 100;
-            text(title.getString("Faction"), x + column, rowY + 4, panelWidth - column - 19, FieldMenuStyle.MUTED);
+            text(source(title), x + column, rowY + 4, panelWidth - column - 19, FieldMenuStyle.MUTED);
         }
         if (rows.tagCount() == 0) {
             text(I18n.format(snapshot == null ? "gvc.titles.loading" : "gvc.titles.empty"), x + 14, tableY + 7,
@@ -157,13 +157,17 @@ public final class TitlesScreen extends GvcoDestinationScreen {
             text(pages, x + panelWidth - 50, y + panelHeight - 20, 21, FieldMenuStyle.MUTED);
         }
         super.drawScreen(mouseX, mouseY, partialTicks);
-        if (hover != null) drawHoveringText(Arrays.asList(I18n.format(hover.getString("Title")), hover.getString("Faction")),
+        if (hover != null) drawHoveringText(Arrays.asList(I18n.format(hover.getString("Title")), source(hover)),
                 mouseX, mouseY, fontRendererObj);
         else drawButtonHint(mouseX, mouseY);
     }
 
     private void text(String text, int left, int top, int maxWidth, int color) {
         fontRendererObj.drawString(fontRendererObj.trimStringToWidth(text, maxWidth), left, top, color);
+    }
+
+    private static String source(NBTTagCompound row) {
+        return row.hasKey("FactionKey") ? I18n.format(row.getString("FactionKey")) : row.getString("Faction");
     }
 
     private boolean isRow(int mouseX, int mouseY, int rowY) {

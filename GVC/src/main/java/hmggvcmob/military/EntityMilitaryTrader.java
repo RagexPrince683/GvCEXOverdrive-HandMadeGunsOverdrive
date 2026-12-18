@@ -18,9 +18,11 @@ import java.util.UUID;
 public final class EntityMilitaryTrader extends EntityCreature {
     private static final int DISPLAY_FACTION = 20, DISPLAY_ROLE = 21, CLOTHING = 22, PORTRAIT = 23;
     private static final int WARDROBE = 24, ORIGIN = 25;
+    private static final int AFFILIATION_NAME = 26;
     private UUID postId;
     private String station = "main";
     private boolean placedFromEgg;
+    private boolean migrateLegacyName;
 
     public EntityMilitaryTrader(World world) {
         super(world);
@@ -33,14 +35,14 @@ public final class EntityMilitaryTrader extends EntityCreature {
     void bind(Occupation post, Occupation.TraderLocation location) {
         postId = post.id;
         station = location.key;
-        updateIdentity(post.traderFaction(location), location.role);
+        updateIdentity(post.traderFaction(location), location.role, post);
         updateClothing(location);
         setWardrobe(post);
     }
 
     void placeFromEgg(String faction, String role) {
         placedFromEgg = true;
-        updateIdentity(faction, role);
+        updateIdentity(faction, role, null);
         dataWatcher.updateObject(CLOTHING, appearanceCode(FactionUniforms.variant(
                 MilitarySites.biome(worldObj, (int)Math.floor(posX), (int)Math.floor(posZ)), getUniqueID())));
         dataWatcher.updateObject(WARDROBE, NpcAppearance.atPosition(this));
@@ -57,11 +59,27 @@ public final class EntityMilitaryTrader extends EntityCreature {
         dataWatcher.addObject(PORTRAIT, 0);
         dataWatcher.addObject(WARDROBE, 0);
         dataWatcher.addObject(ORIGIN, "");
+        dataWatcher.addObject(AFFILIATION_NAME, "");
     }
 
-    private void updateIdentity(String faction, String role) {
+    private void updateIdentity(String faction, String role, Occupation home) {
+        if (migrateLegacyName && !role.isEmpty()) {
+            // Vanilla wrote our old generated display name as if it had been set with a name tag.
+            String suffix = StatCollector.translateToLocalFormatted("gvc.military.trader.identity", "", roleLabel(role));
+            if (super.getCustomNameTag().endsWith(suffix)) setCustomNameTag("");
+            migrateLegacyName = false;
+        }
         dataWatcher.updateObject(DISPLAY_FACTION, faction);
         dataWatcher.updateObject(DISPLAY_ROLE, role);
+        dataWatcher.updateObject(AFFILIATION_NAME, affiliationName(faction, home));
+    }
+
+    private static String affiliationName(String faction, Occupation home) {
+        return TerritoryAtlas.powerName(faction, home != null && faction.equals(home.faction()) ? home.owner : null);
+    }
+
+    String affiliationName() {
+        return worldObj.isRemote ? dataWatcher.getWatchableObjectString(AFFILIATION_NAME) : affiliationName(faction(), post());
     }
 
     public String displayFaction() { return dataWatcher.getWatchableObjectString(DISPLAY_FACTION); }
@@ -92,17 +110,18 @@ public final class EntityMilitaryTrader extends EntityCreature {
     }
 
     @Override
-    public boolean hasCustomNameTag() { return !dataWatcher.getWatchableObjectString(DISPLAY_ROLE).isEmpty(); }
+    public boolean hasCustomNameTag() { return super.hasCustomNameTag() || !displayRole().isEmpty(); }
 
     @Override
     public String getCustomNameTag() {
-        String role = dataWatcher.getWatchableObjectString(DISPLAY_ROLE);
-        if (super.hasCustomNameTag()) return super.getCustomNameTag();
-        if (role.isEmpty()) return super.getCustomNameTag();
+        String role = displayRole();
+        if (super.hasCustomNameTag() || role.isEmpty()) return super.getCustomNameTag();
+        return StatCollector.translateToLocalFormatted("gvc.military.trader.identity", affiliationName(), roleLabel(role));
+    }
+
+    private static String roleLabel(String role) {
         String roleKey = "gvc.military.gui.role." + role;
-        return StatCollector.translateToLocalFormatted("gvc.military.trader.identity",
-                MilitaryRelations.displayName(dataWatcher.getWatchableObjectString(DISPLAY_FACTION)),
-                StatCollector.canTranslate(roleKey) ? StatCollector.translateToLocal(roleKey) : role);
+        return StatCollector.canTranslate(roleKey) ? StatCollector.translateToLocal(roleKey) : role;
     }
 
     @Override
@@ -127,12 +146,12 @@ public final class EntityMilitaryTrader extends EntityCreature {
 
     void refreshFormerFaction() {
         if (!placedFromEgg) {
-            updateIdentity(faction(), displayRole());
+            updateIdentity(faction(), displayRole(), post());
             return;
         }
-        if (!FactionDissolution.orphan(displayFaction())) return;
-        updateIdentity(MilitaryRelations.INDEPENDENT, displayRole());
-        if (placedFromEgg && FactionDissolution.orphan(culturalOrigin())) {
+        String faction = FactionDissolution.orphan(displayFaction()) ? MilitaryRelations.INDEPENDENT : displayFaction();
+        updateIdentity(faction, displayRole(), null);
+        if (FactionDissolution.orphan(culturalOrigin())) {
             dataWatcher.updateObject(ORIGIN, MilitaryRelations.INDEPENDENT);
         }
     }
@@ -169,18 +188,20 @@ public final class EntityMilitaryTrader extends EntityCreature {
     @Override
     public void onLivingUpdate() {
         NpcTraversal.updateDimensions(this);
-        if (!worldObj.isRemote && placedFromEgg) refreshFormerFaction();
-        if (!worldObj.isRemote && !placedFromEgg && isEntityAlive() && (ticksExisted + getEntityId()) % 10 == 0) {
-            Occupation.TraderLocation location = location();
+        if (!worldObj.isRemote && isEntityAlive() && (ticksExisted + getEntityId()) % 10 == 0) {
+            if (placedFromEgg) {
+                refreshFormerFaction();
+                super.onLivingUpdate();
+                return;
+            }
+            Occupation post = post();
+            Occupation.TraderLocation location = post == null ? null : post.trader(station);
             if (location == null || !getUniqueID().equals(location.entity)) {
                 setDead();
                 return;
             }
-            updateIdentity(faction(), location.role);
-            if (wardrobeContext() == 0) {
-                Occupation post = WorldSavedData_Flag.get(worldObj).byId(postId);
-                if (post != null) setWardrobe(post);
-            }
+            updateIdentity(post.traderFaction(location), location.role, post);
+            setWardrobe(post);
             double x = location.x + .5;
             double z = location.z + .5;
             if (getDistanceSq(x, location.y, z) > .64 && getNavigator().noPath()) {
@@ -213,8 +234,9 @@ public final class EntityMilitaryTrader extends EntityCreature {
     public void readEntityFromNBT(NBTTagCompound tag) {
         super.readEntityFromNBT(tag);
         NpcTraversal.read(this, tag);
+        migrateLegacyName = super.hasCustomNameTag() && !tag.getBoolean("ExplicitTraderName");
         placedFromEgg = tag.getBoolean("PlacedFromEgg");
-        if (placedFromEgg) updateIdentity(tag.getString("PlacedFaction"), tag.getString("PlacedRole"));
+        if (placedFromEgg) updateIdentity(tag.getString("PlacedFaction"), tag.getString("PlacedRole"), null);
         postId = MilitaryEconomy.parseUuid(tag.getString("MilitaryPost"));
         if (tag.hasKey("MilitaryStation", 8)) station = tag.getString("MilitaryStation");
         dataWatcher.updateObject(CLOTHING, appearanceCode(tag.getByte("Clothing")));
@@ -226,6 +248,12 @@ public final class EntityMilitaryTrader extends EntityCreature {
     public void writeEntityToNBT(NBTTagCompound tag) {
         super.writeEntityToNBT(tag);
         NpcTraversal.write(this, tag);
+        String explicitName = super.getCustomNameTag();
+        if (explicitName.isEmpty()) tag.removeTag("CustomName");
+        else {
+            tag.setString("CustomName", explicitName);
+            if (!migrateLegacyName) tag.setBoolean("ExplicitTraderName", true);
+        }
         if (placedFromEgg) {
             tag.setBoolean("PlacedFromEgg", true);
             tag.setString("PlacedFaction", displayFaction());

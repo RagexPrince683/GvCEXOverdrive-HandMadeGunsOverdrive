@@ -43,6 +43,9 @@ public final class MilitaryCommand extends CommandBase {
         }
         EntityPlayerMP player = getCommandSenderAsPlayer(sender);
         switch (arguments[0]) {
+            case "transfer":
+                MilitaryEconomy.get().transfers.command(player, arguments);
+                return;
             case "charter":
             case "factions":
                 FactionOffice.send(player, "", true);
@@ -143,6 +146,34 @@ public final class MilitaryCommand extends CommandBase {
     }
 
     private void administer(ICommandSender sender, String[] arguments) {
+        if ("campaign".equals(arguments[0])) {
+            CampaignDiagnostics.run(sender, arguments);
+            return;
+        }
+        if ("region".equals(arguments[0]) && (arguments.length == 1 || arguments.length == 3)) {
+            EntityPlayerMP player = getCommandSenderAsPlayer(sender);
+            int x = arguments.length == 1 ? net.minecraft.util.MathHelper.floor_double(player.posX) : parseInt(sender, arguments[1]);
+            int z = arguments.length == 1 ? net.minecraft.util.MathHelper.floor_double(player.posZ) : parseInt(sender, arguments[2]);
+            sender.addChatMessage(new ChatComponentText(RegionalForces.diagnostics(player.worldObj, x, z).toString()));
+            return;
+        }
+        if ("economy".equals(arguments[0]) && (arguments.length == 2 || arguments.length == 3)) {
+            UUID owner = MilitaryAdministration.player(sender, arguments[1]);
+            if (MilitaryEconomy.get().findAccount(owner) == null) throw new CommandException("commands.generic.player.notFound");
+            net.minecraft.nbt.NBTTagCompound report = new net.minecraft.nbt.NBTTagCompound();
+            MilitaryEconomy.get().revenue.describe(owner, report);
+            if (arguments.length == 3) {
+                EntityPlayerMP player = getCommandSenderAsPlayer(sender);
+                Occupation site = "nearest".equals(arguments[2]) ? TerritoryCapture.nearbyPost(player)
+                        : WorldSavedData_Flag.get(player.worldObj).byId(MilitaryEconomy.parseUuid(arguments[2]));
+                if (site == null) throw new CommandException("gvc.military.result.no_post");
+                report.setString("Site", site.id.toString());
+                report.setString("Controller", TerritoryAtlas.powerName(site.faction(), site.owner));
+                MilitaryEconomy.get().revenue.describe(owner, site, report);
+            }
+            sender.addChatMessage(new ChatComponentText(report.toString()));
+            return;
+        }
         if (arguments[0].equals("persistence") && arguments.length == 2) {
             UUID owner = playerId(sender, arguments[1]);
             sender.addChatMessage(new ChatComponentText(MilitaryEconomy.get().persistenceSummary(owner)));
@@ -433,7 +464,19 @@ public final class MilitaryCommand extends CommandBase {
             if (options != null) return options;
         }
         if (args.length == 1) return getListOfStringsMatchingLastWord(args, admin
-                ? new String[]{"balance", "relation", "occupy", "structure", "crew", "siege", "persistence"} : new String[]{"hire", "assign", "roster", "order", "relation", "manual", "crew", "factions"});
+                ? new String[]{"balance", "relation", "occupy", "structure", "crew", "siege", "persistence", "region", "economy", "campaign"} : new String[]{"hire", "assign", "roster", "order", "relation", "manual", "crew", "factions", "transfer"});
+        if (admin && "campaign".equals(args[0])) {
+            if (args.length == 2) return getListOfStringsMatchingLastWord(args, "player", "assets", "operation", "metrics");
+            if (args.length == 3 && "operation".equals(args[1])) return getListOfStringsMatchingLastWord(args, "nearest");
+            if (args.length == 3 && ("player".equals(args[1]) || "assets".equals(args[1])))
+                return getListOfStringsMatchingLastWord(args, MinecraftServer.getServer().getAllUsernames());
+        }
+        if (!admin && "transfer".equals(args[0])) {
+            if (args.length == 2) return getListOfStringsMatchingLastWord(args, "coins", "rations", "settlement", "accept", "confirm", "cancel");
+            if (args.length == 3 && ("coins".equals(args[1]) || "rations".equals(args[1]) || "settlement".equals(args[1])))
+                return getListOfStringsMatchingLastWord(args, MinecraftServer.getServer().getAllUsernames());
+            if (args.length == 4 && "settlement".equals(args[1])) return getListOfStringsMatchingLastWord(args, "nearest");
+        }
         if (!admin && args.length == 2 && "relation".equals(args[0]) && sender instanceof EntityPlayerMP
                 && !FactionOffice.founded(((EntityPlayerMP)sender).getUniqueID()).isEmpty()) {
             return getListOfStringsMatchingLastWord(args, MinecraftServer.getServer().getAllUsernames());

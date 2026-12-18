@@ -29,6 +29,8 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     private UUID owner, post, releasedOwner;
     private boolean readReleasedOwner;
     private UUID territorialOwner;
+    UUID patrolPocket;
+    boolean regionalIrregular;
     long regionalKey, regionalExpiry;
     private static final int PORTRAIT = 25, APPEARANCE = 26, UNIFORM = 27;
     private UUID groundVehicle;
@@ -457,8 +459,19 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     public javax.vecmath.Vector3d defensivePost() { return owner == null ? defensivePost : null; }
 
     public boolean insidePatrolRegion(int x, int z) {
-        return owner != null || post != null || regionalExpiry <= 0 || getPlatoon() == null || getPlatoon().areaPatrolRadius() == 0
-                || MilitaryRegions.get(worldObj).key(worldObj, x, z) == regionalKey;
+        if (worldObj.isRemote || owner != null || getPlatoon() == null || getPlatoon().areaPatrolRadius() == 0) return true;
+        if (post == null && regionalExpiry <= 0) return true;
+        if (regionalIrregular) return MilitaryRegions.get(worldObj).key(worldObj, x, z) == regionalKey;
+        TerritorialInfluence.Power patrol = new TerritorialInfluence.Power(faction(), territorialOwner);
+        if (post != null) {
+            if (!MilitaryRegions.enabled(worldObj)) return true;
+            Occupation home = hmggvcmob.world.WorldSavedData_Flag.get(worldObj).byId(post);
+            if (home == null || !belongsTo(home)) return false;
+            long homeKey = MilitaryRegions.get(worldObj).key(worldObj, home.flagPos[0], home.flagPos[2]);
+            return TerritorialInfluence.permitsPatrol(worldObj, homeKey, patrol, null, x, z)
+                    || TerritorialInfluence.permitsPatrol(worldObj, homeKey, patrol, post, x, z);
+        }
+        return TerritorialInfluence.permitsPatrol(worldObj, regionalKey, patrol, patrolPocket, x, z);
     }
 
     void assignDefensivePost(net.minecraft.util.ChunkCoordinates position) {
@@ -608,6 +621,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         territorialOwner = MilitaryEconomy.parseUuid(tag.getString("TerritorialOwner"));
         regionalKey = tag.getLong("RegionalKey");
         regionalExpiry = tag.getLong("RegionalExpiry");
+        patrolPocket = MilitaryEconomy.parseUuid(tag.getString("RegionalPatrolPocket"));
         dataWatcher.updateObject(UNIFORM, tag.getInteger("Uniform"));
         dataWatcher.updateObject(COMMAND_OWNER, owner == null ? "" : owner.toString());
         post = MilitaryEconomy.parseUuid(tag.getString("MilitaryPost"));
@@ -627,6 +641,8 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         presetId = tag.getString("MilitaryPreset");
         preset = UnitPresets.get(presetId);
         String faction = tag.getString("MilitaryFaction");
+        regionalIrregular = tag.hasKey("RegionalIrregular") ? tag.getBoolean("RegionalIrregular")
+                : post == null && MilitaryRelations.permanentlyHostile(faction);
         if (MilitaryRelations.validId(faction)) dataWatcher.updateObject(FACTION, faction);
         updateAppearance();
         if (preset != null) movespeed = preset.speed;
@@ -650,6 +666,8 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         if (regionalExpiry > 0) {
             tag.setLong("RegionalKey", regionalKey);
             tag.setLong("RegionalExpiry", regionalExpiry);
+            tag.setBoolean("RegionalIrregular", regionalIrregular);
+            if (patrolPocket != null) tag.setString("RegionalPatrolPocket", patrolPocket.toString());
         }
         tag.setInteger("Uniform", dataWatcher.getWatchableObjectInt(UNIFORM));
         if (post != null) tag.setString("MilitaryPost", post.toString());

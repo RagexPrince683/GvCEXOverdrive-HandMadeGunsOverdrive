@@ -44,6 +44,7 @@ public final class MilitaryRelations {
     private static final Map<String, Map<String, Integer>> RELATIONS = new HashMap<>();
     private static final Map<String, Map<String, Integer>> CONFIGURED_RELATIONS = new HashMap<>();
     private static final Map<String, Map<String, Integer>> LEGACY_RELATIONS = new HashMap<>();
+    private static boolean revisedFoundingRelations = true;
     private static final Map<String, List<String>> OPPOSITION = new HashMap<>();
     private static final NavigableMap<Integer, Standing> STANDINGS = new TreeMap<>();
     private static volatile List<String> ids = Collections.emptyList();
@@ -224,6 +225,7 @@ public final class MilitaryRelations {
     }
 
     static void useWorldRelations(boolean revised) {
+        revisedFoundingRelations = revised;
         FACTIONS.keySet().removeIf(MilitaryRelations::dynamicId);
         RELATIONS.clear();
         (revised ? CONFIGURED_RELATIONS : LEGACY_RELATIONS).forEach((id, relations) -> RELATIONS.put(id, new HashMap<>(relations)));
@@ -368,6 +370,13 @@ public final class MilitaryRelations {
     static boolean permanentlyHostile(String faction) { return CINDER.equals(faction); }
     public static boolean atWar(String first, String second) { return factionRelation(first, second) <= HOSTILE; }
 
+    static boolean foundingWar(String first, String second) {
+        if (first.equals(second) || first.isEmpty() || second.isEmpty()) return false;
+        Map<String, Map<String, Integer>> founding = revisedFoundingRelations ? CONFIGURED_RELATIONS : LEGACY_RELATIONS;
+        return permanentlyHostile(first) || permanentlyHostile(second)
+                || founding.getOrDefault(first, Collections.emptyMap()).getOrDefault(second, 0) <= HOSTILE;
+    }
+
     static boolean allied(String first, String second) {
         return !sovereign(first).equals(sovereign(second)) && factionRelation(first, second) >= ALLIED;
     }
@@ -408,8 +417,11 @@ public final class MilitaryRelations {
         earned |= AlignmentTitles.record(account, faction, value);
         if (earned) economy.markDirty();
         if (!Integer.valueOf(value).equals(account.relations.get(faction))) {
+            int hostileBelow = definition(faction).hostileBelow;
+            boolean wasHostile = account.relations.getOrDefault(faction, definition(faction).initialReputation) <= hostileBelow;
             account.relations.put(faction, value);
             economy.changed(account);
+            if (wasHostile != (value <= hostileBelow)) economy.revenue.allegianceChanged(player, faction);
             if (value >= MilitaryConfig.allianceAlignment) MilitaryReputation.evaluateAlliance(economy, player, faction);
         }
     }
@@ -532,8 +544,11 @@ public final class MilitaryRelations {
 
     static int requirement(UnitPresets.Preset preset) {
         int minimum = preset.minimumReputation == null ? preset.requiredRelation : Math.max(preset.requiredRelation, preset.minimumReputation);
-        int tier = Math.max(preset.tier, preset.rank > 1 ? 5 : preset.rank > 0 ? 4 : 1);
-        return recruitmentRequirement(preset.faction, tier, minimum);
+        return recruitmentRequirement(preset.faction, offerTier(preset), minimum);
+    }
+
+    static int offerTier(UnitPresets.Preset preset) {
+        return Math.max(preset.tier, preset.rank > 1 ? 5 : preset.rank > 0 ? 4 : 1);
     }
 
     static int nextRecruitmentAlignment(String faction, int score) {

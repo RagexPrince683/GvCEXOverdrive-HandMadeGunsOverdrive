@@ -28,7 +28,9 @@ final class FactionSubmission {
         try {
             FactionDissolution.Change change = validate(player.getUniqueID(), target);
             if (MilitaryRelations.dynamic(target)) return FactionOffice.apply(player, target);
-            return FactionDissolution.commit(change);
+            String result = FactionDissolution.commit(change);
+            if (target.equals(MilitaryRelations.serviceFaction(player.getUniqueID()))) CampaignProgress.allegiance(player, target, false);
+            return result;
         } catch (IllegalArgumentException invalid) {
             return invalid.getMessage();
         }
@@ -39,7 +41,9 @@ final class FactionSubmission {
         if (account == null || !target.equals(account.pledgeRequest) || !account.pledgeConsent
                 || !MilitaryRelations.sovereign(target).equals(account.pledgeSovereign)) return "faction_pledge_consent";
         try {
-            return FactionDissolution.commit(validate(actor, target));
+            String result = FactionDissolution.commit(validate(actor, target));
+            if (target.equals(MilitaryRelations.serviceFaction(actor))) CampaignProgress.allegiance(FactionOffice.online(actor), target, false);
+            return result;
         } catch (IllegalArgumentException invalid) {
             return invalid.getMessage();
         }

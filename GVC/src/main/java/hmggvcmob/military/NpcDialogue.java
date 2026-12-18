@@ -80,7 +80,8 @@ final class NpcDialogue {
         memory.recent.addLast(line);
         if (memory.recent.size() > 4) memory.recent.removeFirst();
         player.addChatMessage(new ChatComponentTranslation("gvc.dialogue.speaker", MilitaryQuests.providerName(npc),
-                new ChatComponentTranslation(line, MilitaryRelations.displayName(faction), MilitaryRelations.displayName(controller),
+                new ChatComponentTranslation(line, TerritoryAtlas.powerName(faction, faction.equals(controller) && home != null ? home.owner : null),
+                        TerritoryAtlas.powerName(controller, home == null ? null : home.owner),
                         new ChatComponentTranslation("gvc.dialogue.place." + placeKey(layout)), MilitaryRelations.displayName(opposing))));
         return true;
     }

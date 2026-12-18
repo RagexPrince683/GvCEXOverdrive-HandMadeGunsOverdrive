@@ -13,6 +13,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -93,8 +94,8 @@ public final class MilitaryVehicles {
     }
 
     static boolean joined(World world, Entity entity) {
-        if (bridge == null || entity.isDead || (bridge.combatVehicleClass != null
-                && !bridge.combatVehicleClass.isInstance(entity)) || vehicleOf(entity) != entity) return true;
+        if (bridge == null || entity.isDead) return true;
+        if (bridge.combatVehicleClass == null ? vehicleOf(entity) != entity : !bridge.combatVehicleClass.isInstance(entity)) return true;
         Map<UUID, Entity> hulls = loadedHulls.computeIfAbsent(world, ignored -> new java.util.HashMap<>());
         Entity existing = hulls.get(entity.getUniqueID());
         if (existing != null && existing != entity && !existing.isDead) {
@@ -145,7 +146,9 @@ public final class MilitaryVehicles {
         if (bridge.nativeOwner == null && !destroyed) owner = call(bridge.owner, null, hull);
         if (hull.isDead && !destroyed) owner = null;
         MilitaryEconomy.get().updateOwnedHull(world, hull, owner,
-                MilitaryEconomy.parseUuid(hull.getEntityData().getString(CREW_SQUAD)), destroyed, ownedHullName(hull, owner));
+                MilitaryEconomy.parseUuid(hull.getEntityData().getString(CREW_SQUAD)), destroyed, ownedHullName(hull, owner),
+                owner == null ? "" : campaignCategory(hull), owner == null ? 1 : campaignStations(hull),
+                owner != null && campaignMobileReady(hull), owner != null && campaignNeedsDriver(hull));
     }
 
     private static String ownedHullName(Entity hull, UUID owner) {
@@ -155,10 +158,65 @@ public final class MilitaryVehicles {
         return item == null ? SiteNames.fallback(type) : new ItemStack(item).getDisplayName();
     }
 
-    static boolean loadedHull(int dimension, UUID id) {
+    static Entity findLoadedHull(int dimension, UUID id) {
         World world = net.minecraftforge.common.DimensionManager.getWorld(dimension);
         Map<UUID, Entity> hulls = loadedHulls.get(world);
-        return hulls != null && isLoaded(hulls.get(id));
+        Entity hull = hulls == null ? null : hulls.get(id);
+        return isLoaded(hull) ? hull : null;
+    }
+
+    static boolean loadedHull(int dimension, UUID id) { return findLoadedHull(dimension, id) != null; }
+
+    static Entity campaignHull(Entity mount) {
+        if (bridge == null || mount == null) return null;
+        return bridge.combatVehicleClass != null && bridge.combatVehicleClass.isInstance(mount) ? mount : vehicleOf(mount);
+    }
+
+    static String campaignCategory(Entity hull) {
+        if (bridge == null || hull == null) return "";
+        String category = call(bridge.vehicleCategory, "", hull);
+        if (!category.isEmpty()) return category;
+        switch (invoke(hull, bridge.vehicleKind, "")) {
+            case "planes": return "aircraft";
+            case "helicopters": return "helicopter";
+            case "ships": return "naval";
+            default: return vehicleOf(hull) == hull ? "unclassified_ground" : "";
+        }
+    }
+
+    static int campaignStations(Entity hull) {
+        if (bridge == null || hull == null) return 1;
+        String id = invoke(hull, bridge.vehicleType, "");
+        return Math.max(1, call(bridge.stationCount, 0, id));
+    }
+
+    static boolean campaignMobileReady(Entity hull) {
+        if (bridge == null || hull == null || call(bridge.destroyed, false, hull)) return false;
+        String status = call(bridge.movementStatus, "", hull);
+        return !"track destroyed".equals(status) && !"engine damaged".equals(status);
+    }
+
+    private static boolean campaignNeedsDriver(Entity hull) {
+        String role = bridge == null ? "" : call(bridge.stationRole, "", hull, 0);
+        String category = campaignCategory(hull);
+        return "driver".equals(role) || CampaignStrength.air(category) || "naval".equals(category);
+    }
+
+    static boolean campaignDriverReady(Entity hull, UUID owner) {
+        return !campaignNeedsDriver(hull) || CampaignCapability.isOperator(hull.riddenByEntity, owner);
+    }
+
+    static int campaignCrew(Entity hull, UUID owner) {
+        if (bridge == null || hull == null || call(bridge.destroyed, false, hull)) return 0;
+        Entity[] occupants = call(bridge.occupants, new Entity[0], hull);
+        if (occupants.length == 0) return CampaignCapability.isOperator(combatOperator(hull), owner) ? 1 : 0;
+        int crew = 0;
+        for (int seat = 0; seat < occupants.length; seat++) {
+            String role = call(bridge.stationRole, "", hull, seat);
+            if (("driver".equals(role) || "gunner".equals(role) || role.isEmpty() && seat == 0)
+                    && CampaignCapability.isOperator(occupants[seat], owner)) crew++;
+        }
+        return crew;
     }
 
     private static boolean isLoaded(Entity entity) {
@@ -655,6 +713,9 @@ public final class MilitaryVehicles {
         UnitPresets.Preset crew = preset(faction, false);
         if (crew == null) return false;
         String[] categories = MilitaryRelations.CINDER.equals(faction) ? CINDER_COMBAT : PATROL_COMBAT;
+        MilitaryRegions regions = MilitaryRegions.get(world);
+        TerritorialInfluence.Power power = new TerritorialInfluence.Power(faction, null);
+        MilitaryRegions.Supply lane = regions.supply(world, region, power, false);
         int roll = world.rand.nextInt(categories.length);
         for (int i = 0; i < categories.length; i++) {
             List<Entry> eligible = new ArrayList<>(rosterEntries(faction, categories[(i + roll) % categories.length]));
@@ -667,12 +728,17 @@ public final class MilitaryVehicles {
             float yaw = world.rand.nextInt(4) * 90F;
             Entity vehicle = call(bridge.place, null, world, id, x, y, z, yaw, vehicleBounds(world, x, z));
             if (vehicle == null) continue;
-            if (!RegionalForces.reserve(world, region, seats)) {
+            if (!TerritorialInfluence.permitsPatrol(world, region, power, null,
+                    MathHelper.floor_double(vehicle.posX), MathHelper.floor_double(vehicle.posZ))) {
+                vehicle.setDead();
+                continue;
+            }
+            if (RegionalForces.reserve(world, region, lane, seats, false) == 0) {
                 vehicle.setDead();
                 return false;
             }
             if (staff(vehicle, crew, null, 0, true, null, region, expiry) == 0) {
-                MilitaryRegions.get(world).restoreManpower(region, seats);
+                regions.restoreManpower(world, region, lane, seats);
                 vehicle.setDead();
                 return false;
             }
@@ -686,8 +752,12 @@ public final class MilitaryVehicles {
 
     static boolean inPatrolRegion(Entity vehicle, double x, double z) {
         NBTTagCompound data = vehicle.getEntityData();
-        return !data.hasKey("MilitaryPatrolRegion") || data.getLong("MilitaryPatrolRegion") == MilitaryRegions.get(vehicle.worldObj)
-                .key(vehicle.worldObj, MathHelper.floor_double(x), MathHelper.floor_double(z));
+        if (!data.hasKey("MilitaryPatrolRegion")) return true;
+        int bx = MathHelper.floor_double(x), bz = MathHelper.floor_double(z);
+        long region = data.getLong("MilitaryPatrolRegion");
+        String faction = data.getString(CREW_FACTION);
+        return faction.isEmpty() ? region == MilitaryRegions.get(vehicle.worldObj).key(vehicle.worldObj, bx, bz)
+                : TerritorialInfluence.permitsPatrol(vehicle.worldObj, region, new TerritorialInfluence.Power(faction, null), null, bx, bz);
     }
 
     private static void applyCamouflage(Entity vehicle, String id, String climate) {
@@ -746,7 +816,8 @@ public final class MilitaryVehicles {
     static int staffAdmin(Entity vehicle, UnitPresets.Preset preset, UUID owner) {
         MilitarySystem.requireServerThread();
         if (!canDeployAdminCrew() || crewType(vehicle).isEmpty()) return 0;
-        int count = staff(vehicle, preset, owner, 0, true);
+        int count = staff(vehicle, preset, owner, 0, true, null, 0, 0, false, true);
+        if (count > 0) vehicle.getEntityData().setBoolean(CampaignProgress.ADMIN_ENTITY, true);
         if (count > 0) call(bridge.stockDeployment, null, vehicle);
         return count;
     }
@@ -852,6 +923,11 @@ public final class MilitaryVehicles {
 
     private static int staff(Entity vehicle, UnitPresets.Preset preset, UUID owner, long cost, boolean patrol,
                              Occupation site, long key, long expiry, boolean wave) {
+        return staff(vehicle, preset, owner, cost, patrol, site, key, expiry, wave, false);
+    }
+
+    private static int staff(Entity vehicle, UnitPresets.Preset preset, UUID owner, long cost, boolean patrol,
+                             Occupation site, long key, long expiry, boolean wave, boolean admin) {
         int[] seats = call(bridge.vacant, new int[0], vehicle);
         if (seats.length == 0) return 0;
         MilitaryEconomy economy = MilitaryEconomy.get();
@@ -874,18 +950,23 @@ public final class MilitaryVehicles {
         }
         if (squad != null && squad.size() > assignedOccupants) return 0;
         boolean reserve = site != null && expiry == 0;
+        MilitaryRegions.Supply lane = null;
         if (reserve) {
             MilitaryRegions regions = MilitaryRegions.get(vehicle.worldObj);
             key = regions.key(vehicle.worldObj, site.flagPos[0], site.flagPos[2]);
-            if (!RegionalForces.reserve(vehicle.worldObj, key, seats.length)) return 0;
+            lane = regions.supply(vehicle.worldObj, key, TerritorialInfluence.power(site), false);
+            if (RegionalForces.reserve(vehicle.worldObj, key, lane, seats.length, false) == 0) return 0;
             expiry = vehicle.worldObj.getTotalWorldTime() + 54000;
         }
         List<EntityMilitaryUnit> crew = new ArrayList<>();
+        EntityPlayerMP commander = owner == null ? null : FactionOffice.online(owner);
+        boolean campaignAdmin = admin || commander != null && !CampaignProgress.eligible(commander);
         String qualification = crewType(vehicle);
         for (int seat : seats) {
             EntityMilitaryUnit unit = new EntityMilitaryUnit(vehicle.worldObj);
             unit.setLocationAndAngles(vehicle.posX, vehicle.posY, vehicle.posZ, vehicle.rotationYaw, 0);
             unit.configure(preset, owner, site);
+            if (campaignAdmin) unit.getEntityData().setBoolean(CampaignProgress.ADMIN_ENTITY, true);
             unit.reinforcing = wave || reserve;
             unit.siegeWave = wave;
             if (expiry > 0) unit.regional(key, expiry, site == null ? null : site.owner);
@@ -899,7 +980,7 @@ public final class MilitaryVehicles {
                     if (member.ridingEntity != null) member.mountEntity(null);
                     member.setDead();
                 }
-                if (reserve) MilitaryRegions.get(vehicle.worldObj).restoreManpower(key, seats.length);
+                if (reserve) MilitaryRegions.get(vehicle.worldObj).restoreManpower(vehicle.worldObj, key, lane, seats.length);
                 return 0;
             }
             unit.assignGroundVehicle(vehicle.getUniqueID(), seat);
@@ -914,7 +995,10 @@ public final class MilitaryVehicles {
         for (EntityMilitaryUnit unit : crew) {
             unit.setPlatoon(squad);
             if (site != null) TerritoryCapture.trackDefender(unit, site);
-            if (account != null) economy.recruit(unit, preset, capability(vehicle));
+            if (account != null) {
+                economy.recruit(unit, preset, capability(vehicle));
+                if (!campaignAdmin) CampaignProgress.recruited(commander, unit, preset);
+            }
         }
         return crew.size();
     }
@@ -1205,9 +1289,13 @@ public final class MilitaryVehicles {
     }
 
     private static void onNativeAttack(Entity vehicle, Entity source) {
-        if (bridge == null || !MilitaryConfig.operateGroundVehicles) return;
+        if (bridge == null) return;
         EntityLivingBase attacker = MilitarySystem.combatAttacker(source);
         if (attacker == null || !attacker.isEntityAlive() || vehicleOf(attacker.ridingEntity) == vehicle) return;
+        NBTTagCompound data = vehicle.getEntityData();
+        String faction = data.hasKey(CREW_FACTION) ? data.getString(CREW_FACTION) : data.getString(SITE_FACTION);
+        CampaignProgress.vehicleHit(vehicle, attacker, faction);
+        if (!MilitaryConfig.operateGroundVehicles) return;
         PlatoonOBJ squad = assignedSquad(vehicle);
         if (squad == null) return;
         for (Entity occupant : call(bridge.occupants, new Entity[0], vehicle)) {
@@ -1220,6 +1308,10 @@ public final class MilitaryVehicles {
             controls.computeIfAbsent(vehicle, ignored -> new Control()).withdrawal.hit(attacker, now);
             return;
         }
+    }
+
+    static boolean destroyedForCampaign(Entity vehicle) {
+        return bridge != null && call(bridge.destroyed, false, vehicle);
     }
 
     private static boolean expirePatrol(Entity vehicle) {
@@ -1536,7 +1628,7 @@ public final class MilitaryVehicles {
     }
 
     static boolean liveCombatVehicle(Entity target) {
-        return call(bridge.liveCombatHull, false, target);
+        return bridge != null && call(bridge.liveCombatHull, false, target);
     }
 
     static boolean hostileVehicle(EntityMilitaryUnit source, Entity target) {
@@ -2140,7 +2232,7 @@ public final class MilitaryVehicles {
     private static final class Bridge {
         final Method category, item, place, crewType, isGroundVehicle, vacant, occupants, mount, vehicleOf, owner, setOwner,
                 passengers, clearRiderPersistence, destroyed, registerOperatorPresentation;
-        final Method capability, capabilityById, clearGroundShot, groundAmmunition, vehicleType, nativeOwner;
+        final Method capability, capabilityById, clearGroundShot, groundAmmunition, vehicleType, vehicleKind, nativeOwner;
         final Method registerController, vehicleCategory, movementStatus, drivePose, mobility, sampleGround, sampleTerrain, clearanceRadius,
                 canEngage, operate, registerAttackListener, healthFraction, stockDeployment, stationCount,
                 registerOperatorAim, registerOperatorAimError, registerOperatorSupply, projectileInfo, recognize, recognizeFromSeat, scan, track, stationCanEngage, stationRole,
@@ -2212,6 +2304,7 @@ public final class MilitaryVehicles {
             combatVehicleClass = combatHull == null ? null
                     : Class.forName("mcheli.aircraft.MCH_EntityBaseVehicle").asSubclass(Entity.class);
             vehicleType = combatVehicleClass == null ? null : optional(combatVehicleClass, "getTypeName");
+            vehicleKind = combatVehicleClass == null ? null : optional(combatVehicleClass, "getKindName");
             nativeOwner = combatVehicleClass == null ? null : optional(combatVehicleClass, "getVehicleOwnerUUID");
             awareness = optional(api, "awarenessRange", Entity.class, double.class);
             recognizeHull = optional(api, "recognizeFromSeat", Entity.class, EntityLivingBase.class, Entity.class);

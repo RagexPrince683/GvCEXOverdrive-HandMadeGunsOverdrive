@@ -93,6 +93,11 @@ final class FactionOverview {
             row.setInteger("Z", post.flagPos[2]);
             row.setInteger("Color", MilitaryRelations.color(faction));
             row.setBoolean("Contested", post.attacked);
+            if (MilitaryRegions.enabled(player.worldObj)) {
+                MilitaryRegions.Sovereignty regional = MilitaryRegions.sovereignty(player.worldObj, post.flagPos[0], post.flagPos[2]);
+                TerritoryAtlas.describeRegion(player, account, regional, row);
+                row.setBoolean("RegionalHub", regional.hub == post);
+            }
             sites.appendTag(row);
         }
         packet.setTag("Sites", sites);

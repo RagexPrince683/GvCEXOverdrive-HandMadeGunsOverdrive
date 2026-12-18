@@ -39,7 +39,7 @@ final class FactionDissolution {
     private static final String JOURNAL = "GVC_FactionTransition";
     private static final String FLAGS = WorldSavedData_Flag.NAME + ".dat";
     private static final String[] OWNERSHIP_FIELDS = {"Faction", "Camp", "Owner", "PersonalCharter", "PoliticalTransferTenure",
-            "Hierarchy", "GuardPreset"};
+            "Hierarchy", "GuardPreset", "RevenueConqueror", "RevenueConquestFaction", "RevenueDonation"};
     private static final String[] SIEGE_FIELDS = {"AttackingFaction", "Claimant", "LastCapturePresence", "CaptureTicks",
             "CaptureParticipation", "Contested", "Control", "NextReinforcement"};
     private static final String[] SIEGE_DETAIL_FIELDS = {"RivalFactions", "Aggression", "Administrative", "Phase",
@@ -372,6 +372,7 @@ final class FactionDissolution {
         final Preview preview = new Preview();
         final Map<Path, Live> loaded = new LinkedHashMap<>();
         final Map<Path, NBTTagCompound> offline = new LinkedHashMap<>();
+        final Map<UUID, Occupation> offlineRevenue = new LinkedHashMap<>();
         final Set<UUID> convertedHomes = new HashSet<>(), sharedGroups = new HashSet<>();
 
         Plan(Change change, boolean recovering) throws IOException {
@@ -398,7 +399,15 @@ final class FactionDissolution {
                     NBTTagCompound data = envelope.getCompoundTag("data");
                     boolean dirty = false;
                     NBTTagList sites = data.getTagList("Settlements", 10);
-                    for (int index = 0; index < sites.tagCount(); index++) dirty |= rewrite(sites.getCompoundTagAt(index), true);
+                    for (int index = 0; index < sites.tagCount(); index++) {
+                        NBTTagCompound row = sites.getCompoundTagAt(index);
+                        boolean changed = rewrite(row, true);
+                        dirty |= changed;
+                        if ((changed || recovering) && economy.revenue.tracked(MilitaryEconomy.parseUuid(row.getString("Id")))) {
+                            Occupation site = Occupation.read(row);
+                            if (site != null) offlineRevenue.put(site.id, site);
+                        }
+                    }
                     NBTTagList unresolved = data.getTagList("UnresolvedSettlements", 10);
                     for (int index = 0; index < unresolved.tagCount(); index++) {
                         NBTTagCompound record = unresolved.getCompoundTagAt(index).getCompoundTag("Record");
@@ -460,6 +469,7 @@ final class FactionDissolution {
             if (site == null) return false; // Malformed or historical quarantine record, not an active holding.
             if (registered) count(former, originalOwner, row.getBoolean("Contested"), attacker, rivals, site.garrison, site.patrol);
             if (holding && registered) convertedHomes.add(site.id);
+            if (holding && registered) recordDonation(site);
             revise(site, refs, MilitaryEconomy.now());
             NBTTagCompound updated = site.write();
             copyFields(updated, row, OWNERSHIP_FIELDS);
@@ -475,6 +485,17 @@ final class FactionDissolution {
             }
         }
 
+        private void recordDonation(Occupation site) {
+            if (change == null || site.revenueConqueror == null
+                    || !site.faction().equals(site.revenueConquestFaction)
+                    || change.mode != Mode.COMMISSION && change.mode != Mode.SUBMIT) return;
+            if (change.personalHolding(site.faction(), site.owner) && change.actor.equals(site.revenueConqueror)) {
+                SettlementRevenue.recordDonation(site, change.actor, "", successor);
+            } else if (change.mode == Mode.SUBMIT && change.faction.equals(site.faction())) {
+                SettlementRevenue.recordDonation(site, site.revenueConqueror, change.faction, successor);
+            }
+        }
+
         Set<Path> changedFiles() {
             Set<Path> paths = new LinkedHashSet<>(offline.keySet());
             loaded.forEach((path, live) -> {
@@ -484,6 +505,8 @@ final class FactionDissolution {
         }
 
         void apply(Set<Path> forceSave) throws IOException {
+            long economicTime = MilitaryEconomy.now();
+            if (change != null) economy.revenue.beforePolitics(economicTime);
             Set<UUID> members = new HashSet<>();
             for (MilitaryEconomy.Account account : economy.accounts()) {
                 if (change != null && change.includes(account)) members.add(account.owner);
@@ -495,8 +518,13 @@ final class FactionDissolution {
                     String former = site.faction();
                     UUID previousOwner = site.owner;
                     boolean holding = holding(former, previousOwner);
-                    if (holding) convertedHomes.add(site.id);
+                    SettlementRevenue.beforeChange(site);
+                    if (holding) {
+                        convertedHomes.add(site.id);
+                        recordDonation(site);
+                    }
                     revise(site, edit.getValue(), live.world.getTotalWorldTime());
+                    SettlementRevenue.changed(site);
                     live.registry.siegeChanged(site);
                     updates.add(() -> TerritoryCapture.factionRetired(live.world, site, former, previousOwner, holding));
                 }
@@ -535,6 +563,8 @@ final class FactionDissolution {
             }
             // Flags are written before the global registry. The journal also covers a restart between these writes.
             for (Map.Entry<Path, NBTTagCompound> file : offline.entrySet()) atomicWrite(file.getKey(), file.getValue());
+            offlineRevenue.values().forEach(site -> economy.revenue.offlineChanged(site, economicTime));
+            economy.revenue.refreshEligibility(economicTime);
             if (change != null) {
                 for (Map.Entry<Path, Live> file : loaded.entrySet()) {
                     if (forceSave.contains(file.getKey()) || !file.getValue().affected.isEmpty()) save(file.getKey(), file.getValue().registry);

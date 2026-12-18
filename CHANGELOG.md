@@ -371,3 +371,21 @@ Reconcile recruited soldiers and owned ground vehicles by their saved identities
 Route infantry and civilians over actual collision surfaces, across reachable water and around environmental hazards. Use synchronized low collision and eye height for deep swimming and crawlspaces with Combatives. Add staggered head movements during patrol, formation travel and guard duty while keeping firing direction under combat control.
 
 Brake and route around nearby personnel and vehicles, and check the swept hull before turning. Let infantry clear a safe path when there is room. Attribute physical impacts from GVCO-operated MCHeli hulls separately from deliberate friendly attacks. Expose roster, route and traffic diagnostics.
+
+2026-12-17 17:32 — Add regional sovereignty and military finances
+
+Designate persistent regional administrative hubs. A hub's controller holds regional authority while other settlements retain their own ownership and founding identity. Regional infrastructure supplies patrols and bounded counterattacks, with saved manpower pools and local operations for displaced powers.
+
+Accrue settlement income during active world time, pause it during assaults, and share revenue from eligible donations made in NPC service. Show financial estimates, deposits, hub status and sovereignty through Settlements, the Field Atlas, faction screens and JourneyMap.
+
+Allow verified allies to transfer coins, rations and eligible holdings. Territorial offers require recipient acceptance and preserve the settlement's services, siege reserves and native defenders.
+
+Let squads match a sprinting leader and recover lost formation distance on traversable ground. Show current readable holding and faction names on existing settlement traders.
+
+2026-12-17 20:40 — Add campaign progression, achievements, and adaptive resistance
+
+Record a commander's recruitment unlocks and campaign achievements across losses, allegiance changes, and restarts. Open Achievements from the GVC menu to see campaign history, current force, and progress in six categories. Select earned cosmetic titles from the existing Titles screen.
+
+Assess committed troops, vehicles, and participants during an assault. Use the defending faction's existing roster, infrastructure, regional stock, and siege reserves to determine which responses it can deploy. Keep routine patrols on their existing local rules.
+
+Add campaign administration diagnostics and extend the military acceptance tools with decision replay, catalogue export, and saved campaign inspection.

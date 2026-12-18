@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
 
 final class MilitaryAdministration {
     private static final String[] GROUPS = {"help", "faction", "player", "structure", "siege", "personnel", "squad",
-            "crew", "balance", "relation", "occupy"};
+            "crew", "balance", "relation", "occupy", "region", "economy", "campaign"};
     private static final String[][] ACTIONS = {
             {}, {"list", "info", "create", "rename", "delete", "relation", "policy", "member"},
             {"info", "alignment", "pledge", "unpledge"},
@@ -45,7 +45,9 @@ final class MilitaryAdministration {
             "personnel list [faction|player] [page] | spawn <faction> <role> [amount confirm]",
             "squad list [faction|player] [page] | info <id>",
             "crew faction <faction> | spawn <faction> <vehicle category> | station | dismount | debug | hired [player]",
-            "balance <player> [signed delta]", "relation <player> <faction> <score>", "occupy <faction> [owner]"
+            "balance <player> [signed delta]", "relation <player> <faction> <score>", "occupy <faction> [owner]",
+            "region [x z]", "economy <player> [nearest|site ID]",
+            "campaign player <player> | assets <player> [page] | operation [nearest|site ID] | metrics"
     };
 
     private MilitaryAdministration() {}
@@ -435,6 +437,7 @@ final class MilitaryAdministration {
                 if (position == null) break;
                 unit.setPosition(position.posX + .5, position.posY, position.posZ + .5);
                 unit.configure(preset, null, null);
+                unit.getEntityData().setBoolean(CampaignProgress.ADMIN_ENTITY, true);
                 if (!player.worldObj.spawnEntityInWorld(unit)) break;
                 unit.setPlatoon(PlatoonOBJ.create(unit));
                 spawned++;

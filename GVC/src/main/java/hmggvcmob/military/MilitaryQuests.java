@@ -488,6 +488,7 @@ final class MilitaryQuests {
         boolean changed = false, notice = false;
         if (account.discovered.size() < 2048 && !account.discovered.containsKey(post.id)) {
             account.discovered.put(post.id, post.faction());
+            CampaignProgress.discovery(player, post);
             changed = true;
         }
         for (Contract quest : account.contracts.values()) {

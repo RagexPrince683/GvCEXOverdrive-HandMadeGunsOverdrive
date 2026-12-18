@@ -21,6 +21,8 @@ public final class AlignmentTitles {
     static final String[] LEVELS = {"nemesis", "outlaw", "hostile", "distrusted", "outsider", "recognized",
             "trusted", "friend", "ally", "defender", "hero", "legend"};
     private static final int FIRST_EARNED = 5, ALLY = 8, PAGE_SIZE = 28;
+    private static final String CAMPAIGN_PREFIX = "achievement/";
+    private static final int CAMPAIGN_COLOR = 0xE2C77E;
 
     private AlignmentTitles() {}
 
@@ -109,6 +111,10 @@ public final class AlignmentTitles {
     }
 
     private static boolean eligible(MilitaryEconomy.Account account, String id) {
+        if (id.startsWith(CAMPAIGN_PREFIX)) {
+            CampaignAchievements.Definition definition = CampaignAchievements.get(id.substring(CAMPAIGN_PREFIX.length()));
+            return definition != null && definition.title && CampaignProgress.has(account, definition.id);
+        }
         int split = id.lastIndexOf(':');
         if (split < 1) return false;
         String faction = id.substring(0, split);
@@ -143,12 +149,28 @@ public final class AlignmentTitles {
         factions.sort(Comparator.comparing((Map.Entry<String, EarnedFaction> entry) -> entry.getValue().name)
                 .thenComparing(Map.Entry::getKey));
         int count = factions.stream().mapToInt(entry -> entry.getValue().highestTier - FIRST_EARNED + 1).sum();
+        List<String> campaign = new ArrayList<>();
+        for (CampaignAchievements.Definition definition : CampaignAchievements.all()) {
+            if (definition.title && CampaignProgress.has(account, definition.id)) campaign.add(CAMPAIGN_PREFIX + definition.id);
+        }
+        count += campaign.size();
         int pages = Math.max(1, (count + PAGE_SIZE - 1) / PAGE_SIZE);
         page = Math.max(0, Math.min(pages - 1, page));
         data.setInteger("Page", page);
         data.setInteger("Pages", pages);
         int first = page * PAGE_SIZE, index = 0;
         NBTTagList rows = new NBTTagList();
+        for (String id : campaign) {
+            if (index++ < first || rows.tagCount() >= PAGE_SIZE) continue;
+            NBTTagCompound row = new NBTTagCompound();
+            row.setString("Id", id);
+            row.setString("Title", titleKey(id));
+            row.setString("FactionKey", "gvc.campaign.title_source");
+            row.setInteger("Color", CAMPAIGN_COLOR);
+            row.setBoolean("Eligible", true);
+            row.setBoolean("Equipped", id.equals(account.equippedTitle));
+            rows.appendTag(row);
+        }
         for (Map.Entry<String, EarnedFaction> entry : factions) {
             String faction = entry.getKey();
             EarnedFaction earned = entry.getValue();
@@ -173,6 +195,7 @@ public final class AlignmentTitles {
     }
 
     private static String titleKey(String id) {
+        if (id.startsWith(CAMPAIGN_PREFIX)) return "gvc.campaign.achievement." + id.substring(CAMPAIGN_PREFIX.length()) + ".title";
         int split = id.lastIndexOf(':');
         return prefix(id.substring(0, split)) + id.substring(split + 1);
     }
@@ -210,8 +233,11 @@ public final class AlignmentTitles {
             if (arguments.length != 2) return;
             Object name = arguments[0];
             if (name instanceof ChatComponentTranslation && "gvc.titles.chat.name".equals(((ChatComponentTranslation)name).getKey())) return;
-            String faction = id.substring(0, id.lastIndexOf(':'));
-            int color = MilitaryRelations.available(faction) ? MilitaryRelations.color(faction) : account.earnedTitles.get(faction).color;
+            int color = CAMPAIGN_COLOR;
+            if (!id.startsWith(CAMPAIGN_PREFIX)) {
+                String faction = id.substring(0, id.lastIndexOf(':'));
+                color = MilitaryRelations.available(faction) ? MilitaryRelations.color(faction) : account.earnedTitles.get(faction).color;
+            }
             IChatComponent label = new ChatComponentTranslation(titleKey(id));
             ChatComponentTranslation prefix = new ChatComponentTranslation("gvc.titles.chat.prefix", label);
             prefix.getChatStyle().setColor(closest(color));

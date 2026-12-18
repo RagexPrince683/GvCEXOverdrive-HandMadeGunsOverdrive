@@ -26,7 +26,8 @@ public final class MilitaryFieldManual {
                 page("formation", new ItemStack(Items.map)),
                 page("standing", new ItemStack(Items.paper)),
                 page("allegiance", new ItemStack(Items.emerald)),
-                page("capture", new ItemStack(Blocks.fence)));
+                page("capture", new ItemStack(Blocks.fence)),
+                page("campaign", new ItemStack(Items.gold_ingot)));
         active = new WeakReference<>(manual);
         client.displayGuiScreen(manual);
     }

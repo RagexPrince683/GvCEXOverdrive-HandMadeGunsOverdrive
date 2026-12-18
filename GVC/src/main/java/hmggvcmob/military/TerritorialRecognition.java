@@ -37,9 +37,9 @@ final class TerritorialRecognition {
             float multiplier = area.contested ? MilitaryConfig.frontierReputation : MilitaryConfig.recognitionNearby;
             add(recognized, power.faction, multiplier);
         }
-        if (area.controller != null) {
-            add(recognized, area.controller.faction, MilitaryConfig.recognitionTerritory);
-        }
+        TerritorialInfluence.Power controller = area.controller;
+        if (controller == null && area.support != null && area.influence.containsKey(area.jurisdiction)) controller = area.jurisdiction;
+        if (controller != null) add(recognized, controller.faction, MilitaryConfig.recognitionTerritory);
         return recognized;
     }
 

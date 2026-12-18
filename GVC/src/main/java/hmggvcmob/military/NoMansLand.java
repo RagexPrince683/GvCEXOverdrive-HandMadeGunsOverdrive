@@ -83,29 +83,34 @@ final class NoMansLand {
     static boolean hostileEdge(World world, MilitaryRegions regions, int x, int z, int width) {
         long here = regions.key(world, x, z);
         String first = regions.original(world, here).civilization;
+        return hostileEdge(world, regions, x, z, width, here, first);
+    }
+
+    private static boolean hostileEdge(World world, MilitaryRegions regions, int x, int z, int width, long here, String first) {
+        if (first.isEmpty() || !regions.mayCrossBoundary(world, x, z, width)) return false;
         return enemyAcross(world, regions, first, here, x + width, z) || enemyAcross(world, regions, first, here, x - width, z)
                 || enemyAcross(world, regions, first, here, x, z + width) || enemyAcross(world, regions, first, here, x, z - width);
     }
 
     private static boolean enemyAcross(World world, MilitaryRegions regions, String first, long here, int x, int z) {
         long there = regions.key(world, x, z);
-        return there != here && MilitaryRelations.atWar(first, regions.original(world, there).civilization);
+        return there != here && MilitaryRelations.foundingWar(first, regions.original(world, there).civilization);
+    }
+
+    static boolean separator(World world, MilitaryRegions regions, int x, int z, long key, String civilization) {
+        return world.provider.dimensionId == 0 && !MilitarySites.protectedStartingArea(world, x, z)
+                && MilitarySites.proceduralAt(world, x, z)
+                && hostileEdge(world, regions, x, z, Math.min(regions.width(key) / 6, MilitaryConfig.borderBiomeWidth), key, civilization);
     }
 
     static boolean contestedAt(World world, int x, int z) {
-        return biome != null && MilitarySites.loadedChunk(world, x >> 4, z >> 4) != null
-                && world.getBiomeGenForCoords(x, z) == biome;
+        return physicalAt(world, x, z, false);
     }
 
-    static String opposingSide(World world, MilitaryRegions regions, int x, int z, String first) {
-        int width = Math.min(regions.width() / 6, MilitaryConfig.borderBiomeWidth);
-        for (int offset : new int[]{width, -width}) {
-            String alongX = regions.original(world, regions.key(world, x + offset, z)).civilization;
-            if (MilitaryRelations.atWar(first, alongX)) return alongX;
-            String alongZ = regions.original(world, regions.key(world, x, z + offset)).civilization;
-            if (MilitaryRelations.atWar(first, alongZ)) return alongZ;
-        }
-        return "";
+    static boolean physicalAt(World world, int x, int z, boolean charted) {
+        if (biome == null) return charted;
+        Chunk chunk = MilitarySites.loadedChunk(world, x >> 4, z >> 4);
+        return chunk == null || !chunk.isTerrainPopulated ? charted : world.getBiomeGenForCoords(x, z) == biome;
     }
 
     static boolean frontierAt(World world, int x, int z) {

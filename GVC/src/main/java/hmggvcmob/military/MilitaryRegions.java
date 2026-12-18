@@ -7,22 +7,43 @@ import net.minecraft.world.ChunkCoordIntPair;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSavedData;
 
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
-/** Persistent original civilizations and encounter budgets. Current control is derived from the site's occupation record. */
+/** Persistent homeland identity, regional hub and military supply. The hub's occupation owns current authority. */
 public final class MilitaryRegions extends WorldSavedData {
     private static final String NAME = "gvcoRegions";
     private static final long SALT = 0x6CC2EDE31B3FD79EL;
     // Real region X coordinates use fewer than 30 bits across the Minecraft world.
     private static final int NEW_GRID = 1 << 30;
     private static final int MAX_SURVEY_CACHE = 256;
+    private static final long SPARSE_HUB_DELAY = 6000;
+    private static final String[] NAME_STEMS = {"Alder", "Ash", "Birch", "Briar", "Cairn", "Cedar", "Crag", "Dove",
+            "Elm", "Fern", "Fox", "Gold", "Hawthorn", "Iron", "Juniper", "Lark", "Oak", "Pine", "Reed", "Rowan",
+            "Silver", "Stone", "Thorn", "Willow"};
+    private static final String[] NAME_ENDS = {"bank", "cross", "dale", "field", "ford", "gate", "haven", "hurst",
+            "mere", "mont", "pass", "reach", "ridge", "run", "shire", "stead", "vale", "ward", "watch", "wick"};
+    private static final String[] NAME_DISTRICTS = {"District", "March", "Province", "Territory", "Country"};
     private final Map<Long, Region> regions = new LinkedHashMap<>();
     private final Map<Long, Region> surveys = new LinkedHashMap<Long, Region>(64, .75F, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<Long, Region> eldest) { return size() > MAX_SURVEY_CACHE; }
     };
     private int width, expansionWidth;
-    private final java.util.Set<Long> surveyedSites = new java.util.HashSet<>();
+    private final Set<Long> surveyedSites = new HashSet<>();
+    private final Set<UUID> missingMarkers = new HashSet<>();
+    private final Map<Long, List<Occupation>> regionalSites = new LinkedHashMap<Long, List<Occupation>>(64, .75F, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<Long, List<Occupation>> eldest) {
+            return size() > MAX_SURVEY_CACHE;
+        }
+    };
+    private long siteRevision = -1;
+    private final Map<Long, TerritorialInfluence.Power> patrolAuthority = new LinkedHashMap<>();
+    private long patrolAuthorityTick = -1, patrolAuthorityRevision = -1;
 
     public MilitaryRegions(String name) { super(name); }
 
@@ -77,6 +98,19 @@ public final class MilitaryRegions extends WorldSavedData {
         return width * (.09 * Math.sin(value / (width * .29) + phase) + .035 * Math.sin(value / (width * .10) + phase));
     }
 
+    boolean mayCrossBoundary(World world, int x, int z, int distance) {
+        if (width != expansionWidth) return true;
+        double phase = (world.getSeed() & 65535L) / 4096.0;
+        return closeToEdge(x + warp(z, phase, width), width, distance)
+                || closeToEdge(z + warp(x, phase + 7, width), width, distance);
+    }
+
+    private static boolean closeToEdge(double coordinate, int width, int distance) {
+        double position = coordinate - Math.floor(coordinate / width) * width;
+        // The cross-axis warp changes by at most .09/.29 + .035/.10 blocks per block.
+        return position <= distance || width - position <= distance;
+    }
+
     private static long key(int x, int z) { return ChunkCoordIntPair.chunkXZ2Int(x, z); }
     private static boolean newGrid(long key) {
         int rawX = (int)key;
@@ -88,7 +122,12 @@ public final class MilitaryRegions extends WorldSavedData {
 
     Region original(World world, long key) {
         Region existing = regions.get(key);
-        return existing == null ? surveys.computeIfAbsent(key, id -> survey(world, id)) : existing;
+        if (existing == null) return surveys.computeIfAbsent(key, id -> survey(world, id));
+        if (existing.name.isEmpty()) {
+            existing.name = name(world, key);
+            markDirty();
+        }
+        return existing;
     }
 
     Region establish(World world, long key) {
@@ -99,6 +138,182 @@ public final class MilitaryRegions extends WorldSavedData {
         surveys.remove(key);
         markDirty();
         return region;
+    }
+
+    public static Sovereignty sovereignty(World world, int x, int z) {
+        MilitaryRegions regions = get(world);
+        return regions.sovereignty(world, regions.key(world, x, z));
+    }
+
+    public static void markerChanged(World world, Occupation site, boolean present) {
+        if (world.isRemote || !site.isRegionalSite() || !enabled(world)) return;
+        MilitaryRegions regions = get(world);
+        if (present ? regions.missingMarkers.remove(site.id) : regions.missingMarkers.add(site.id)) {
+            regions.markDirty();
+            WorldSavedData_Flag.get(world).territoryChanged();
+        }
+    }
+
+    private List<Occupation> sites(World world, long key) {
+        WorldSavedData_Flag registry = WorldSavedData_Flag.get(world);
+        long revision = registry.territorialRevision();
+        if (siteRevision != revision) {
+            regionalSites.clear();
+            siteRevision = revision;
+        }
+        return regionalSites.computeIfAbsent(key, id -> {
+            int cx = centerX(id), cz = centerZ(id), reach = width(id) * 5 / 8 + 1;
+            List<Occupation> candidates = registry.inBounds(cx - reach, cz - reach, cx + reach, cz + reach);
+            candidates.removeIf(site -> !site.isRegionalSite() || missingMarkers.contains(site.id)
+                    || key(world, site.flagPos[0], site.flagPos[2]) != id);
+            return candidates;
+        });
+    }
+
+    private Occupation hub(World world, long key, List<Occupation> candidates) {
+        Region region = regions.get(key);
+        Occupation previous = region == null || region.hub == null ? null : WorldSavedData_Flag.get(world).byId(region.hub);
+        if (previous != null && !missingMarkers.contains(previous.id) && previous.capturable()
+                && key(world, previous.flagPos[0], previous.flagPos[2]) == key) return previous;
+        Occupation best = null;
+        long bestScore = 0;
+        boolean captured = false;
+        for (Occupation site : candidates) {
+            if (!site.established || !site.capturable() || "landmark".equals(site.hierarchy)) continue;
+            int tier = hubTier(site);
+            long distance = site.developmentDistance(centerX(key), centerZ(key));
+            long proximity = Math.min(999, distance * 1000 / ((long)width(key) * width(key)));
+            long score = tier * 10000L + Math.min(30, site.logisticalValue() + site.regionalValue()) * 100L + 999 - proximity;
+            if (score > bestScore || score == bestScore && site.id.compareTo(best.id) < 0) {
+                best = site;
+                bestScore = score;
+            }
+            captured |= site.tenure > 0;
+        }
+        if (best == null) {
+            if (region != null && region.hub != null) {
+                region.hub = null;
+                markDirty();
+            }
+            return null;
+        }
+        region = establish(world, key);
+        long now = world.getTotalWorldTime();
+        if (region.firstHubCandidate < 0) {
+            region.firstHubCandidate = now;
+            markDirty();
+        }
+        if (region.hub == null && hubTier(best) < 4 && !captured && now - region.firstHubCandidate < SPARSE_HUB_DELAY) return null;
+        region.hub = best.id;
+        markDirty();
+        return best;
+    }
+
+    private static int hubTier(Occupation site) {
+        if (site.category() == SettlementCategory.CITY) return 6;
+        if (site.category() == SettlementCategory.TOWN) return 5;
+        switch (SiteSignificance.of(site)) {
+            case CITY: case TOWN: case BASE: case PORT: return 4;
+            case INDUSTRY: case FOB: return 3;
+            case VILLAGE: case FORTIFIED: return 2;
+            default: return "command".equals(site.hierarchy) ? 4 : 1;
+        }
+    }
+
+    Sovereignty sovereignty(World world, long key) {
+        Region original = original(world, key);
+        List<Occupation> candidates = enabled(world) ? sites(world, key) : Collections.emptyList();
+        Occupation hub = enabled(world) ? hub(world, key, candidates) : null;
+        TerritorialInfluence.Power authority = authority(original, hub);
+        Map<TerritorialInfluence.Power, Integer> support = new LinkedHashMap<>();
+        boolean contested = hub != null && hub.attacked;
+        for (Occupation site : candidates) {
+            if (!supportedSite(site)) continue;
+            TerritorialInfluence.Power power = TerritorialInfluence.power(site);
+            if (authority == null && !contested) {
+                contested = support.keySet().stream().anyMatch(power::opposes);
+            }
+            support.merge(power, supportValue(site), Integer::sum);
+            if (authority != null && authority.opposes(power)) contested = true;
+        }
+        return new Sovereignty(key, original.name, original.civilization, hub, authority, contested, support);
+    }
+
+    TerritorialInfluence.Power authority(World world, long key, Region original) {
+        long tick = world.getTotalWorldTime(), revision = WorldSavedData_Flag.get(world).territorialRevision();
+        if (tick != patrolAuthorityTick || revision != patrolAuthorityRevision) {
+            patrolAuthority.clear();
+            patrolAuthorityTick = tick;
+            patrolAuthorityRevision = revision;
+        }
+        if (!patrolAuthority.containsKey(key)) patrolAuthority.put(key, authority(original, hub(world, key, sites(world, key))));
+        return patrolAuthority.get(key);
+    }
+
+    private static TerritorialInfluence.Power authority(Region original, Occupation hub) {
+        if (hub == null) return MilitaryRelations.available(original.civilization)
+                ? new TerritorialInfluence.Power(original.civilization, null) : null;
+        return hub.occupied() && MilitaryRelations.available(hub.faction()) ? TerritorialInfluence.power(hub) : null;
+    }
+
+    private static boolean supportedSite(Occupation site) {
+        return site.occupied() && !site.campObj.isRaidType && !site.campObj.isOneTime && site.regionalValue() > 0
+                && (site.owner != null || !MilitaryRelations.INDEPENDENT.equals(site.faction())) && MilitaryRelations.available(site.faction());
+    }
+
+    private static int supportValue(Occupation site) {
+        return Math.max(1, site.logisticalValue() + site.regionalValue() / 5);
+    }
+
+    boolean stationSupportsPatrol(World world, Occupation site) {
+        return supportedSite(site) && !site.attacked && RegionalForces.garrisonReady(world, site)
+                && !missingMarkers.contains(site.id)
+                && (site.personnelLimit(true) > 0 || site.personnelLimit(true) < 0 && MilitaryConfig.patrolSize > 0
+                    || site.personnelLimit(false) > 0 || site.personnelLimit(false) < 0 && MilitaryConfig.garrisonSize > 0);
+    }
+
+    Occupation patrolSource(World world, long key, int x, int z, TerritorialInfluence.Power power, boolean authority) {
+        Occupation best = null;
+        long closest = Long.MAX_VALUE;
+        for (Occupation site : sites(world, key)) {
+            if (!stationSupportsPatrol(world, site) || !power.equals(TerritorialInfluence.power(site))) continue;
+            boolean military = site.category() == SettlementCategory.MILITARY_INSTALLATION
+                    || site.category() == SettlementCategory.LARGE_FORTIFIED_POSITION
+                    || site.category() == SettlementCategory.SMALL_FORTIFIED_POSITION
+                    || site.personnelLimit(true) > 0 && site.logisticalValue() >= 3;
+            if (!authority && !military) continue;
+            int reach = Math.min(width(key), 72 + site.regionalValue() * 14 + site.logisticalValue() * 16);
+            long distance = site.developmentDistance(x, z);
+            if (distance >= (long)reach * reach) continue;
+            if (distance < closest || distance == closest && site.id.compareTo(best.id) < 0) {
+                closest = distance;
+                best = site;
+            }
+        }
+        return best;
+    }
+
+    public static final class Sovereignty {
+        public final long key;
+        public final String name;
+        public final String civilization;
+        public final Occupation hub;
+        public final TerritorialInfluence.Power authority;
+        public final boolean contested;
+        public final int logistics;
+        public final Map<TerritorialInfluence.Power, Integer> infrastructure;
+
+        private Sovereignty(long key, String name, String civilization, Occupation hub, TerritorialInfluence.Power authority,
+                            boolean contested, Map<TerritorialInfluence.Power, Integer> infrastructure) {
+            this.key = key;
+            this.name = name;
+            this.civilization = civilization;
+            this.hub = hub;
+            this.authority = authority;
+            this.contested = contested;
+            this.infrastructure = Collections.unmodifiableMap(infrastructure);
+            logistics = authority == null ? 0 : infrastructure.getOrDefault(authority, 0);
+        }
     }
 
     private Region survey(World world, long key) {
@@ -141,47 +356,93 @@ public final class MilitaryRegions extends WorldSavedData {
         }
         String authored = MilitarySites.authoredFaction(world, cx, cz);
         if (authored != null) first = authored;
-        return new Region(first, second, core[4]);
+        Region result = new Region(first, second, core[4]);
+        result.name = name(world, key);
+        return result;
     }
 
-    int logistics(World world, long key, TerritorialInfluence.Power power) {
-        int cx = centerX(key), cz = centerZ(key), reach = width(key) * 5 / 8 + 1;
-        long now = world.getTotalWorldTime();
-        Map<TerritorialInfluence.Power, Integer> support = new LinkedHashMap<>();
-        for (Occupation site : WorldSavedData_Flag.get(world).inBounds(cx - reach, cz - reach, cx + reach, cz + reach)) {
-            if (!site.isRegionalSite() || !site.occupied() || site.faction().isEmpty()
-                    || site.occupiedSince > 0 && now - site.occupiedSince < 2400
-                    || key(world, site.flagPos[0], site.flagPos[2]) != key) continue;
-            TerritorialInfluence.Power holder = TerritorialInfluence.power(site);
-            if (power == null || power.equals(holder)) support.merge(holder, site.logisticalValue(), Integer::sum);
-        }
-        int available = 0;
-        for (int value : support.values()) available = Math.max(available, value);
-        return available;
+    private static String name(World world, long key) {
+        java.util.Random random = MilitarySites.random(world, x(key), z(key), SALT ^ key ^ 0x72BE318FC1EBEDFDL);
+        return NAME_STEMS[random.nextInt(NAME_STEMS.length)] + NAME_ENDS[random.nextInt(NAME_ENDS.length)] + " "
+                + NAME_DISTRICTS[random.nextInt(NAME_DISTRICTS.length)];
     }
 
-    boolean spend(World world, long key, int amount) {
+    // These partitions share the existing regional population budget. Control changes never refill them.
+    enum Supply { COMMAND, LOCAL, IRREGULAR }
+
+    Supply supply(World world, long key, TerritorialInfluence.Power power, boolean irregular) {
+        if (!enabled(world)) return Supply.COMMAND;
+        if (irregular) return Supply.IRREGULAR;
+        return power.equals(sovereignty(world, key).authority) ? Supply.COMMAND : Supply.LOCAL;
+    }
+
+    int spend(World world, long key, Supply lane, int requested, boolean partial) {
+        if (requested <= 0) return 0;
         Region region = establish(world, key);
-        long now = world.getTotalWorldTime();
-        int budget = populationLimit(world, key);
-        if (region.lastSupply < 0) {
-            region.lastSupply = now;
-            region.manpower = budget;
-            markDirty();
-        } else if (now - region.lastSupply >= 100) {
-            int support = Math.min(8, logistics(world, key, null));
-            int spacing = Math.max(40, MilitaryConfig.regionalSupplyInterval * 8 / (8 + support));
-            long credits = (now - region.lastSupply) / spacing;
-            if (credits > 0) {
-                region.manpower = (int)Math.min(budget, region.manpower + credits);
-                region.lastSupply += credits * spacing;
-                markDirty();
-            }
-        }
-        if (region.manpower < amount) return false;
-        region.manpower -= amount;
+        refreshSupply(world, key, region);
+        int amount = Math.min(requested, region.supply[lane.ordinal()]);
+        if (amount == 0 || !partial && amount < requested) return 0;
+        region.supply[lane.ordinal()] -= amount;
         markDirty();
-        return true;
+        return amount;
+    }
+
+    int availableSupply(World world, long key, Supply lane) {
+        Region region = establish(world, key);
+        refreshSupply(world, key, region);
+        return region.supply[lane.ordinal()];
+    }
+
+    private void refreshSupply(World world, long key, Region region) {
+        int budget = populationLimit(region);
+        int[] capacity = capacity(world, budget);
+        long now = world.getTotalWorldTime();
+        if (!region.partitioned) {
+            if (region.lastSupply < 0) {
+                region.lastSupply = now;
+                region.supply[0] = capacity[0];
+                region.supply[2] = capacity[2];
+            } else {
+                // Migrate the existing unspent balance without generating a second reserve.
+                int remaining = region.supply[0];
+                for (int i = 0; i < capacity.length; i++) {
+                    region.supply[i] = Math.min(remaining, capacity[i]);
+                    remaining -= region.supply[i];
+                }
+            }
+            region.partitioned = true;
+            markDirty();
+        }
+        if (now <= region.lastSupply) return;
+        Sovereignty control = sovereignty(world, key);
+        int support = Math.min(8, control.logistics);
+        int spacing = Math.max(40, MilitaryConfig.regionalSupplyInterval * 8 / (8 + support));
+        long credits = (now - region.lastSupply) / spacing;
+        if (credits <= 0) return;
+        region.lastSupply += credits * spacing;
+        if (!enabled(world)) {
+            region.supply[0] = (int)Math.min(capacity[0], region.supply[0] + credits);
+        } else {
+            long end = credits + region.supplySequence;
+            long local = (end + 1) / 5 - (region.supplySequence + 1) / 5;
+            long irregular = end / 5;
+            boolean localSupport = control.infrastructure.keySet().stream().anyMatch(power -> !power.equals(control.authority));
+            if (localSupport) region.supply[1] = (int)Math.min(capacity[1], region.supply[1] + local);
+            region.supply[2] = (int)Math.min(capacity[2], region.supply[2] + irregular);
+            region.supply[0] = (int)Math.min(capacity[0], region.supply[0] + credits - local - irregular);
+            region.supplySequence = (int)(end % 5);
+        }
+        markDirty();
+    }
+
+    private static int[] capacity(World world, int budget) {
+        if (!enabled(world)) return new int[]{budget, 0, 0};
+        int local = Math.max(1, budget / 4), irregular = Math.max(1, budget / 8);
+        return new int[]{budget - local - irregular, local, irregular};
+    }
+
+    int[] supplyLimits(World world, long key) {
+        return capacity(world, populationLimit(world, key));
     }
 
     int populationLimit(World world, long key) {
@@ -193,17 +454,23 @@ public final class MilitaryRegions extends WorldSavedData {
         return MilitaryRelations.CINDER.equals(region.civilization) ? Math.min(192, limit + limit / 2) : limit;
     }
 
-    void restoreManpower(long key, int amount) {
+    void restoreManpower(World world, long key, Supply lane, int amount) {
         if (amount <= 0) return;
         Region region = regions.get(key);
-        region.manpower = Math.min(populationLimit(region), region.manpower + amount);
+        int i = lane.ordinal();
+        region.supply[i] = Math.min(capacity(world, populationLimit(region))[i], region.supply[i] + amount);
         markDirty();
     }
 
     static final class Region {
         final String civilization, neighbour, biome;
-        long lastSupply = -1, nextPatrol, nextRaid, nextVehicle;
-        int manpower;
+        String name = "";
+        final int[] supply = new int[Supply.values().length];
+        long lastSupply = -1, nextPatrol, nextRaid, nextVehicle, nextCounterattack, firstHubCandidate = -1;
+        UUID hub;
+        NBTTagCompound lastSpawn;
+        boolean partitioned;
+        int supplySequence;
         Region(String civilization, String neighbour, String biome) {
             this.civilization = civilization;
             this.neighbour = neighbour;
@@ -216,18 +483,33 @@ public final class MilitaryRegions extends WorldSavedData {
         expansionWidth = root.hasKey("ExpansionWidth") ? Math.max(192, Math.min(8192, root.getInteger("ExpansionWidth"))) : 0;
         regions.clear();
         surveys.clear();
+        regionalSites.clear();
         surveyedSites.clear();
+        missingMarkers.clear();
+        NBTTagList missing = root.getTagList("MissingMarkers", 8);
+        for (int i = 0; i < missing.tagCount(); i++) {
+            UUID id = MilitaryEconomy.parseUuid(missing.getStringTagAt(i));
+            if (id != null) missingMarkers.add(id);
+        }
         int[] sites = root.getIntArray("Sites");
         for (int i = 0; i + 1 < sites.length; i += 2) surveyedSites.add(key(sites[i], sites[i + 1]));
         NBTTagList entries = root.getTagList("Regions", 10);
         for (int i = 0; i < entries.tagCount(); i++) {
             NBTTagCompound tag = entries.getCompoundTagAt(i);
             Region region = new Region(tag.getString("Civilization"), tag.getString("Neighbour"), tag.getString("Biome"));
+            region.name = tag.getString("Name");
             region.lastSupply = tag.hasKey("LastSupply") ? tag.getLong("LastSupply") : -1;
-            region.manpower = tag.getInteger("Manpower");
+            region.supply[0] = Math.max(0, tag.getInteger("Manpower"));
+            region.supply[1] = Math.max(0, tag.getInteger("LocalSupply"));
+            region.supply[2] = Math.max(0, tag.getInteger("IrregularSupply"));
+            region.partitioned = tag.getBoolean("PartitionedSupply");
+            region.supplySequence = Math.floorMod(tag.getInteger("SupplySequence"), 5);
+            region.hub = MilitaryEconomy.parseUuid(tag.getString("Hub"));
+            region.firstHubCandidate = tag.hasKey("FirstHubCandidate") ? tag.getLong("FirstHubCandidate") : -1;
             region.nextPatrol = tag.getLong("NextPatrol");
             region.nextRaid = tag.getLong("NextRaid");
             region.nextVehicle = tag.getLong("NextVehicle");
+            region.nextCounterattack = tag.getLong("NextCounterattack");
             regions.put(tag.getLong("Key"), region);
         }
     }
@@ -242,6 +524,9 @@ public final class MilitaryRegions extends WorldSavedData {
             sites[i++] = z(key);
         }
         root.setIntArray("Sites", sites);
+        NBTTagList missing = new NBTTagList();
+        for (UUID id : missingMarkers) missing.appendTag(new net.minecraft.nbt.NBTTagString(id.toString()));
+        root.setTag("MissingMarkers", missing);
         NBTTagList entries = new NBTTagList();
         for (Map.Entry<Long, Region> entry : regions.entrySet()) {
             Region region = entry.getValue();
@@ -250,11 +535,19 @@ public final class MilitaryRegions extends WorldSavedData {
             tag.setString("Civilization", region.civilization);
             tag.setString("Neighbour", region.neighbour);
             tag.setString("Biome", region.biome);
+            if (!region.name.isEmpty()) tag.setString("Name", region.name);
             tag.setLong("LastSupply", region.lastSupply);
-            tag.setInteger("Manpower", region.manpower);
+            tag.setInteger("Manpower", region.supply[0]);
+            tag.setInteger("LocalSupply", region.supply[1]);
+            tag.setInteger("IrregularSupply", region.supply[2]);
+            tag.setBoolean("PartitionedSupply", region.partitioned);
+            tag.setInteger("SupplySequence", region.supplySequence);
+            tag.setLong("FirstHubCandidate", region.firstHubCandidate);
+            if (region.hub != null) tag.setString("Hub", region.hub.toString());
             tag.setLong("NextPatrol", region.nextPatrol);
             tag.setLong("NextRaid", region.nextRaid);
             tag.setLong("NextVehicle", region.nextVehicle);
+            tag.setLong("NextCounterattack", region.nextCounterattack);
             entries.appendTag(tag);
         }
         root.setTag("Regions", entries);

@@ -27,6 +27,7 @@ public class MoveToPositionMng {
     private final Vector3d plannedDestination = new Vector3d();
     private final Vector3d progressPosition = new Vector3d();
     private double speed;
+    private double followPace;
     private PathEntity ownedPath;
     private int nextSearch;
     private int nextProgressCheck;
@@ -52,6 +53,7 @@ public class MoveToPositionMng {
     public BattlefieldWithdrawal withdrawal() { return withdrawal; }
 
     public void setMovingSpeed(double speed) {
+        followPace = 0;
         if (speed == 0) stop();
         else this.speed = speed;
     }
@@ -63,11 +65,18 @@ public class MoveToPositionMng {
     public void moveTo(double x, double y, double z, double speed) {
         destination.set(x, y, z);
         this.speed = speed;
+        followPace = 0;
+    }
+
+    public void moveToFollow(double x, double y, double z, double pace) {
+        moveTo(x, y, z, .85);
+        followPace = pace;
     }
 
     public void stop() {
         clearOwnedPath();
         speed = 0;
+        followPace = 0;
         clearLadder();
         planned = false;
         failures = 0;
@@ -277,11 +286,12 @@ public class MoveToPositionMng {
         }
         if (following) {
             navigator.setSpeed(speed);
+            applyFollowPace(navigator);
             if (!changed) return;
         }
         if (tick < nextSearch || (!entity.onGround && !entity.isInWater())) return;
 
-        if (changed) failures = 0;
+        if (changed && (followPace == 0 || following)) failures = 0;
         planned = true;
         plannedDestination.set(destination);
         double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -301,6 +311,13 @@ public class MoveToPositionMng {
         searches++;
         PathEntity path = safePath(entity, MathHelper.floor_double(targetX), targetY, MathHelper.floor_double(targetZ), SEARCH_RANGE);
         PathPoint end = path == null ? null : path.getFinalPathPoint();
+        if (following && followPace > 0 && end != null) {
+            PathPoint previousEnd = ownedPath.getFinalPathPoint();
+            if (previousEnd != null && destinationDistance(previousEnd) <= destinationDistance(end)) {
+                nextSearch = tick + 8;
+                return;
+            }
+        }
         if (Math.abs(dy) >= 1.4 && tick >= nextLadderSearch && (end == null || Math.abs(end.yCoord - targetY) >= 2)) {
             nextLadderSearch = tick + 65;
             ladder = LadderRoute.find(entity, destination, dy > 0);
@@ -313,6 +330,7 @@ public class MoveToPositionMng {
         if (end != null && entity.getDistanceSq(end.xCoord + 0.5, end.yCoord, end.zCoord + 0.5) > 1.44
                 && navigator.setPath(path, speed)) {
             ownedPath = navigator.getPath();
+            applyFollowPace(navigator);
             progressPosition.set(entity.posX, entity.posY, entity.posZ);
             nextProgressCheck = tick + 32;
             nextSearch = tick + 12 + entity.getRNG().nextInt(10);
@@ -320,6 +338,17 @@ public class MoveToPositionMng {
             failures++;
             nextSearch = tick + Math.min(85, 9 + failures * 9) + entity.getRNG().nextInt(10);
         }
+    }
+
+    private double destinationDistance(PathPoint point) {
+        double dx = destination.x - (point.xCoord + .5);
+        double dy = destination.y - point.yCoord;
+        double dz = destination.z - (point.zCoord + .5);
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    private void applyFollowPace(PathNavigate navigator) {
+        if (navigator instanceof NpcPathNavigate) ((NpcPathNavigate)navigator).setFollowPace(ownedPath, followPace);
     }
 
     private static final class LadderRoute {

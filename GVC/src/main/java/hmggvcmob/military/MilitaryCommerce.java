@@ -332,6 +332,9 @@ final class MilitaryCommerce {
         }
         economy.changed(account);
         WorldSavedData_Flag.get(player.worldObj).markDirty();
+        boolean equipment = purchases.keySet().stream().map(BUY::get).anyMatch(listing ->
+                "equipment".equals(listing.rule.category) || "firearms".equals(listing.rule.category));
+        CampaignProgress.trade(player, buyTotal, sellTotal, equipment, account.currency);
         return "trade_complete";
     }
 

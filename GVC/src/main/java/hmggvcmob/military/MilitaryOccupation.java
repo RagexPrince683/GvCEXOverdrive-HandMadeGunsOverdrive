@@ -6,6 +6,7 @@ import hmggvcmob.entity.util.PlatoonOrder;
 import hmggvcmob.tile.TileEntityFlag;
 import hmggvcmob.world.WorldSavedData_Flag;
 import net.minecraft.entity.EntityLiving;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.EnumDifficulty;
@@ -13,6 +14,7 @@ import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 public final class MilitaryOccupation {
     private MilitaryOccupation() {}
@@ -60,14 +62,30 @@ public final class MilitaryOccupation {
         reinforce(world, post, true, true, false, Integer.MAX_VALUE);
     }
 
-    static int deployWave(World world, Occupation post) {
-        int limit = SiegeRules.reserve(post).infantry;
-        int deployed = reinforce(world, post, false, false, true, limit);
-        deployed += reinforce(world, post, true, false, true, limit - deployed);
-        return deployed + MilitaryVehicles.replenish(world, post, true);
+    static int deployWave(World world, Occupation post, CampaignResponse.Decision decision) {
+        int limit = decision == null ? SiegeRules.reserve(post).infantry : decision.permitted;
+        NBTTagCompound deployedPresets = new NBTTagCompound();
+        int specialists = decision == null ? 0 : decision.specialists;
+        int crew = decision != null && decision.vehicle ? MilitaryVehicles.replenish(world, post, true) : 0;
+        int infantry = reinforce(world, post, false, false, true, limit, specialists, deployedPresets);
+        infantry += reinforce(world, post, true, false, true, limit - infantry, infantry == 0 ? specialists : 0, deployedPresets);
+        if (decision == null) crew = MilitaryVehicles.replenish(world, post, true);
+        NBTTagCompound result = new NBTTagCompound();
+        result.setInteger("Infantry", infantry);
+        result.setInteger("VehicleCrew", crew);
+        result.setInteger("ManpowerSpent", infantry + crew);
+        result.setTag("Presets", deployedPresets);
+        if (infantry + crew == 0) result.setString("Rejection", "no_valid_formation_or_arrival");
+        post.siege.operation.lastDeployment = result;
+        return infantry + crew;
     }
 
     private static int reinforce(World world, Occupation post, boolean patrol, boolean initial, boolean wave, int waveLimit) {
+        return reinforce(world, post, patrol, initial, wave, waveLimit, 0, null);
+    }
+
+    private static int reinforce(World world, Occupation post, boolean patrol, boolean initial, boolean wave, int waveLimit,
+                                 int specialists, NBTTagCompound deployedPresets) {
         int limit = patrol ? MilitaryConfig.patrolSize : MilitaryConfig.garrisonSize;
         int siteLimit = post.personnelLimit(patrol);
         if (siteLimit >= 0) limit = Math.min(patrol ? 16 : 24, siteLimit * MilitaryConfig.reinforcementPercent / 100);
@@ -86,11 +104,16 @@ public final class MilitaryOccupation {
         if (small) presets.removeIf(preset -> preset.tier > 3 || preset.rank > 0);
         int weight = presets.stream().mapToInt(preset -> preset.reinforcementWeight).sum();
         if (weight <= 0) return 0;
+        List<UnitPresets.Preset> support = specialists == 0 ? java.util.Collections.emptyList()
+                : presets.stream().filter(CampaignResistance::specialist).collect(Collectors.toList());
+        int supportWeight = support.stream().mapToInt(preset -> preset.reinforcementWeight).sum();
         MilitaryRegions regions = MilitaryRegions.get(world);
         long key = regions.key(world, post.flagPos[0], post.flagPos[2]);
+        MilitaryRegions.Supply lane = null;
         if (!initial) {
-            count = Math.min(count, RegionalForces.room(world, key));
-            if (!RegionalForces.reserve(world, key, count)) return 0;
+            lane = regions.supply(world, key, TerritorialInfluence.power(post), false);
+            count = RegionalForces.reserve(world, key, lane, count, true);
+            if (count == 0) return 0;
         }
 
         int spawned = 0, sentries = 0, posted = 0;
@@ -112,7 +135,9 @@ public final class MilitaryOccupation {
             }
             if (spot == null) continue;
             UnitPresets.Preset preset = !small && team == null && !patrol ? UnitPresets.get(post.guardPreset) : null;
-            if (preset == null || !faction.equals(preset.faction)) preset = choosePreset(presets, world.rand.nextInt(weight));
+            boolean specialist = supportWeight > 0 && count >= 3 && i >= count - specialists;
+            if (specialist) preset = choosePreset(support, world.rand.nextInt(supportWeight));
+            else if (preset == null || !faction.equals(preset.faction)) preset = choosePreset(presets, world.rand.nextInt(weight));
             unit.configure(preset, null, post);
             unit.reinforcing = !initial;
             unit.siegeWave = wave;
@@ -121,6 +146,7 @@ public final class MilitaryOccupation {
             unit.regional(key, world.getTotalWorldTime() + 54000, post.owner);
             if (!world.spawnEntityInWorld(unit)) continue;
             spawned++;
+            if (deployedPresets != null) deployedPresets.setInteger(preset.id, deployedPresets.getInteger(preset.id) + 1);
             if (sentry) posted++;
             RegionalForces.track(unit);
             TerritoryCapture.trackDefender(unit, post);
@@ -136,7 +162,7 @@ public final class MilitaryOccupation {
                 unit.setPlatoon(team);
             }
         }
-        if (!initial) regions.restoreManpower(key, count - spawned);
+        if (!initial) regions.restoreManpower(world, key, lane, count - spawned);
         return spawned;
     }
 

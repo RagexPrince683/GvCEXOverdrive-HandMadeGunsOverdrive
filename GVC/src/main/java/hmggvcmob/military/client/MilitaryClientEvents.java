@@ -41,6 +41,7 @@ public final class MilitaryClientEvents {
         }
         FMLCommonHandler.instance().bus().register(events);
         MinecraftForge.EVENT_BUS.register(events);
+        CampaignToast.register();
     }
 
     @SubscribeEvent public void keys(InputEvent.KeyInputEvent event) {

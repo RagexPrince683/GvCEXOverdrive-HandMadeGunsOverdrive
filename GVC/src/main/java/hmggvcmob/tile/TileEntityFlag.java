@@ -238,11 +238,14 @@ public class TileEntityFlag extends TileEntity {
             data.markDirty();
         }
         campObj = territory.campObj;
+        hmggvcmob.military.MilitaryRegions.markerChanged(worldObj, territory, true);
         if (!territory.id.equals(settlementId)) designate(territory);
     }
 
     public void removeFlagData() {
         if (worldObj == null || worldObj.isRemote || campObj == null) return;
+        Occupation site = WorldSavedData_Flag.get(worldObj).atBeacon(xCoord, yCoord, zCoord);
+        if (site != null) hmggvcmob.military.MilitaryRegions.markerChanged(worldObj, site, false);
         WorldSavedData_Flag.get(worldObj).remove(xCoord, yCoord, zCoord);
     }
 

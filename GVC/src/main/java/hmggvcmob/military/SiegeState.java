@@ -25,6 +25,7 @@ final class SiegeState {
     final Set<UUID> alignedFormations = new HashSet<>();
     final Set<String> rivalFactions = new HashSet<>();
     final Set<UUID> challengers = new HashSet<>();
+    final CampaignResistance.Operation operation = new CampaignResistance.Operation();
 
     int capacity(Occupation site) {
         SiegeRules.Reserve rule = SiegeRules.reserve(site);
@@ -70,6 +71,8 @@ final class SiegeState {
         tag.setLong("RecoverFrom", recoverFrom);
         tag.setLong("DispatchAt", dispatchAt);
         tag.setLong("QuietUntil", quietUntil);
+        if (operation.lastActive > 0 || !operation.hostileContacts.isEmpty() || !operation.defendingContacts.isEmpty())
+            tag.setTag("CampaignOperation", operation.write());
         NBTTagList roster = new NBTTagList();
         defenders.forEach((id, defender) -> {
             NBTTagCompound row = new NBTTagCompound();
@@ -105,6 +108,7 @@ final class SiegeState {
         recoverFrom = Math.max(0, tag.getLong("RecoverFrom"));
         dispatchAt = Math.max(0, tag.getLong("DispatchAt"));
         quietUntil = Math.max(0, tag.getLong("QuietUntil"));
+        if (tag.hasKey("CampaignOperation", 10)) operation.read(tag.getCompoundTag("CampaignOperation"));
         NBTTagList roster = tag.getTagList("Defenders", 10);
         for (int i = 0; i < roster.tagCount(); i++) {
             NBTTagCompound row = roster.getCompoundTagAt(i);

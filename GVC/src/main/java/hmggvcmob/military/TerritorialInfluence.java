@@ -41,32 +41,77 @@ public final class TerritorialInfluence {
         }
     }
 
-    public static final class Area {
+    /** Political status and lawful routine jurisdiction, independent of available military resources. */
+    public static class Political {
+        public final Power sovereignty;
         public final Power controller;
+        public final Power jurisdiction;
+        public final boolean noMansLand;
+        public final Occupation site;
+
+        private Political(Power sovereignty, Power controller, boolean noMansLand, Occupation site) {
+            this.sovereignty = sovereignty;
+            this.controller = controller;
+            jurisdiction = controller == null ? sovereignty : controller;
+            this.noMansLand = noMansLand;
+            this.site = site;
+        }
+    }
+
+    public static final class Area extends Political {
         public final Map<Power, Integer> influence;
         public final boolean contested, friendlyOverlap, isolated;
+        public final Occupation support;
 
-        private Area(Power controller, Map<Power, Integer> influence, boolean contested, boolean friendlyOverlap, boolean isolated) {
-            this.controller = controller;
+        private Area(Political political, Map<Power, Integer> influence, boolean contested, boolean friendlyOverlap, Occupation support) {
+            super(political.sovereignty, political.controller, political.noMansLand, political.site);
             this.influence = Collections.unmodifiableMap(influence);
             this.contested = contested;
             this.friendlyOverlap = friendlyOverlap;
-            this.isolated = isolated;
+            this.isolated = political.controller != null && !friendlyOverlap && !contested;
+            this.support = support;
         }
     }
 
     public static Area at(World world, int x, int z) {
-        MilitaryRegions regions = MilitaryRegions.enabled(world) ? MilitaryRegions.get(world) : null;
-        String homeland = regions == null ? "" : regions.original(world, regions.key(world, x, z)).civilization;
-        return at(world, x, z, homeland);
+        return at(world, x, z, MilitaryRegions.enabled(world) ? MilitaryRegions.sovereignty(world, x, z) : null);
     }
 
-    static Area at(World world, int x, int z, String homeland) {
+    static Area at(World world, int x, int z, MilitaryRegions.Sovereignty sovereignty) {
+        boolean physical = world.provider.dimensionId == 0 && AtlasTerrain.get(world).noMansLand(x, z);
+        return at(world, x, z, sovereignty, physical, true);
+    }
+
+    static Political political(World world, int x, int z, MilitaryRegions.Sovereignty region, boolean physicalNoMansLand) {
+        Occupation local = occupiedSite(world, x, z);
+        Power direct = local == null ? null : power(local);
+        boolean neutral = NoMansLand.physicalAt(world, x, z, physicalNoMansLand)
+                || region != null && NoMansLand.separator(world, MilitaryRegions.get(world), x, z, region.key, region.civilization);
+        return new Political(neutral || region == null ? null : region.authority, direct, neutral, local);
+    }
+
+    static boolean permitsPatrol(World world, long origin, Power patrol, UUID pocket, int x, int z) {
+        MilitaryRegions regions = MilitaryRegions.get(world);
+        long key = regions.key(world, x, z);
+        if (pocket == null && key != origin) return false;
+        if (!MilitaryRegions.enabled(world)) return true;
+        Occupation local = occupiedSite(world, x, z);
+        if (pocket != null) return local != null && pocket.equals(local.id) && patrol.equals(power(local));
+        if (local != null) return patrol.equals(power(local));
+        MilitaryRegions.Region original = regions.original(world, key);
+        return !NoMansLand.contestedAt(world, x, z) && !NoMansLand.separator(world, regions, x, z, key, original.civilization)
+                && patrol.equals(regions.authority(world, key, original));
+    }
+
+    private static Occupation occupiedSite(World world, int x, int z) {
+        return WorldSavedData_Flag.get(world).atOccupiedFootprint(x + .5, z + .5, TerritorialInfluence::projects);
+    }
+
+    static Area at(World world, int x, int z, MilitaryRegions.Sovereignty region, boolean physicalNoMansLand, boolean includeSupport) {
+        Political political = political(world, x, z, region, physicalNoMansLand);
+        String homeland = region == null ? "" : region.civilization;
         WorldSavedData_Flag registry = WorldSavedData_Flag.get(world);
-        Occupation local = registry.atOccupiedTerritory(x + .5, z + .5);
-        Power direct = local != null && projects(local) ? power(local) : null;
         Map<Power, Integer> influence = new LinkedHashMap<>();
-        Map<Power, Integer> control = new LinkedHashMap<>();
         Map<Power, Integer> positions = new LinkedHashMap<>();
         for (Occupation site : registry.influenceCandidates(x, z, maximumReach() + 544)) {
             if (!projects(site)) continue;
@@ -80,8 +125,6 @@ public final class TerritorialInfluence {
             int score = Math.max(1, (int)Math.round(weight(site) * (1 - fraction)));
             influence.merge(power, score, Integer::sum);
             positions.merge(power, 1, Integer::sum);
-            int controlReach = Math.min(base, radius) / 2;
-            if (distance <= (long)controlReach * controlReach) control.merge(power, score, Integer::sum);
         }
         boolean contested = false, friendly = false;
         for (Map.Entry<Power, Integer> entry : positions.entrySet()) {
@@ -92,23 +135,20 @@ public final class TerritorialInfluence {
                 friendly |= entry.getKey().friendly(other);
             }
         }
-        Power controller = direct;
-        if (!contested && controller == null) {
-            int highest = 0;
-            for (Map.Entry<Power, Integer> entry : control.entrySet()) {
-                int strength = entry.getValue();
-                if (strength > highest) controller = entry.getKey();
-                else if (strength == highest) controller = null;
-                highest = Math.max(highest, strength);
-            }
+        Occupation support = null;
+        if (includeSupport && political.jurisdiction != null) {
+            MilitaryRegions regions = MilitaryRegions.get(world);
+            if (political.site != null && regions.stationSupportsPatrol(world, political.site)) support = political.site;
+            else if (region != null) support = regions.patrolSource(world, region.key, x, z,
+                    political.jurisdiction, political.jurisdiction.equals(region.authority));
         }
-        return new Area(controller, influence, contested, friendly, controller != null && !friendly && !contested);
+        return new Area(political, influence, contested, friendly, support);
     }
 
     static Power power(Occupation site) { return new Power(site.faction(), site.owner); }
 
     private static boolean projects(Occupation site) {
-        return site.occupied() && MilitaryRelations.available(site.faction())
+        return site.occupied() && !site.campObj.isRaidType && !site.campObj.isOneTime && MilitaryRelations.available(site.faction())
                 && (!MilitaryRelations.INDEPENDENT.equals(site.faction()) || site.owner != null);
     }
 

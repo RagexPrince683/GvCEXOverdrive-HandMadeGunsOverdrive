@@ -51,6 +51,7 @@ final class MilitaryReputation {
 
     static void hurt(EntityLivingBase victim, DamageSource damage) {
         Entity attacker = attackSource(damage);
+        if (victim.getEntityData().getBoolean(CampaignProgress.ADMIN_ENTITY)) return;
         recordAttackOnPlayer(victim, attacker);
         if (!MilitaryRelations.isFaction(MilitaryRelations.faction(victim))) return;
         UUID player = responsible(damage);
@@ -65,8 +66,17 @@ final class MilitaryReputation {
         }
         if (player != null) {
             remember(combat.participants, player, now);
+            if (campaignAttacker(attacker)
+                    && wartime(player, MilitaryRelations.serviceFaction(player), MilitaryRelations.faction(victim))) {
+                remember(combat.campaign, player, now);
+            }
             assault(player, victim, attacker, combat, now);
         }
+    }
+
+    private static boolean campaignAttacker(Entity attacker) {
+        return attacker == null || !attacker.getEntityData().getBoolean(CampaignProgress.ADMIN_ENTITY)
+                && (!(attacker instanceof EntityPlayer) || CampaignProgress.eligible((EntityPlayer)attacker));
     }
 
     private static void recordAttackOnPlayer(EntityLivingBase victim, Entity attacker) {
@@ -146,6 +156,7 @@ final class MilitaryReputation {
     }
 
     static void death(EntityLivingBase victim, DamageSource damage) {
+        if (victim.getEntityData().getBoolean(CampaignProgress.ADMIN_ENTITY)) return;
         String defeated = MilitaryRelations.faction(victim);
         if (!MilitaryRelations.available(defeated) || MilitaryRelations.INDEPENDENT.equals(defeated)) return;
         Combat combat = COMBAT.computeIfAbsent(victim, ignored -> new Combat());
@@ -160,6 +171,17 @@ final class MilitaryReputation {
             }
         }
         if (killer == null) return;
+        if (!(victim instanceof EntityCivilian) && !(victim instanceof EntityMilitaryTrader)) {
+            for (Map.Entry<UUID, Long> participant : combat.campaign.entrySet()) {
+                if (participant.getValue() >= cutoff) {
+                    CampaignProgress.defeat(FactionOffice.online(participant.getKey()), victim, false);
+                }
+            }
+            EntityPlayerMP victor = FactionOffice.online(killer);
+            if (direct && campaignAttacker(attackSource(damage)) && wartime(killer, MilitaryRelations.serviceFaction(killer), defeated)) {
+                CampaignProgress.defeat(victor, victim, false);
+            }
+        }
         if (!(victim instanceof EntityCivilian)) MilitaryQuests.combat(killer, victim, defeated);
         Map<String, Float> recognition = TerritorialRecognition.forIncident(victim, attackSource(damage));
         if (recognition.isEmpty()) return;
@@ -436,6 +458,7 @@ final class MilitaryReputation {
         int score = MilitaryRelations.clamp(old + delta);
         if (score == old) return;
         MilitaryRelations.setReputation(account.owner, faction, score);
+        if (score > old) CampaignProgress.reputation(account, faction, score);
         if (MilitaryConfig.reputationNotices) {
             account.notices.merge(faction, score - old, Integer::sum);
             account.noticeDetails.computeIfAbsent(faction, ignored -> new LinkedHashMap<>()).merge(reason.key, score - old, Integer::sum);
@@ -604,6 +627,7 @@ final class MilitaryReputation {
         long retaliateUntil;
         boolean credited;
         final Map<UUID, Long> participants = new LinkedHashMap<>();
+        final Map<UUID, Long> campaign = new LinkedHashMap<>();
         final Map<UUID, Long> defenders = new LinkedHashMap<>();
         final Map<UUID, Assault> assaults = new LinkedHashMap<>();
     }

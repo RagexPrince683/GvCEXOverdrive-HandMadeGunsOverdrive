@@ -31,8 +31,10 @@ public final class NpcPathNavigate extends PathNavigate {
     private final boolean civilian;
     private final NpcMoveHelper movement;
     private PathEntity path;
+    private PathEntity followPath;
     private NpcTerrain.Footing yieldTo;
     private double speed;
+    private double followPace;
     private float standingHeight;
     private int holdLowUntil, nextValidation, nextProgressCheck, nextYieldCheck, nextNativeSearch, nextWaterRecovery;
     private double progressX, progressY, progressZ;
@@ -253,16 +255,25 @@ public final class NpcPathNavigate extends PathNavigate {
     @Override public PathEntity getPath() { return path; }
     @Override public boolean noPath() { return path == null || path.isFinished(); }
     @Override public void setSpeed(double speed) { this.speed = speed; }
-    @Override public void clearPathEntity() { path = null; }
+    @Override public void clearPathEntity() {
+        path = null;
+        followPath = null;
+    }
 
     @Override public boolean setPath(PathEntity incoming, double speed) {
         if (incoming != path) {
             path = incoming;
+            followPath = null;
             nextProgressCheck = npc.ticksExisted + 36;
             markProgress();
         }
         this.speed = speed;
         return !noPath();
+    }
+
+    public void setFollowPace(PathEntity planned, double pace) {
+        followPath = pace > 0 ? planned : null;
+        followPace = pace;
     }
 
     private double feet() { return npc.boundingBox.minY; }
@@ -328,7 +339,12 @@ public final class NpcPathNavigate extends PathNavigate {
             if (npc.isInWater()) recoverFromWater(tick);
             return;
         }
-        movement.setMoveTo(next.x, next.y, next.z, speed * (NpcTraversal.mode(npc) == NpcTraversal.CRAWL ? .48 : 1));
+        if (path == followPath && next.mode == NpcTerrain.STAND && npc.onGround && !npc.isInWater()
+                && !npc.isOnLadder() && !NpcTraversal.low(npc) && Math.abs(feet() - next.y) <= npc.stepHeight) {
+            movement.followAt(next.x, next.y, next.z, followPace);
+        } else {
+            movement.setMoveTo(next.x, next.y, next.z, speed * (NpcTraversal.mode(npc) == NpcTraversal.CRAWL ? .48 : 1));
+        }
     }
 
     private NpcTerrain.Footing safeYield(Vec3 yield) {

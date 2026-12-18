@@ -32,7 +32,7 @@ public final class MilitaryContainer extends Container {
     private int offset, filter, view, sentRoster = -1, lastTransaction, acknowledgement;
     private boolean grouping;
     private long sentRevision = -1, sentCarried = -1;
-    private String sentFaction = "";
+    private String sentFaction = "", sentFactionLabel = "";
     private String groupFilter = MilitaryGroups.ALL;
     private NBTTagCompound settlement = new NBTTagCompound();
     private long settlementCheck = -1;
@@ -233,6 +233,7 @@ public final class MilitaryContainer extends Container {
         Entity entity = isRecruitment() ? player.worldObj.getEntityByID(traderId) : null;
         EntityMilitaryTrader trader = entity instanceof EntityMilitaryTrader ? (EntityMilitaryTrader)entity : null;
         String faction = MilitaryQuests.faction(entity);
+        String factionLabel = trader == null ? TerritoryAtlas.powerName(faction, null) : trader.affiliationName();
         MilitaryEconomy economy = MilitaryEconomy.get();
         MilitaryEconomy.Account account = economy.account(owner.getUniqueID());
         long now = MilitaryEconomy.now();
@@ -275,7 +276,7 @@ public final class MilitaryContainer extends Container {
         }
         if (sentRevision == account.revision && sentRoster == selection && result.isEmpty() && !settlementChanged && !tradeChanged && !vehicleChanged
                 && sentCooldown == cooldown
-                && sentCarried == carried && sentFaction.equals(faction)
+                && sentCarried == carried && sentFaction.equals(faction) && sentFactionLabel.equals(factionLabel)
                 && ItemStack.areItemStacksEqual(lastCurrency, currency) && ItemStack.areItemStacksEqual(lastFood, food)) return;
 
         long wage = 0, ration = 0;
@@ -314,7 +315,7 @@ public final class MilitaryContainer extends Container {
         if (entity != null && MilitaryRelations.available(faction)) {
             String role = MilitaryQuests.role(entity);
             snapshot.setString("FactionId", faction);
-            snapshot.setString("FactionLabel", MilitaryRelations.displayName(faction));
+            snapshot.setString("FactionLabel", factionLabel);
             snapshot.setInteger("Reputation", MilitaryRelations.playerRelation(owner, faction));
             snapshot.setString("AlignmentTitle", AlignmentTitles.key(faction, snapshot.getInteger("Reputation")));
             snapshot.setString("Role", role);
@@ -345,6 +346,7 @@ public final class MilitaryContainer extends Container {
         sentRoster = offset | filter << 10 | (grouping ? 4096 : 0);
         sentCarried = carried;
         sentFaction = faction;
+        sentFactionLabel = factionLabel;
         sentCooldown = cooldown;
         lastCurrency = currency == null ? null : currency.copy();
         lastFood = food == null ? null : food.copy();

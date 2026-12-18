@@ -26,6 +26,7 @@ public final class GvcoMenuScreen extends GuiScreen {
         SETTLEMENTS("settlements", 3, () -> TerritoryAtlasScreen.open(TerritoryAtlas.SETTLEMENTS_PAGE)),
         OFFICE("office", 4, GvcoMenuScreen::openOffice),
         TITLES("titles", 5, TitlesScreen::open),
+        ACHIEVEMENTS("achievements", -1, AchievementsScreen::open),
         SETTINGS("settings", 6, HudSettingsScreen::open),
         MANUAL("manual", 7, () -> MilitaryFieldManual.open(Minecraft.getMinecraft()));
 
@@ -56,7 +57,7 @@ public final class GvcoMenuScreen extends GuiScreen {
     @Override public boolean doesGuiPauseGame() { return false; }
 
     @Override public void initGui() {
-        int columns = Math.max(1, Math.min(4, (width - 12 + GAP) / (SIZE + GAP)));
+        int columns = Math.max(1, Math.min(3, (width - 12 + GAP) / (SIZE + GAP)));
         int rows = (DESTINATIONS.length + columns - 1) / columns;
         int gridHeight = rows * SIZE + (rows - 1) * GAP;
         int top = Math.max(25, (height - gridHeight + 12) / 2);
@@ -108,8 +109,12 @@ public final class GvcoMenuScreen extends GuiScreen {
                     hover ? 0xFF65664D : 0xFF484D40, hover ? 0xFF3C4135 : 0xFF282D28);
             drawRect(x + 3, y + 3, x + SIZE - 3, y + 4, hover ? 0xFF9C8A5A : 0xFF5B6052);
             GL11.glColor4f(1F, 1F, 1F, 1F);
-            client.getTextureManager().bindTexture(ICONS);
-            Gui.func_146110_a(x + 6, y + 6, destination.icon * 32, 0, 24, 24, 256, 32);
+            if (destination == Destination.ACHIEVEMENTS) {
+                CampaignIcons.draw(client, "trophy", x + 6, y + 6, 24);
+            } else {
+                client.getTextureManager().bindTexture(ICONS);
+                Gui.func_146110_a(x + 6, y + 6, destination.icon * 32, 0, 24, 24, 256, 32);
+            }
         }
     }
 }

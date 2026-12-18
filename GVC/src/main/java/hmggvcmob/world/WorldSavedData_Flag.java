@@ -133,6 +133,7 @@ public class WorldSavedData_Flag extends WorldSavedData {
         int[] pos = post.flagPos;
         if (positions.containsKey(new ChunkCoordinates(pos[0], pos[1], pos[2])) || settlements.containsKey(post.id)) return false;
         add(post);
+        post.revenueInfrastructureChanged();
         markDirty();
         return true;
     }
@@ -141,6 +142,7 @@ public class WorldSavedData_Flag extends WorldSavedData {
         if (settlements.get(post.id) != post) return;
         updateFootprints(post, false);
         post.setGeography(source, bounds);
+        post.revenueInfrastructureChanged();
         updateFootprints(post, true);
         territorialRevision++;
         markDirty();
@@ -249,6 +251,21 @@ public class WorldSavedData_Flag extends WorldSavedData {
 
     public Occupation atOccupiedTerritory(double x, double z) {
         return atTerritory(x, z, true);
+    }
+
+    /** Political occupation follows the registered footprint rather than the settlement's service radius. */
+    public Occupation atOccupiedFootprint(double x, double z, java.util.function.Predicate<Occupation> eligible) {
+        List<Coverage> local = footprints.get(ChunkCoordIntPair.chunkXZ2Int(
+                MathHelper.floor_double(x) >> 4, MathHelper.floor_double(z) >> 4));
+        if (local == null) return null;
+        Coverage best = null;
+        for (Coverage entry : local) {
+            SettlementFootprint part = entry.bounds;
+            if (!entry.post.occupied() || x < part.minX || x >= part.maxX + 1.0 || z < part.minZ || z >= part.maxZ + 1.0
+                    || !eligible.test(entry.post)) continue;
+            if (best == null || entry.volume < best.volume || entry.volume == best.volume && entry.post.id.compareTo(best.post.id) < 0) best = entry;
+        }
+        return best == null ? null : best.post;
     }
 
     private Occupation atTerritory(double x, double z, boolean occupiedOnly) {

@@ -40,11 +40,14 @@ public final class MilitaryEconomy extends WorldSavedData {
     boolean revisedDiplomacy = true;
     final NBTTagCompound diplomaticOverrides = new NBTTagCompound();
     final TerritorialRestitution restitution = new TerritorialRestitution(this);
+    final SettlementRevenue revenue = new SettlementRevenue(this);
+    final AlliedTransfers transfers = new AlliedTransfers();
     private final Map<UUID, Account> accounts = new HashMap<>();
     private final Map<UUID, EntityMilitaryUnit> loaded = new HashMap<>();
     private final Map<UUID, UUID> pendingDismissals = new HashMap<>();
     private final Map<Integer, Map<Long, Set<Personnel>>> personnelByChunk = new HashMap<>();
     private final Map<UUID, OwnedHull> ownedHulls = new LinkedHashMap<>();
+    private final Map<UUID, Set<OwnedHull>> hullsByOwner = new HashMap<>();
     private int restoredRecruits, duplicateRecruits, reconciledDismissals;
     private final PriorityQueue<Personnel> due = new PriorityQueue<>(Comparator
             .comparingLong((Personnel member) -> member.nextDue)
@@ -115,6 +118,7 @@ public final class MilitaryEconomy extends WorldSavedData {
         member.rank = preset.rank;
         member.wage = preset.currencyUpkeep;
         member.crewCapability = capability;
+        member.campaignAdmin = unit.getEntityData().getBoolean(CampaignProgress.ADMIN_ENTITY);
         member.ration = preset.foodConsumption;
         if (unit.getHeldItem() != null) member.weapon = net.minecraft.item.Item.itemRegistry.getNameForObject(unit.getHeldItem().getItem());
         member.nextDue = now() + MilitaryConfig.upkeepInterval;
@@ -122,6 +126,7 @@ public final class MilitaryEconomy extends WorldSavedData {
         due.add(member);
         loaded.put(member.id, unit);
         updateAssignment(unit);
+        CampaignCapability.invalidate(account.owner);
         changed(account);
     }
 
@@ -367,6 +372,7 @@ public final class MilitaryEconomy extends WorldSavedData {
         for (Personnel member : account.roster.values()) {
             if (selected.contains(member.leader)) member.leader = null;
         }
+        CampaignCapability.invalidate(account.owner);
         changed(account);
         return "dismissed";
     }
@@ -384,9 +390,12 @@ public final class MilitaryEconomy extends WorldSavedData {
         ItemStack equipment = unit.getEquipmentInSlot(0);
         String weapon = equipment == null ? "" : net.minecraft.item.Item.itemRegistry.getNameForObject(equipment.getItem());
         int skill = unit.troopSkill().ordinal() + 1;
-        if (skill != member.skill || !member.weapon.equals(weapon)) {
+        int armor = unit.getTotalArmorValue();
+        if (skill != member.skill || armor != member.armor || !member.weapon.equals(weapon)) {
             member.skill = skill;
             member.weapon = weapon;
+            member.armor = armor;
+            CampaignCapability.invalidate(account.owner);
             changed(account);
         }
         if (member.crewCapability < 0 && !unit.isGroundPassenger() && unit.groundVehicle() != null) {
@@ -414,6 +423,7 @@ public final class MilitaryEconomy extends WorldSavedData {
         member.vehicle = vehicle;
         member.seat = seat;
         member.passenger = passenger;
+        CampaignCapability.invalidate(account.owner);
         changed(account);
     }
 
@@ -447,19 +457,35 @@ public final class MilitaryEconomy extends WorldSavedData {
         if (dimension.isEmpty()) personnelByChunk.remove(member.dimension);
     }
 
-    void updateOwnedHull(World world, Entity hull, UUID owner, UUID squad, boolean destroyed, String name) {
+    void updateOwnedHull(World world, Entity hull, UUID owner, UUID squad, boolean destroyed, String name,
+                         String category, int crewRequired, boolean mobileReady, boolean driverRequired) {
         UUID id = hull.getUniqueID();
         if (owner == null) {
-            if (ownedHulls.remove(id) != null) markDirty();
+            OwnedHull removed = ownedHulls.remove(id);
+            if (removed != null) {
+                unindexHull(removed);
+                CampaignCapability.invalidate(removed.owner);
+                markDirty();
+            }
             return;
         }
         OwnedHull asset = ownedHulls.computeIfAbsent(id, OwnedHull::new);
         int dimension = world.provider.dimensionId;
         int x = MathHelper.floor_double(hull.posX), y = MathHelper.floor_double(hull.posY), z = MathHelper.floor_double(hull.posZ);
-        if (owner.equals(asset.owner) && java.util.Objects.equals(squad, asset.squad) && asset.destroyed == destroyed
+        boolean ownerChanged = !owner.equals(asset.owner);
+        boolean campaignAdmin = hull.getEntityData().getBoolean(CampaignProgress.ADMIN_ENTITY);
+        boolean capabilityChanged = ownerChanged || asset.destroyed != destroyed || !category.equals(asset.category)
+                || asset.campaignAdmin != campaignAdmin
+                || asset.crewRequired != crewRequired || asset.mobileReady != mobileReady || asset.driverRequired != driverRequired;
+        if (!capabilityChanged && java.util.Objects.equals(squad, asset.squad)
                 && asset.name.equals(name)
                 && asset.dimension == dimension && asset.x == x && asset.y == y && asset.z == z) return;
+        if (ownerChanged && asset.owner != null) {
+            unindexHull(asset);
+            CampaignCapability.invalidate(asset.owner);
+        }
         asset.owner = owner;
+        if (ownerChanged) indexHull(asset);
         asset.squad = squad;
         asset.dimension = dimension;
         asset.x = x;
@@ -467,13 +493,27 @@ public final class MilitaryEconomy extends WorldSavedData {
         asset.z = z;
         asset.destroyed = destroyed;
         asset.name = name;
+        asset.category = category;
+        asset.crewRequired = crewRequired;
+        asset.mobileReady = mobileReady;
+        asset.driverRequired = driverRequired;
+        asset.campaignAdmin = campaignAdmin;
+        if (capabilityChanged) CampaignCapability.invalidate(owner);
         markDirty();
     }
 
+    private void indexHull(OwnedHull asset) {
+        hullsByOwner.computeIfAbsent(asset.owner, ignored -> new LinkedHashSet<>()).add(asset);
+    }
+
+    private void unindexHull(OwnedHull asset) {
+        Set<OwnedHull> entries = hullsByOwner.get(asset.owner);
+        if (entries != null && entries.remove(asset) && entries.isEmpty()) hullsByOwner.remove(asset.owner);
+    }
+
     List<OwnedHull> ownedHulls(UUID owner) {
-        List<OwnedHull> result = new ArrayList<>();
-        for (OwnedHull asset : ownedHulls.values()) if (owner.equals(asset.owner)) result.add(asset);
-        return result;
+        Set<OwnedHull> entries = hullsByOwner.get(owner);
+        return entries == null ? new ArrayList<>() : new ArrayList<>(entries);
     }
 
     String persistenceSummary(UUID owner) {
@@ -546,6 +586,7 @@ public final class MilitaryEconomy extends WorldSavedData {
     }
 
     private void retire(Account account, Personnel member, String state) {
+        CampaignCapability.invalidate(account.owner);
         unindex(member);
         member.state = state;
         member.missing = false;
@@ -573,10 +614,11 @@ public final class MilitaryEconomy extends WorldSavedData {
         personnelByChunk.clear();
         pendingDismissals.clear();
         ownedHulls.clear();
+        hullsByOwner.clear();
         NBTTagList hulls = root.getTagList("OwnedGroundHulls", 10);
         for (int index = 0; index < hulls.tagCount(); index++) {
             OwnedHull asset = OwnedHull.read(hulls.getCompoundTagAt(index));
-            if (asset != null) ownedHulls.putIfAbsent(asset.id, asset);
+            if (asset != null && ownedHulls.putIfAbsent(asset.id, asset) == null) indexHull(asset);
         }
         NBTTagList dismissals = root.getTagList("PendingDismissals", 10);
         for (int index = 0; index < dismissals.tagCount(); index++) {
@@ -606,6 +648,7 @@ public final class MilitaryEconomy extends WorldSavedData {
                 if (MilitaryRelations.validId(faction)) account.relations.put(faction, MilitaryRelations.clamp(relations.getInteger(faction)));
             }
             AlignmentTitles.read(account, tag);
+            CampaignProgress.read(account, tag);
             account.allegiance = tag.getString("Allegiance");
             account.knownName = tag.getString("KnownName");
             account.pledgeRequest = tag.getString("PledgeRequest");
@@ -643,12 +686,16 @@ public final class MilitaryEconomy extends WorldSavedData {
             }
         }
         restitution.read(root);
+        revenue.read(root.getCompoundTag("SettlementRevenue"));
+        transfers.read(root.getCompoundTag("AlliedTransfers"));
     }
 
     @Override
     public void writeToNBT(NBTTagCompound root) {
         FactionOffice.write(this, root);
         restitution.write(root);
+        root.setTag("SettlementRevenue", revenue.write());
+        root.setTag("AlliedTransfers", transfers.write());
         NBTTagList dismissals = new NBTTagList();
         pendingDismissals.forEach((id, owner) -> {
             NBTTagCompound tag = new NBTTagCompound();
@@ -676,6 +723,7 @@ public final class MilitaryEconomy extends WorldSavedData {
             }
             tag.setTag("Relations", relations);
             AlignmentTitles.write(account, tag);
+            CampaignProgress.write(account, tag);
             tag.setString("Allegiance", account.allegiance);
             tag.setString("KnownName", account.knownName);
             tag.setString("PledgeRequest", account.pledgeRequest);
@@ -759,6 +807,9 @@ public final class MilitaryEconomy extends WorldSavedData {
         final Map<UUID, Personnel> roster = new LinkedHashMap<>();
         final Map<String, Integer> relations = new HashMap<>();
         final Map<String, AlignmentTitles.EarnedFaction> earnedTitles = new LinkedHashMap<>();
+        final CampaignAchievements.Ledger campaign = new CampaignAchievements.Ledger();
+        int highestRecruitmentTier;
+        boolean campaignLegacy;
         String equippedTitle = "";
         final Map<UUID, MilitaryGroups.Group> groups = new LinkedHashMap<>();
         final Map<UUID, MilitaryQuests.Contract> contracts = new LinkedHashMap<>();
@@ -783,9 +834,9 @@ public final class MilitaryEconomy extends WorldSavedData {
     static final class OwnedHull {
         final UUID id;
         UUID owner, squad;
-        String name = "";
-        int dimension, x, y, z;
-        boolean destroyed;
+        String name = "", category = "";
+        int dimension, x, y, z, crewRequired = 1;
+        boolean destroyed, mobileReady, driverRequired, campaignAdmin;
 
         OwnedHull(UUID id) { this.id = id; }
 
@@ -798,6 +849,13 @@ public final class MilitaryEconomy extends WorldSavedData {
             tag.setIntArray("LastLocation", new int[]{x, y, z});
             tag.setBoolean("Destroyed", destroyed);
             if (!name.isEmpty()) tag.setString("Name", name);
+            if (campaignAdmin) tag.setBoolean("CampaignAdmin", true);
+            if (!category.isEmpty()) {
+                tag.setString("CampaignCategory", category);
+                tag.setInteger("CampaignCrewRequired", crewRequired);
+                tag.setBoolean("CampaignMobileReady", mobileReady);
+                tag.setBoolean("CampaignDriverRequired", driverRequired);
+            }
             return tag;
         }
 
@@ -815,6 +873,11 @@ public final class MilitaryEconomy extends WorldSavedData {
             asset.z = position[2];
             asset.destroyed = tag.getBoolean("Destroyed");
             asset.name = tag.getString("Name");
+            asset.category = tag.getString("CampaignCategory");
+            asset.crewRequired = Math.max(1, tag.getInteger("CampaignCrewRequired"));
+            asset.mobileReady = tag.getBoolean("CampaignMobileReady");
+            asset.driverRequired = tag.getBoolean("CampaignDriverRequired");
+            asset.campaignAdmin = tag.getBoolean("CampaignAdmin");
             return asset;
         }
     }
@@ -825,9 +888,9 @@ public final class MilitaryEconomy extends WorldSavedData {
         String preset, name, weapon = "", state = "active", assignment = "unassigned";
         UUID squad, leader, group, vehicle;
         long nextDue;
-        int tier, rank, skill, wage, ration, missedWage, missedFood, dimension, crewCapability = -1;
+        int tier, rank, skill, wage, ration, missedWage, missedFood, dimension, crewCapability = -1, armor = -1;
         int x, y, z, seat = -1;
-        boolean located, missing, passenger;
+        boolean located, missing, passenger, campaignAdmin;
 
         Personnel(UUID id, UUID owner) {
             this.id = id;
@@ -866,6 +929,7 @@ public final class MilitaryEconomy extends WorldSavedData {
             tag.setInteger("Tier", tier);
             tag.setInteger("Rank", rank);
             if (skill > 0) tag.setInteger("Skill", skill);
+            if (armor >= 0) tag.setInteger("CampaignArmor", armor);
             tag.setInteger("Wage", wage);
             if (crewCapability >= 0) tag.setInteger("CrewCapability", crewCapability);
             tag.setInteger("Ration", ration);
@@ -874,6 +938,7 @@ public final class MilitaryEconomy extends WorldSavedData {
             tag.setInteger("Dimension", dimension);
             if (located) tag.setIntArray("LastLocation", new int[]{x, y, z});
             if (missing) tag.setBoolean("Missing", true);
+            if (campaignAdmin) tag.setBoolean("CampaignAdmin", true);
             if (vehicle != null) {
                 tag.setString("Vehicle", vehicle.toString());
                 tag.setInteger("Seat", seat);
@@ -899,6 +964,7 @@ public final class MilitaryEconomy extends WorldSavedData {
             member.tier = tag.getInteger("Tier");
             member.rank = tag.getInteger("Rank");
             member.skill = tag.getInteger("Skill");
+            if (tag.hasKey("CampaignArmor")) member.armor = tag.getInteger("CampaignArmor");
             member.wage = tag.getInteger("Wage");
             if (tag.hasKey("CrewCapability")) member.crewCapability = tag.getInteger("CrewCapability");
             member.ration = tag.getInteger("Ration");
@@ -913,6 +979,7 @@ public final class MilitaryEconomy extends WorldSavedData {
                 member.z = position[2];
             }
             member.missing = member.active() && tag.getBoolean("Missing");
+            member.campaignAdmin = tag.getBoolean("CampaignAdmin");
             member.vehicle = parseUuid(tag.getString("Vehicle"));
             if (member.vehicle != null) {
                 member.seat = tag.getInteger("Seat");

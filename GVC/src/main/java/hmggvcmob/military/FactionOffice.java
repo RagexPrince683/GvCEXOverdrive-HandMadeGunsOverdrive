@@ -71,6 +71,7 @@ final class FactionOffice {
         }
         if (!admin) account.currency -= MilitaryConfig.factionFoundingCost;
         join(data, account, faction.id, "");
+        if (!admin) CampaignProgress.allegiance(online(owner), faction.id, true);
         MilitaryReputation.evaluateAlliances(data, owner);
         for (WorldServer world : DimensionManager.getWorlds()) {
             if (world != null) WorldSavedData_Flag.get(world).migratePersonalHoldings(world, owner);
@@ -103,6 +104,7 @@ final class FactionOffice {
             account.noticeDetails.remove(faction);
         }
         account.allegiance = faction;
+        data.revenue.allegianceChanged(account.owner, null);
         account.pledgeRequest = "";
         account.pledgeConsent = false;
         account.pledgeSovereign = "";
@@ -373,6 +375,11 @@ final class FactionOffice {
         if (openService) screen.setBoolean("OpenService", true);
         if (confirmation != null) screen.setTag("Confirmation", confirmation);
         writeService(screen, economy.account(owner), allegiance);
+        if (MilitaryRegions.enabled(player.worldObj)) {
+            MilitaryRegions.Sovereignty regional = MilitaryRegions.sovereignty(player.worldObj,
+                    net.minecraft.util.MathHelper.floor_double(player.posX), net.minecraft.util.MathHelper.floor_double(player.posZ));
+            TerritoryAtlas.describeRegion(player, economy.account(owner), regional, screen);
+        }
         NBTTagList factions = new NBTTagList(), members = new NBTTagList();
         for (String id : MilitaryRelations.factions()) {
             if (MilitaryRelations.dynamic(id)) factions.appendTag(identity(MilitaryRelations.definition(id)));

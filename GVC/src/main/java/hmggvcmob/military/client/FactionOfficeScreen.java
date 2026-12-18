@@ -419,6 +419,9 @@ public final class FactionOfficeScreen extends GvcoDestinationScreen {
         line(text("service_roster", data.getInteger("PersonalPersonnel"), data.getInteger("RecruitLimit"), data.getInteger("PersonalGroups")),
                 x, body + 33, w, FieldMenuStyle.INK);
         line(controller.isEmpty() ? text("service_personal_holdings") : text("service_control", controller), x, body + 43, w, FieldMenuStyle.INK);
+        String regionalAuthority = data.getString("Authority");
+        if (!regionalAuthority.isEmpty() && body + 115 < end)
+            line(I18n.format("gvc.atlas.regional_authority", regionalAuthority), x, body + 108, w, FieldMenuStyle.MUTED);
         if (!row.hasKey("Alignment")) return;
         line(text(row.getBoolean("ApprovalRequired") ? "service_approval" : "service_alignment",
                 row.getInteger("Alignment"), row.getInteger("PledgeRequired")), x, body + 57, w, FieldMenuStyle.INK);

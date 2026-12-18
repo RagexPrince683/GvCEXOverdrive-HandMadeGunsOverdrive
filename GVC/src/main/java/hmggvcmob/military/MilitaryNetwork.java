@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.HashMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 public final class MilitaryNetwork {
     public static final int OPEN = 0, ROSTER = 1, WITHDRAW = 2, DEPOSIT_COINS = 3, DEPOSIT_FOOD = 4,
@@ -32,6 +33,7 @@ public final class MilitaryNetwork {
     public static final int ATLAS_WINDOW = -6, QUEST_MARKERS_WINDOW = -7, SIEGE_WINDOW = -8, FACTION_WINDOW = -9;
     public static final int TITLES = 30, TITLES_WINDOW = -11, RESOURCES_WINDOW = -12;
     public static final int FACTION_OVERVIEW = 31, FACTION_OVERVIEW_WINDOW = -13;
+    public static final int CAMPAIGN = 32, CAMPAIGN_WINDOW = -14, CAMPAIGN_TOAST_WINDOW = -15;
     public static final int MAX_DISMISSAL_SELECTION = 512;
     private static final int DISMISSAL_BYTES = MAX_DISMISSAL_SELECTION * 37 - 1;
     static final int GUI = 21;
@@ -41,6 +43,10 @@ public final class MilitaryNetwork {
 
     private static final Map<UUID, NBTTagCompound> SIEGE_HUD = new HashMap<>();
     private static final Map<UUID, NBTTagCompound> RESOURCES = new HashMap<>();
+    private static final Map<UUID, Long> CAMPAIGN_REQUESTS = new HashMap<>();
+    private static final AtomicLong CAMPAIGN_SNAPSHOTS = new AtomicLong(), CAMPAIGN_TOASTS = new AtomicLong(),
+            CAMPAIGN_PAYLOAD_BYTES = new AtomicLong();
+    private static final AtomicLong ATLAS_SNAPSHOTS = new AtomicLong(), ATLAS_PAYLOAD_BYTES = new AtomicLong();
 
     private MilitaryNetwork() {}
 
@@ -59,6 +65,38 @@ public final class MilitaryNetwork {
 
     static void send(EntityPlayerMP player, int window, NBTTagCompound snapshot) {
         CHANNEL.sendTo(new Snapshot(window, snapshot), player);
+    }
+
+    static void campaignAchievement(EntityPlayerMP player, String achievementId) {
+        NBTTagCompound data = new NBTTagCompound();
+        data.setString("Id", achievementId);
+        data.setInteger("Dimension", player.dimension);
+        send(player, CAMPAIGN_TOAST_WINDOW, data);
+    }
+
+    static NBTTagCompound campaignMetrics() {
+        NBTTagCompound data = new NBTTagCompound();
+        data.setLong("SnapshotPackets", CAMPAIGN_SNAPSHOTS.get());
+        data.setLong("ToastPackets", CAMPAIGN_TOASTS.get());
+        data.setLong("PayloadBytes", CAMPAIGN_PAYLOAD_BYTES.get());
+        return data;
+    }
+
+    static NBTTagCompound atlasMetrics() {
+        NBTTagCompound data = new NBTTagCompound();
+        data.setLong("SnapshotPackets", ATLAS_SNAPSHOTS.get());
+        data.setLong("PayloadBytes", ATLAS_PAYLOAD_BYTES.get());
+        return data;
+    }
+
+    private static int atlasScale(String viewport) {
+        switch (viewport) {
+            case "": case "viewport": return TerritoryAtlas.STEP;
+            case "viewport:64": return 64;
+            case "viewport:128": return 128;
+            case "viewport:256": return 256;
+            default: return 0;
+        }
     }
 
     static void syncAllegiance(EntityPlayerMP player) {
@@ -136,6 +174,7 @@ public final class MilitaryNetwork {
         HUD_SNAPSHOTS.remove(player);
         RESOURCES.remove(player);
         QUEST_MARKERS.remove(player);
+        CAMPAIGN_REQUESTS.remove(player);
     }
 
     static void drain() {
@@ -166,8 +205,9 @@ public final class MilitaryNetwork {
                 String result = FactionOffice.requestRenounce(player);
                 if (!"faction_confirmation_open".equals(result)) TerritoryAtlas.send(player, -1, result);
             } else if (batch.atlas != null && batch.atlas.action == ATLAS_SYNC) {
-                boolean viewport = "viewport".equals(batch.atlas.preset);
-                TerritoryAtlas.sendJourneyMap(player, viewport ? batch.atlas.value : null, viewport ? batch.atlas.transaction : null);
+                boolean viewport = !batch.atlas.preset.isEmpty();
+                TerritoryAtlas.sendJourneyMap(player, viewport ? batch.atlas.value : null, viewport ? batch.atlas.transaction : null,
+                        atlasScale(batch.atlas.preset));
             } else if (batch.atlas != null) {
                 int page = batch.atlas.action == ATLAS_OPEN ? batch.atlas.value : -1;
                 if (batch.atlas.action == ATLAS_PAN) {
@@ -179,6 +219,17 @@ public final class MilitaryNetwork {
                 if (page < 0 || player.openContainer == player.inventoryContainer) TerritoryAtlas.send(player, page, "");
             }
             if (player.openContainer == player.inventoryContainer) {
+                if (batch.campaign != null) {
+                    UUID id = player.getUniqueID();
+                    long now = MilitaryEconomy.now();
+                    Long previous = CAMPAIGN_REQUESTS.get(id);
+                    if (previous == null || now - previous >= 20) {
+                        CAMPAIGN_REQUESTS.put(id, now);
+                        NBTTagCompound data = CampaignProgress.snapshot(player);
+                        data.setInteger("Request", batch.campaign.value);
+                        send(player, CAMPAIGN_WINDOW, data);
+                    }
+                }
                 if (batch.overview != null) {
                     MilitaryEconomy.Account account = MilitaryEconomy.get().account(player.getUniqueID());
                     long now = MilitaryEconomy.now();
@@ -223,6 +274,12 @@ public final class MilitaryNetwork {
         HUD_SNAPSHOTS.clear();
         RESOURCES.clear();
         QUEST_MARKERS.clear();
+        CAMPAIGN_REQUESTS.clear();
+        CAMPAIGN_SNAPSHOTS.set(0);
+        CAMPAIGN_TOASTS.set(0);
+        CAMPAIGN_PAYLOAD_BYTES.set(0);
+        ATLAS_SNAPSHOTS.set(0);
+        ATLAS_PAYLOAD_BYTES.set(0);
     }
 
     private static void deliver(MilitaryContainer container, Request request) {
@@ -232,7 +289,7 @@ public final class MilitaryNetwork {
     }
 
     private static final class Pending {
-        Request overview;
+        Request overview, campaign;
         final EntityPlayerMP sender;
         Request titles;
         Request open, tab, roster, group, transaction, menu, order, support, atlas, atlasSite, atlasRenounce, travel, faction;
@@ -240,7 +297,8 @@ public final class MilitaryNetwork {
         Pending(EntityPlayerMP sender) { this.sender = sender; }
 
         Pending enqueue(Request request) {
-            if (request.action == FACTION_OVERVIEW) overview = request;
+            if (request.action == CAMPAIGN) campaign = request;
+            else if (request.action == FACTION_OVERVIEW) overview = request;
             else if (request.action == TITLES) titles = request;
             else if (request.action == OPEN) open = request;
             else if (request.action == TAB) tab = request;
@@ -319,7 +377,8 @@ public final class MilitaryNetwork {
 
     public static final class RequestHandler implements IMessageHandler<Request, IMessage> {
         @Override public IMessage onMessage(Request request, MessageContext context) {
-            if (request.action < OPEN || request.action > FACTION_OVERVIEW || request.preset.length() > 20000
+            if (request.action < OPEN || request.action > CAMPAIGN || request.preset.length() > 20000
+                    || request.action == CAMPAIGN && (request.window != CAMPAIGN_WINDOW || request.transaction != 0)
                     || request.action == FACTION_OVERVIEW && (request.window != FACTION_OVERVIEW_WINDOW
                         || !request.preset.isEmpty() && !MilitaryRelations.validId(request.preset))
                     || request.action == TITLES && (request.window != TITLES_WINDOW || request.value < 0
@@ -334,7 +393,7 @@ public final class MilitaryNetwork {
                     || request.action == ATLAS_PAN && (Math.abs((long)request.value) > 29998000
                         || Math.abs((long)request.transaction) > 29998000 || !request.preset.isEmpty() && !"center".equals(request.preset))
                     || request.action == ATLAS_SYNC && (Math.abs((long)request.value) > 29998000
-                        || Math.abs((long)request.transaction) > 29998000 || !request.preset.isEmpty() && !"viewport".equals(request.preset))
+                        || Math.abs((long)request.transaction) > 29998000 || atlasScale(request.preset) == 0)
                     || request.action == CASUALTIES && (request.value < 0 || request.value > 2
                         || request.preset.length() != (request.value == 0 ? 36 : 0))
                     || request.action == DISMISS_PERSONNEL && (request.window <= 0 || request.value < 0 || request.value > 2
@@ -387,15 +446,25 @@ public final class MilitaryNetwork {
             }
         }
         @Override public void toBytes(ByteBuf buffer) {
+            int start = buffer.writerIndex();
             buffer.writeInt(window);
             if (window != ATLAS_WINDOW && window != FACTION_WINDOW && window != FACTION_OVERVIEW_WINDOW) {
                 ByteBufUtils.writeTag(buffer, data);
+                if (window == CAMPAIGN_WINDOW || window == CAMPAIGN_TOAST_WINDOW) {
+                    AtomicLong packets = window == CAMPAIGN_WINDOW ? CAMPAIGN_SNAPSHOTS : CAMPAIGN_TOASTS;
+                    packets.incrementAndGet();
+                    CAMPAIGN_PAYLOAD_BYTES.addAndGet(buffer.writerIndex() - start);
+                }
                 return;
             }
             try {
                 byte[] payload = net.minecraft.nbt.CompressedStreamTools.compress(data);
                 buffer.writeInt(payload.length);
                 buffer.writeBytes(payload);
+                if (window == ATLAS_WINDOW) {
+                    ATLAS_SNAPSHOTS.incrementAndGet();
+                    ATLAS_PAYLOAD_BYTES.addAndGet(buffer.writerIndex() - start);
+                }
             } catch (java.io.IOException failure) {
                 throw new IllegalStateException("Could not encode atlas snapshot", failure);
             }

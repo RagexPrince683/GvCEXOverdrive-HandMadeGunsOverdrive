@@ -67,13 +67,7 @@ public final class TerritoryCapture {
         World world = victim.worldObj;
         if (!enabled() || !(victim instanceof EntityMilitaryUnit) || world.difficultySetting == EnumDifficulty.PEACEFUL) return;
         EntityMilitaryUnit defender = (EntityMilitaryUnit)victim;
-        if (defender.homeSite() == null) return;
-        WorldSavedData_Flag registry = WorldSavedData_Flag.get(world);
-        Occupation site = registry.byId(defender.homeSite());
-        if (site == null || !site.capturable() || !SiegeBattle.assigned(site, defender) || !defender.belongsTo(site)
-                || !SiegeBattle.local(site, victim)) return;
-        List<Occupation> footprints = registry.settlementsAt(victim.posX, victim.boundingBox.minY, victim.posZ);
-        if (!footprints.isEmpty() && !footprints.contains(site) && !SiegeBattle.objective(site, victim)) return;
+        if (defender.homeSite() == null && !lethal) return;
         Entity source = MilitaryReputation.attackSource(damage);
         if (source != null && MilitaryVehicles.vehicleOf(source) == source) source = MilitaryVehicles.combatOperator(source);
         if (source instanceof handmadevehicle.entity.EntityVehicle) {
@@ -85,12 +79,30 @@ public final class TerritoryCapture {
         long now = world.getTotalWorldTime();
         UUID commander = source instanceof EntityPlayer ? source.getUniqueID()
                 : source instanceof EntityMilitaryUnit ? SiegeBattle.commander((EntityMilitaryUnit)source) : null;
+        WorldSavedData_Flag registry = WorldSavedData_Flag.get(world);
+        if (commander != null && lethal && SiegeBattle.commander(defender) == null)
+            defenseContact(world, registry, defender, source, commander, now);
+        if (defender.homeSite() == null) return;
+        Occupation site = registry.byId(defender.homeSite());
+        if (site == null || !site.capturable() || !SiegeBattle.assigned(site, defender) || !defender.belongsTo(site)
+                || !SiegeBattle.local(site, victim)) return;
+        List<Occupation> footprints = registry.settlementsAt(victim.posX, victim.boundingBox.minY, victim.posZ);
+        if (!footprints.isEmpty() && !footprints.contains(site) && !SiegeBattle.objective(site, victim)) return;
         if (commander != null) {
-            if (!SiegeRules.combatStart || !SiegeBattle.local(site, source)) return;
+            if (!SiegeBattle.local(site, source)) return;
             UUID owner = commander;
             EntityPlayer player = world.func_152378_a(owner);
             if (player == null || !SiegeBattle.local(site, player) || !mayClaim(player, site) || !hostile(owner, site)) return;
-            if (site.attacked && matches(site, claimFaction(owner), owner)) {
+            String side = claimFaction(owner);
+            if (site.attacked && !site.siege.administrative && SiegeBattle.campaignPlayer(player)
+                    && !site.siege.challengers.contains(owner)
+                    && (side.equals(site.attackingFaction) || MilitaryRelations.allied(side, site.attackingFaction))) {
+                if (site.siege.operation.contact(owner, now, false)) registry.markDirty();
+                if (matches(site, side, owner)) declare(player, site);
+                return;
+            }
+            if (!SiegeRules.combatStart) return;
+            if (site.attacked && matches(site, side, owner)) {
                 declare(player, site);
                 return;
             }
@@ -110,9 +122,30 @@ public final class TerritoryCapture {
             PlatoonOBJ squad = unit.getPlatoon();
             String faction = unit.faction();
             if (squad != null && unit.territorialOwner() == null && SiegeRules.canAttack(faction)
-                    && MilitaryRelations.atWar(faction, site.faction()) && SiegeBattle.horizontal(site, unit) <= NPC_COMBAT_REACH * NPC_COMBAT_REACH)
+                    && npcOpposes(faction, site) && SiegeBattle.horizontal(site, unit) <= NPC_COMBAT_REACH * NPC_COMBAT_REACH)
                 contacts(world, site).npc.computeIfAbsent(faction, ignored -> new Muster()).engaged.put(squad.id(), now);
         }
+    }
+
+    private static void defenseContact(World world, WorldSavedData_Flag registry, EntityMilitaryUnit enemy,
+                                       Entity source, UUID commander, long now) {
+        Occupation site = registry.atSettlement(enemy.posX, enemy.posY, enemy.posZ);
+        if (site == null || !site.attacked || site.claimant != null || site.siege.administrative
+                || !site.attackingFaction.equals(enemy.faction()) || !SiegeBattle.local(site, source)) return;
+        EntityPlayer player = world.func_152378_a(commander);
+        if (player != null && SiegeBattle.campaignPlayer(player) && SiegeBattle.defends(site, claimFaction(commander), commander)
+                && site.siege.operation.contact(commander, now, true)) registry.markDirty();
+    }
+
+    private static void awardDefense(World world, Occupation site, SiegeBattle battle, long now) {
+        Set<UUID> credited = new HashSet<>();
+        for (EntityPlayer player : battle.players) {
+            UUID id = player.getUniqueID();
+            Long hit = site.siege.operation.defendingContacts.get(id);
+            if (hit != null && now - hit <= SiegeBattle.CONTACT_TICKS && SiegeBattle.campaignPlayer(player)
+                    && SiegeBattle.defends(site, claimFaction(id), id)) credited.add(id);
+        }
+        if (!credited.isEmpty()) CampaignProgress.victory(world, site, null, credited, true, false);
     }
 
     static void tick(World world) {
@@ -145,7 +178,7 @@ public final class TerritoryCapture {
             SiegeBattle.Force force = battle.npc(site, faction, supporters);
             supporters.addAll(candidate.engaged.keySet());
             supporters.retainAll(force.formations);
-            if (!SiegeRules.canAttack(faction) || !MilitaryRelations.atWar(faction, site.faction())
+            if (!SiegeRules.canAttack(faction) || !npcOpposes(faction, site)
                     || supporters.size() < SiegeRules.formations || force.strength < SiegeRules.strength
                     || force.ground.size() < SiegeRules.infantry) {
                 candidate.since = -1;
@@ -170,6 +203,10 @@ public final class TerritoryCapture {
         site.siege.recover(site, now);
         if (!anchorLoaded(world, site)) {
             site.siege.block = SiegeState.Block.UNLOADED;
+            if (site.siege.operation.lowerSince != 0) {
+                site.siege.operation.lowerSince = 0;
+                WorldSavedData_Flag.get(world).markDirty();
+            }
             if (now - site.lastCapturePresence >= SiegeRules.grace) withdraw(world, site, now);
             return;
         }
@@ -186,12 +223,14 @@ public final class TerritoryCapture {
         EntityPlayer leader = npc ? null : world.func_152378_a(site.claimant);
         SiegeBattle.Force force = npc ? battle.npc(site, faction, allied) : battle.player(site, faction, site.claimant);
         boolean present = npc ? force.strength >= SiegeRules.strength && force.formations.size() >= SiegeRules.formations
-                && force.ground.size() >= SiegeRules.infantry && MilitaryRelations.atWar(faction, site.faction())
+                && force.ground.size() >= SiegeRules.infantry && npcOpposes(faction, site)
                 : leader != null && mayClaim(leader, site) && faction.equals(claimFaction(site.claimant)) && force.leader;
         siege.standing = battle.standing;
         siege.reinforcement = battle.reinforcement;
         if (present) site.lastCapturePresence = now;
+        else siege.operation.lowerSince = 0;
         if (!present && now - site.lastCapturePresence >= SiegeRules.grace) {
+            if (npc && !battle.unloaded && !siege.administrative) awardDefense(world, site, battle, now);
             EntityPlayer replacement = battle.players.stream()
                     .filter(player -> siege.challengers.contains(player.getUniqueID()) && mayClaim(player, site))
                     .sorted(Comparator.<EntityPlayer, Boolean>comparing(player -> !SiegeBattle.objective(site, player))
@@ -202,19 +241,34 @@ public final class TerritoryCapture {
             return;
         }
 
+        boolean adaptive = CampaignResistance.enabled && !npc && !siege.administrative && present && SiegeBattle.campaignPlayer(leader);
+        long nextAssessment = siege.operation.nextAssessment;
+        if (adaptive) CampaignResistance.assess(world, site, battle, now);
         boolean canDispatch = siege.available(site) > 0 && siege.failures < SiegeRules.retries;
-        if (present && site.occupied() && world.difficultySetting != EnumDifficulty.PEACEFUL && canDispatch
+        boolean ready = present && site.occupied() && world.difficultySetting != EnumDifficulty.PEACEFUL && canDispatch
                 && now >= siege.dispatchAt && battle.defense.strength <= Math.max(2, force.strength + 2)
-                && battle.reinforcement == 0 && !battle.unloaded) {
+                && battle.reinforcement == 0 && !battle.unloaded;
+        if (adaptive && site.occupied() && canDispatch
+                && (ready || siege.operation.decision == null || nextAssessment != siege.operation.nextAssessment))
+            CampaignResistance.assault(world, site, progress(site));
+        CampaignResponse.Decision response = adaptive ? siege.operation.decision : null;
+        if (ready && (response == null || response.permitted > 0 || response.vehicle)) {
             siege.dispatchAt = now + SiegeRules.dispatch;
-            int deployed = MilitaryOccupation.deployWave(world, site);
+            int deployed = MilitaryOccupation.deployWave(world, site, response);
+            if (adaptive) CampaignResistance.deployed(siege.operation, deployed);
             if (deployed > 0) {
                 siege.waves--;
                 siege.deployed++;
                 siege.failures = 0;
                 siege.reinforcement += deployed;
-                announce(world, site, "wave");
+                announce(world, site, adaptive && siege.operation.committed > 1 ? "campaign_wave" : "wave");
             } else siege.failures++;
+        }
+        else if (ready) siege.dispatchAt = now + SiegeRules.dispatch;
+        if (adaptive && site.occupied() && battle.reinforcement == 0 && !siege.operation.exhausted
+                && siege.operation.committed > 0 && (siege.available(site) == 0 || response != null && "stock".equals(response.reason))) {
+            announce(world, site, "campaign_exhausted");
+            siege.operation.exhausted = true;
         }
 
         boolean rival = present && contested(site, battle, force);
@@ -229,6 +283,9 @@ public final class TerritoryCapture {
         else if (siege.reinforcement > 0 || battle.defense.objectiveStrength > 0
                 || !npc && battle.standing > 0) blocked = SiegeState.Block.DEFENDERS;
         else if (npc && SiegeRules.exhaust && siege.available(site) > 0 && siege.failures < SiegeRules.retries)
+            blocked = SiegeState.Block.RESERVES;
+        else if (adaptive && canDispatch && response != null && (response.permitted > 0 || response.vehicle)
+                && CampaignResponse.intensity(siege.operation.threat, siege.operation.history) >= 2)
             blocked = SiegeState.Block.RESERVES;
         else if (force.objectiveStrength == 0 || npc && force.infantry < SiegeRules.infantry) blocked = SiegeState.Block.OBJECTIVE;
         else blocked = SiegeState.Block.NONE;
@@ -253,7 +310,7 @@ public final class TerritoryCapture {
         String winner = "";
         int strongest = 0;
         for (String faction : site.siege.rivalFactions) {
-            if (!SiegeRules.canAttack(faction) || !MilitaryRelations.atWar(site.faction(), faction)
+            if (!SiegeRules.canAttack(faction) || !npcOpposes(faction, site)
                     || MilitaryRelations.factionRelation(site.attackingFaction, faction) > 0) continue;
             SiegeBattle.Force force = battle.npc(site, faction, Collections.emptySet());
             if (force.infantry < SiegeRules.infantry || force.formations.size() < SiegeRules.formations
@@ -322,22 +379,37 @@ public final class TerritoryCapture {
         UUID actor = site.claimant;
         EntityPlayer leader = actor == null ? null : world.func_152378_a(actor);
         boolean administrative = site.siege.administrative;
+        boolean liberated = !priorController.isEmpty() && !attacker.equals(former) && attacker.equals(site.civilization());
+        UUID creditedLeader = leader != null && SiegeBattle.campaignPlayer(leader) ? actor : null;
+        Set<UUID> credited = new HashSet<>();
         if (!administrative) {
             site.captureCommander = actor;
             if (leader != null) MilitaryReputation.capture(leader, site, true);
             for (UUID id : participants) {
                 EntityPlayer player = world.func_152378_a(id);
-                if (!id.equals(actor) && player != null && site.captureParticipation.getOrDefault(id, 0) >= duration(site) / 4)
+                if (!id.equals(actor) && player != null && site.captureParticipation.getOrDefault(id, 0) >= duration(site) / 4) {
                     MilitaryReputation.capture(player, site, true);
+                    if (SiegeBattle.campaignPlayer(player) && site.siege.operation.contacted(id, world.getTotalWorldTime())) credited.add(id);
+                }
             }
         }
         site.captureRewardSpent = true;
         transfer(world, site, attacker, MilitaryRelations.INDEPENDENT.equals(attacker) ? actor : null);
         if (actor != null && !administrative) {
+            String allegiance = MilitaryRelations.allegiance(actor);
+            if (SettlementRevenue.npc(site.faction()) && site.faction().equals(MilitaryRelations.serviceFaction(actor))) {
+                SettlementRevenue.recordDonation(site, actor, MilitaryRelations.dynamic(allegiance) ? allegiance : "", site.faction());
+            } else {
+                site.revenueConqueror = actor;
+                site.revenueConquestFaction = site.faction();
+            }
+            SettlementRevenue.changed(site);
             MilitaryReputation.conquest(attacker, former, true);
             MilitaryQuests.control(world, site, actor, former);
             MilitaryEconomy.get().restitution.captured(world, site, priorController, formerOwner, actor);
         }
+        if (!administrative && !priorController.isEmpty() && (creditedLeader != null || !credited.isEmpty()))
+            CampaignProgress.victory(world, site, creditedLeader, credited, false, liberated);
         announce(world, site, "occupied");
     }
 
@@ -347,9 +419,12 @@ public final class TerritoryCapture {
         String former = site.faction();
         UUID formerOwner = site.owner;
         long now = world.getTotalWorldTime();
+        SettlementRevenue.beforeChange(site);
         site.captureRewardSpent = true;
         site.setFaction(faction);
         site.owner = owner;
+        site.revenueConqueror = null;
+        site.revenueConquestFaction = "";
         site.personalCharter = false;
         site.state = Occupation.State.FACTION_CONTROLLED;
         site.occupiedSince = now;
@@ -362,11 +437,28 @@ public final class TerritoryCapture {
         site.siege.waves = 0;
         site.siege.deployed = 0;
         site.siege.failures = 0;
+        site.siege.operation.reset();
         Map<UUID, Contacts> local = CONTACTS.get(world);
         if (local != null) local.remove(site.id);
         FactionStandard.update(world, site);
         changed(world, site);
+        SettlementRevenue.changed(site);
         MinecraftForge.EVENT_BUS.post(new SettlementOwnershipChanged(world, site, former, formerOwner));
+    }
+
+    /** Voluntary succession preserves station state and the tenure of settlement-native defenders. */
+    static void transferHolding(World world, Occupation site, UUID recipient) {
+        SettlementRevenue.beforeChange(site);
+        UUID previous = site.owner;
+        String previousFaction = site.faction();
+        site.setFaction(MilitaryRelations.INDEPENDENT);
+        site.owner = recipient;
+        site.personalCharter = true;
+        site.politicalTransferTenure = site.tenure;
+        FactionStandard.update(world, site);
+        changed(world, site);
+        SettlementRevenue.changed(site);
+        MinecraftForge.EVENT_BUS.post(new SettlementOwnershipChanged(world, site, previousFaction, previous));
     }
 
     /** An administrative succession keeps the valid defenders, tenure and reserves of the settlement. */
@@ -379,6 +471,8 @@ public final class TerritoryCapture {
         if (holding) {
             site.setFaction(successor);
             site.owner = owner;
+            site.revenueConqueror = null;
+            site.revenueConquestFaction = "";
             site.personalCharter = owner != null;
             site.politicalTransferTenure = site.tenure;
         }
@@ -428,7 +522,7 @@ public final class TerritoryCapture {
         if (!rule.isEmpty()) return rule;
         if (!site.occupied()) return "capture_npc_unoccupied";
         if (npcFaction.equals(site.faction())) return "capture_friendly";
-        if (!MilitaryRelations.atWar(npcFaction, site.faction())) return "capture_npc_war";
+        if (!npcOpposes(npcFaction, site)) return "capture_npc_war";
         if (world.difficultySetting == EnumDifficulty.PEACEFUL) return "capture_npc_peaceful";
         if (!anchorLoaded(world, site)) return "capture_missing_anchor";
         long now = world.getTotalWorldTime();
@@ -470,7 +564,10 @@ public final class TerritoryCapture {
 
     private static void begin(World world, Occupation site, String faction, UUID owner, boolean administrative) {
         long now = world.getTotalWorldTime();
+        SettlementRevenue.beforeChange(site);
         site.siege.recover(site, now);
+        site.siege.operation.expire(now);
+        site.siege.operation.nextAssessment = 0;
         site.siege.administrative = administrative;
         site.claimant = owner;
         site.attackingFaction = faction;
@@ -481,12 +578,15 @@ public final class TerritoryCapture {
         site.siege.block = SiegeState.Block.OBJECTIVE;
         site.siege.dispatchAt = Math.max(site.siege.dispatchAt, now + SiegeRules.dispatch);
         changed(world, site);
+        SettlementRevenue.changed(site);
         announce(world, site, "started");
     }
 
     private static void withdraw(World world, Occupation site, long now) {
+        SettlementRevenue.beforeChange(site);
         clear(site, now);
         changed(world, site);
+        SettlementRevenue.changed(site);
         announce(world, site, "withdrawn");
     }
 
@@ -505,6 +605,7 @@ public final class TerritoryCapture {
         siege.alignedFormations.clear();
         siege.rivalFactions.clear();
         siege.challengers.clear();
+        siege.operation.interrupted();
         siege.standing = 0;
         siege.reinforcement = 0;
         siege.quietUntil = now + SiegeRules.occupation;
@@ -537,7 +638,7 @@ public final class TerritoryCapture {
     static boolean targetingClaimant(EntityMilitaryUnit unit, EntityPlayer player) {
         if (unit.worldObj.isRemote || unit.homeSite() == null) return false;
         Occupation site = WorldSavedData_Flag.get(unit.worldObj).byId(unit.homeSite());
-        return site != null && site.attacked && player.getUniqueID().equals(site.claimant)
+        return site != null && site.attacked && CampaignResistance.supporting(site, player.getUniqueID(), unit.worldObj.getTotalWorldTime())
                 && SiegeBattle.assigned(site, unit) && unit.belongsTo(site);
     }
 
@@ -552,7 +653,8 @@ public final class TerritoryCapture {
         Occupation site = WorldSavedData_Flag.get(defender.worldObj).byId(defender.homeSite());
         return site != null && site.attacked && SiegeBattle.assigned(site, defender) && defender.belongsTo(site)
                 && (owner.equals(site.claimant) || site.siege.challengers.contains(owner)
-                || site.siege.declared.contains(owner) && matches(site, claimFaction(owner), owner));
+                || site.siege.declared.contains(owner) && matches(site, claimFaction(owner), owner)
+                || CampaignResistance.supporting(site, owner, attacker.worldObj.getTotalWorldTime()));
     }
 
     private static boolean anchorLoaded(World world, Occupation site) {
@@ -564,6 +666,10 @@ public final class TerritoryCapture {
     static String claimFaction(UUID player) {
         String pledge = MilitaryRelations.serviceFaction(player);
         return pledge.isEmpty() ? MilitaryRelations.INDEPENDENT : pledge;
+    }
+
+    private static boolean npcOpposes(String faction, Occupation site) {
+        return new TerritorialInfluence.Power(faction, null).opposes(TerritorialInfluence.power(site));
     }
 
     private static boolean hostile(UUID player, Occupation site) {
@@ -602,6 +708,10 @@ public final class TerritoryCapture {
     }
 
     private static void declare(EntityPlayer player, Occupation site) {
+        if (site.attacked && !site.siege.administrative && SiegeBattle.campaignPlayer(player)
+                && matches(site, claimFaction(player.getUniqueID()), player.getUniqueID())
+                && site.siege.operation.contact(player.getUniqueID(), player.worldObj.getTotalWorldTime(), false))
+            WorldSavedData_Flag.get(player.worldObj).markDirty();
         if (site.occupied() && site.siege.declared.add(player.getUniqueID())) {
             if (!site.siege.administrative) {
                 MilitaryReputation.capture(player, site, false);
@@ -725,7 +835,7 @@ public final class TerritoryCapture {
         return status;
     }
 
-    private static void announce(World world, Occupation site, String event) {
+    static void announce(World world, Occupation site, String event) {
         for (Object entry : world.playerEntities) {
             EntityPlayer player = (EntityPlayer)entry;
             if (SiegeBattle.local(site, player))

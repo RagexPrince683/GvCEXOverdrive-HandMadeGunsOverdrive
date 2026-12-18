@@ -364,6 +364,7 @@ public final class MilitaryConfig {
         captureHoldTicks = config.getInt("territoryHoldTicks", OCCUPATION, 600, 60, 3600,
                 "Legacy duration used to seed the military.siege occupationTicks default.");
         SiegeRules.load(config);
+        CampaignResistance.load(config);
         factionRelations = config.getStringList("factionRelations", OCCUPATION,
                 new String[0], "Symmetric alliance scores: faction,faction=-100..100.");
         String mode = config.getString("playerRespawnMode", OCCUPATION, "VANILLA", "VANILLA, HYBRID, or BEACON_ONLY.");
@@ -421,6 +422,7 @@ public final class MilitaryConfig {
         desertion = config.getBoolean("desertion", UPKEEP, false, "Allow prolonged shortages to cause desertion.");
         desertionIntervals = config.getInt("desertionIntervals", UPKEEP, 7, 1, 365, "Consecutive failed charges needed for desertion, after the grace period.");
         TerritorialRestitution.configure(config);
+        SettlementRevenue.configure(config);
         factionFoundingCost = config.getInt("foundingCost", "Military.PlayerFactions", 0, 0, 1000000,
                 "Coins required to found a faction. Zero permits founding without a fee.");
         diagnostics = config.getBoolean("debugLogging", "Military.Diagnostics", false,

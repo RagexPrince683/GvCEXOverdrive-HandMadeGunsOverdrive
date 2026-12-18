@@ -165,8 +165,11 @@ public final class FactionOverviewScreen extends GvcoDestinationScreen {
             for (int i = 0; i < sites.tagCount(); i++) {
                 NBTTagCompound site = sites.getCompoundTagAt(i);
                 String value = label("site", SettlementNames.name(site), site.getInteger("X"), site.getInteger("Z"));
+                if (site.getBoolean("RegionalHub")) value += " \u00b7 " + I18n.format("gvc.atlas.regional_hub");
                 if (site.getBoolean("Contested")) value += " · " + I18n.format("gvc.atlas.contested");
                 lines.add(new DetailLine(value, FieldMenuStyle.INK, Collections.emptyList(), site));
+                if (!site.getString("Authority").isEmpty())
+                    line(I18n.format("gvc.atlas.regional_authority", site.getString("Authority")), FieldMenuStyle.MUTED);
             }
         }
         gap();

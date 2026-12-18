@@ -45,11 +45,13 @@ final class MilitaryRecruitment {
         ChunkCoordinates spot = MilitaryOccupation.findSpace(player.worldObj, location.x, location.y, location.z, 1, 5, false, unit);
         if (spot == null) return "space";
         unit.configure(preset, player.getUniqueID(), null);
+        if (!CampaignProgress.eligible(player)) unit.getEntityData().setBoolean(CampaignProgress.ADMIN_ENTITY, true);
         if (!player.worldObj.spawnEntityInWorld(unit)) return "space";
         account.currency -= price;
         unit.setPlatoon(PlatoonOBJ.create(unit));
         unit.getPlatoon().follow(player);
         economy.recruit(unit, preset);
+        CampaignProgress.recruited(player, unit, preset);
         if (MilitaryConfig.diagnostics) FMLLog.info("[GVC military] %s hired %s for %d from %s",
                 player.getCommandSenderName(), preset.id, price, post.id);
         return "hired";
@@ -92,7 +94,9 @@ final class MilitaryRecruitment {
                 else {
                     account.currency -= cost;
                     unit.mobilize(player);
+                    if (!CampaignProgress.eligible(player)) unit.getEntityData().setBoolean(CampaignProgress.ADMIN_ENTITY, true);
                     economy.recruit(unit, preset);
+                    CampaignProgress.recruited(player, unit, preset);
                     response = "hired";
                 }
             }

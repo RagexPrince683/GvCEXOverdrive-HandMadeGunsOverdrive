@@ -3,7 +3,9 @@ package hmggvcmob.ai;
 import hmggvcmob.entity.IGVCmob;
 import hmggvcmob.entity.IPlatoonable;
 import hmggvcmob.entity.util.MoveToPositionMng;
+import hmggvcmob.entity.util.PlatoonOBJ;
 import hmggvcmob.entity.util.PlatoonOrder;
+import hmggvcmob.military.EntityMilitaryUnit;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.ai.EntityAIBase;
 
@@ -13,6 +15,7 @@ public class AIPlatoonMovement extends EntityAIBase {
     private final EntityLiving member;
     private final IPlatoonable unit;
     private final MoveToPositionMng movement;
+    private boolean movingToFollow, catchingUp;
 
     public AIPlatoonMovement(EntityLiving member) {
         this.member = member;
@@ -34,8 +37,33 @@ public class AIPlatoonMovement extends EntityAIBase {
     @Override
     public void updateTask() {
         Vector3d position = unit.getMoveToPos();
-        if (movement.withdrawal().movingOffOrder()) movement.stop();
-        else movement.moveTo(position.x, position.y, position.z, 0.85);
+        if (position == null || movement.withdrawal().movingOffOrder()) {
+            movement.stop();
+            return;
+        }
+        PlatoonOBJ platoon = unit.getPlatoon();
+        if (member instanceof EntityMilitaryUnit && platoon != null && platoon.getOrder() == PlatoonOrder.Follow
+                && platoon.followingOnFoot()) {
+            followPlayer(position, platoon.followingSprintingPlayer());
+        } else {
+            movingToFollow = catchingUp = false;
+            movement.moveTo(position.x, position.y, position.z, .85);
+        }
+    }
+
+    private void followPlayer(Vector3d position, boolean leaderSprinting) {
+        double lag = Math.hypot(position.x - member.posX, position.z - member.posZ);
+        boolean vertical = Math.abs(position.y - member.boundingBox.minY) >= 1.1 || movement.isClimbing();
+        movingToFollow = vertical || lag > (movingToFollow ? .85 : 1.45);
+        if (!movingToFollow) {
+            catchingUp = false;
+            movement.stop();
+            return;
+        }
+        catchingUp = lag > (catchingUp ? 3.4 : 6.5);
+        double pace = leaderSprinting || catchingUp ? .354 + .008 * Math.min(lag, 4.5)
+                : .289 + .013 * Math.min(lag, 4.5);
+        movement.moveToFollow(position.x, position.y, position.z, pace);
     }
 
     /** Returns true if the current order already owns movement during combat. */
@@ -56,6 +84,7 @@ public class AIPlatoonMovement extends EntityAIBase {
 
     @Override
     public void resetTask() {
+        movingToFollow = catchingUp = false;
         movement.stop();
     }
 }

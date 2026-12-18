@@ -5,6 +5,7 @@ import handmadevehicle.entity.parts.Modes;
 import hmggvcmob.entity.IGVCmob;
 import hmggvcmob.entity.IPlatoonable;
 import hmggvcmob.entity.friend.EntityPMCBase;
+import hmggvcmob.military.EntityMilitaryUnit;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
@@ -44,6 +45,9 @@ public class PlatoonOBJ {
     private int leaderRank, capacity = MAX_MEMBERS, patrolCapacity;
     private UUID playerId;
     private String legacyPlayerName;
+    private UUID headingPlayer;
+    private final Vector3d lastFollowPosition = new Vector3d();
+    private boolean followingOnFoot, followingSprintingPlayer;
     private long nextUpdate;
     private boolean scheduled;
     private final Vector3d patrolOrigin = new Vector3d();
@@ -353,6 +357,7 @@ public class PlatoonOBJ {
     public void follow(EntityPlayer player) {
         playerId = player.getUniqueID();
         legacyPlayerName = null;
+        headingPlayer = null;
         designatedTarget = null;
         setOrder(PlatoonOrder.Follow);
         scheduled = false;
@@ -490,6 +495,10 @@ public class PlatoonOBJ {
         }
     }
 
+    public boolean followingOnFoot() { return followingOnFoot; }
+
+    public boolean followingSprintingPlayer() { return followingSprintingPlayer; }
+
     public EntityLivingBase designatedContact(net.minecraft.world.World world) {
         net.minecraft.entity.Entity entry = designatedTarget == null ? null : world.getEntityByID(designatedEntityId);
         return entry instanceof EntityLivingBase && designatedTarget.equals(entry.getUniqueID()) ? (EntityLivingBase)entry : null;
@@ -501,8 +510,8 @@ public class PlatoonOBJ {
         PlatoonOrder order = getOrder();
         long tick = caller.worldObj.getTotalWorldTime();
         if (scheduled && tick < nextUpdate) return;
-        nextUpdate = tick + 10 + (id.hashCode() & 7);
         scheduled = true;
+        nextUpdate = tick + 10 + (id.hashCode() & 7);
         if (leader == null || !leader.entity.isEntityAlive()) {
             leader = null;
             electLeader();
@@ -510,9 +519,13 @@ public class PlatoonOBJ {
         if (leader == null) return;
 
         EntityLiving captain = leader.entity;
+        boolean infantryFollow = order == PlatoonOrder.Follow && captain instanceof EntityMilitaryUnit;
+        if (infantryFollow) nextUpdate = tick + 4 + (id.hashCode() & 1);
         updateMorale(captain.worldObj, tick);
         boolean assaultMove = tick < siegeObjectiveUntil && !isRouting(tick) && captain.ridingEntity == null
                 && captain.getAttackTarget() == null && order != PlatoonOrder.Wait && order != PlatoonOrder.Land;
+        followingOnFoot = false;
+        followingSprintingPlayer = false;
         if (!assaultMove && order == PlatoonOrder.Defend) {
             holdDefensePositions();
             return;
@@ -566,8 +579,14 @@ public class PlatoonOBJ {
             }
             if (player == null || !player.isEntityAlive()) {
                 hold = true;
+                headingPlayer = null;
             } else {
                 anchor = new Vector3d(player.posX, player.boundingBox.minY, player.posZ);
+                if (infantryFollow && !assaultMove && player.ridingEntity == null && captain.ridingEntity == null) {
+                    updateFollowHeading(player, anchor);
+                    followingOnFoot = true;
+                    followingSprintingPlayer = player.isSprinting();
+                }
             }
         }
 
@@ -578,7 +597,7 @@ public class PlatoonOBJ {
         double dx = anchor.x - captain.posX;
         double dz = anchor.z - captain.posZ;
         double length = Math.sqrt(dx * dx + dz * dz);
-        if (length > 3 && !hold) {
+        if (length > 3 && !hold && !followingOnFoot) {
             heading.set(dx / length, 0, dz / length);
             hasHeading = true;
         } else if (!hasHeading) {
@@ -590,7 +609,11 @@ public class PlatoonOBJ {
         double forwardZ = heading.z;
         double stopRange = order == PlatoonOrder.Attack ? 4 : order == PlatoonOrder.Follow ? 5 : 2;
         boolean climbing = ((IGVCmob)captain).getMoveToPositionMng().isClimbing();
-        if (hold || (length < stopRange && !climbing && Math.abs(anchor.y - captain.boundingBox.minY) < 1.1)) {
+        if (followingOnFoot) {
+            boolean sameLevel = Math.abs(anchor.y - captain.boundingBox.minY) < 1.1 && !climbing;
+            double stride = sameLevel ? 3.1 : 0;
+            leader.set(anchor.x - forwardX * stride, anchor.y, anchor.z - forwardZ * stride);
+        } else if (hold || (length < stopRange && !climbing && Math.abs(anchor.y - captain.boundingBox.minY) < 1.1)) {
             leader.set(captain.posX, captain.boundingBox.minY, captain.posZ);
         } else {
             double offset = length < stopRange + 1 ? 0 : stopRange;
@@ -628,6 +651,20 @@ public class PlatoonOBJ {
             member.set(x, captain.boundingBox.minY, z);
         }
 
+    }
+
+    private void updateFollowHeading(EntityPlayer player, Vector3d anchor) {
+        if (!player.getUniqueID().equals(headingPlayer) || !hasHeading) {
+            double yaw = Math.toRadians(player.rotationYaw);
+            heading.set(-Math.sin(yaw), 0, Math.cos(yaw));
+            headingPlayer = player.getUniqueID();
+            hasHeading = true;
+        } else {
+            double x = anchor.x - lastFollowPosition.x, z = anchor.z - lastFollowPosition.z;
+            double distance = Math.hypot(x, z);
+            if (distance > .35) heading.set(x / distance, 0, z / distance);
+        }
+        lastFollowPosition.set(anchor);
     }
 
     private static double horizontalDistance(net.minecraft.entity.Entity entity, Vector3d point) {

@@ -15,6 +15,30 @@ JourneyMap 6 on Forge 1.7.10 shows territorial control, hostile overlap and phys
 
 Open the **Field Manual** from Overview or run `/military manual`. You can also craft the manual with a book and paper. Its searchable chapters cover your first recruit, orders, formation management, standing, allegiance, and settlement capture. The command chapter displays your current activation keys.
 
+## Campaign and achievements
+
+Open **Achievements** from the GVC menu. The campaign summary shows your historical stage, highest recruitment tier, current deployed-capable force, holdings, regional control, and daily revenue and wages. Use the six categories or the search box to find achievements and see their requirements. Hidden achievements enter the list and its totals when earned. The footer controls achievement notifications and sound on this client. Cosmetic achievement titles appear in **Titles** after completion and require an explicit selection.
+
+Historical stage is the highest stage supported by a completed military milestone. The existing faction recruitment and alignment rules determine recruitment access. A survival hire also records the preset tier. Recruitment milestones map tiers 2 through 5 to campaign stages 1 through 4. Certain organized-force, victory and sovereignty achievements can also raise the stage. Exploration, ordinary transactions, treasury and title collections do not raise it.
+
+Current strength is a separate snapshot of the account's valid military assets. Training, troop competence, actual weapons and armor, supply penalties, usable crews and organization contribute. Unloaded personnel count if their saved records remain valid. Destroyed hulls, dismissed soldiers, known missing troops, and administrative fixture personnel are excluded. A hull can contribute partial strength when understaffed or damaged. Older hulls get a category and readiness profile when their native entity next loads. Settlement revenue and wages are displayed as a sustainability estimate and do not directly buy a higher resistance tier.
+
+### Assaults and reserves
+
+Routine patrols continue to follow regional authority, local support and the Phase 3 limits. A survival assault uses troops, participating commanders and operated hulls present at the objective. Compatible allies must join the operation through an accepted declaration or qualifying local combat. A commander who keeps an army far away receives only a small contribution from total holdings, capped by the strength actually committed. Hostile operations at major cities and well-supported hubs can commit more waves. Defenders draw from their faction's existing roster and eligible parked vehicles. Their stats are unchanged.
+
+The defense must have a legal deployment location, regional population room, the correct regional stock partition, and available siege waves. Local command and infrastructure still control which side can receive support. Regional counterattacks retain their source and destination cooldowns and finite formations. They still need supporting territory. The campaign system does not allocate any additional stock.
+
+With defaults, an operation samples no more often than every 100 ticks. The lower-force threshold must persist for 2,400 engaged ticks before the assessed threat falls. Withdrawal or an unloaded objective interrupts that lower-force window. The last threat and committed waves survive in the site's siege record for up to 12,000 inactive ticks. Siege and regional reserve recovery continue on their own rules. Capturing an objective concludes the operation. Transfers preserve the stock already spent.
+
+Capture credit follows an occupied-site survival victory and documented local siege participation. A nearby player with compatible allegiance gains major conquest credit only by contributing to the operation. Repeated capture of the same settlement UUID does not advance unique capture milestones. A personal city holding can grant an ownership achievement on migration. Legacy discovery, titles and verified military records can also be recognized without announcements. Combat, commercial and capture milestones require attributable evidence.
+
+### Server settings and diagnostics
+
+The `military.campaign` category in `GVCMob.cfg` contains `adaptiveResistance`, `historyPercent`, `holdingsPercent`, `committedForcePercent`, `maximumExtraPersonnel`, `assessmentIntervalTicks`, `lowerThreatTicks` and `operationMemoryTicks`. Default historical influence is 100% of the bounded stage modifier, holdings influence is 15%, and committed force is weighted at 100%. The default added personnel limit is six and the existing site and stock caps still apply. Disable adaptive resistance for the Phase 3 deployment policy with achievements and historical progression still enabled.
+
+Operators can use `/militaryadmin campaign player <player>`, `campaign assets <player> [page]`, `campaign operation [nearest|site ID]` and `campaign metrics`. These show the saved progression evidence, asset breakdown, response decisions, actual deployments and telemetry. The tools under `tools/military-acceptance` replay the production policy and catalogue and inspect saved campaign records.
+
 In **Treasury**, shift-click coins into the deposit slot or choose **Deposit all coins** to deposit coins from your inventory at once. Enter a withdrawal amount or choose a common amount, review the physical coin mix, then confirm. In **Supplies**, shift-click food into the deposit slot to preview its nutritional value and the time it will add to your reserves.
 
 Right-click a Military Trader at a faction settlement or base. Select an offer to see its equipment, tier, discounted price, upkeep, and eligibility. Locked offers show their reputation or allegiance requirements. Confirm the hire from the selected offer. The unit arrives with its preset equipment and follows its owner. Coin items can come from hostile infantry, raid supply crates, modpack loot, quests, or server rewards.
@@ -528,6 +552,51 @@ weapon-compatibility.json is rewritten at startup. It lists every registered HMG
 Use matching current artifacts on the client and server. The civilization overhaul uses its own canonical faction IDs and a fresh-world save format. Start with a fresh configuration directory when moving from a development build with the previous factions.
 
 External mods can use `MilitaryEconomy.balance(UUID)` and `MilitaryEconomy.adjustBalance(UUID, long)` on the server thread. `MilitaryRelations` exposes faction identities, inter-faction scores, per-player reputation, and allegiance. `MilitarySupplies.coinItem(int)` exposes the four physical items for loot and quests, and `registerFoodAdapter` accepts stack-aware conversion and container handling for unusual food implementations.
+
+## Settlement revenue
+
+Open **Settlements** from the GVCO menu to see direct and donated revenue and compare both with military wages and ration consumption. The daily figures describe current conditions over 24,000 world ticks. The treasury shows deposited currency. Rations remain a separate upkeep requirement.
+
+| Site significance | Base coins per Minecraft day |
+| --- | ---: |
+| Outpost, checkpoint or watchtower | 0 |
+| Fortified position | 2 |
+| Forward operating base | 4 |
+| Military base | 6 |
+| Village | 12 |
+| Town | 28 |
+| City | 64 |
+| Port | 72 |
+| Industry | 36, or 12 for a military installation |
+
+Established capturable regional settlements use the existing significance and facilities. Civilian facilities add up to 16 coins for housing, 12 for service diversity and 6 for logistics. Harbor and trade plans add 18, market plans add 12, and industrial works and rail plans add 10. The settlement income multiplier applies to the total. Unoccupied and besieged sites accrue zero. Placed flags and temporary raid sites earn no revenue.
+
+Personal holdings pay their registered owner. A player-founded faction pays its founder's treasury, which serves as the faction's sole disbursement account. Other members can receive support through allied transfers. NPC factions retain their remainder in a separate capped accounting balance. Their population, supplies and military reserve rules still govern deployments.
+
+The server advances revenue on the Overworld's total tick clock, including time with no connected players if the dedicated server is ticking. Pausing a singleplayer world or stopping the server stops this clock. Settlement chunks can be unloaded. A known unloaded dimension retains its last saved settlement accounting state. The interval pass deposits whole coins and carries fractional earnings forward. Ownership and siege changes close the preceding period at the time they occur. A per-treasury unpaid cap limits withheld income, including income that cannot fit in a full treasury. Adjust `depositIntervalTicks`, `incomePercent`, `donationSharePercent` and `unpaidCoinLimit` under `Military.SettlementRevenue`.
+
+Completing a legitimate conquest for an NPC patron grants a revenue share to the contributing player or their custom faction, paid through its founder. A voluntary commission or faction submission can also donate a settlement if Phase 3 records show that the player or submitting faction genuinely captured it. An entitlement earns income while the same patron owns the settlement and the beneficiary still serves that patron without hostile standing. It can resume when those conditions return. Faction dissolution ends eligibility for that faction's share. Each settlement has one agreement. Another conquest for the same patron preserves that agreement. A qualifying donation to a different patron can replace it. The payment is carved out of the settlement's existing revenue.
+
+Existing worlds begin accounting when Phase 3 first observes a settlement registry. Earlier captures and transfers retain their ownership. Historical capture records lack sufficient provenance for a new donation contract, so existing donations are eligible only after a new qualifying contribution.
+
+## Regional authority and allied transfers
+
+Open **Field Atlas → Regions** to see the historical homeland, current authority, visible administrative hub and charted opposing installations. **Settlements** lists current control, significance, revenue and siege status. The Finance tab gives projected income and military costs per Minecraft day alongside the existing treasury balance and most recent deposit. JourneyMap 6 uses regional control for the territory overlay and keeps each settlement's own colors and insignia. JourneyMap 5 presents the settlement markers it supports.
+
+The administrative hub is stored by settlement UUID. The registry scores established candidates using development class, military and logistical significance, and distance from the regional center. A developed candidate can establish authority promptly. Sparse regions allow time for other sites to register before promoting a fallback. Later discoveries leave the saved designation in place. A lost hub stays the regional seat until capture or succession resolves its status. Permanently removed hubs are replaced from the remaining registered candidates. Structures, historical civilization, local ownership and siege records retain their identities through regional changes.
+
+The authority receives routine command patrols where it can support them. Displaced powers need a surviving military position within its local operating radius. Organized counterattacks draw from supporting infrastructure, require hostilities and use the existing siege path. Regional reserves share a finite population budget and distinguish command, local military and irregular operations. Existing site-level siege reserves and deployed-unit persistence continue to govern their own state.
+
+| Allied command | Confirmation |
+| --- | --- |
+| `/military transfer coins <player> <amount>` | The sender confirms the listed coin offer. |
+| `/military transfer rations <player> <amount>` | The sender confirms the listed ration offer. |
+| `/military transfer settlement <player> <nearest\|site ID>` | The recipient accepts after reviewing the holding. |
+| `/military transfer` | List pending outgoing and incoming offers with clickable actions. |
+
+Offers expire after 12,000 elapsed Overworld ticks. Players must serve the same available sovereign power and remain eligible when they confirm or accept. Resources can reach an offline account. Personal holdings may be transferred by their owner. Founders may grant a faction-held settlement as a personal holding to a current fellow member. Active assaults and expired offers block territorial acceptance. The settlement, territorial footprint, native stations, merchant counters, defenders and reserves stay attached to the original record. The recipient becomes the sole economic beneficiary of future personal revenue, and a transferred hub changes regional authority. Personal soldiers, groups, vehicles and crews remain with their owners.
+
+Use `/militaryadmin region [x z]` for the saved hub, current authority, infrastructure, reserve balance and recent encounter attribution. Use `/militaryadmin economy <player> [nearest|site ID]` for the account projections and a settlement's contribution. The stopped-world tools under `tools/military-acceptance` audit the authoritative save records.
 
 ## Data ownership
 

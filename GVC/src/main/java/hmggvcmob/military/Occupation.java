@@ -33,6 +33,9 @@ public final class Occupation extends CampObjAndPos {
     int captureTicks;
     final SiegeState siege = new SiegeState();
     UUID claimant, captureCommander;
+    UUID revenueConqueror;
+    String revenueConquestFaction = "";
+    SettlementRevenue.Donation revenueDonation;
     boolean captureRewardSpent;
     int restitutionOfferedTenure = -1;
     boolean restitutionRewardSpent;
@@ -151,6 +154,11 @@ public final class Occupation extends CampObjAndPos {
 
     public void attachDimension(int dimension) { this.dimension = dimension; }
 
+    public void revenueInfrastructureChanged() {
+        if (isRegionalSite() && MilitarySystem.onServerThread()
+                && net.minecraftforge.common.DimensionManager.getWorld(0) != null) SettlementRevenue.infrastructureChanged(this);
+    }
+
     public void setGeography(String source, List<SettlementFootprint> footprints) {
         registrationSource = source;
         bounds = Collections.unmodifiableList(new ArrayList<>(footprints));
@@ -214,8 +222,11 @@ public final class Occupation extends CampObjAndPos {
                 && (founder == null || founder.equals(claimant)) && !claimantFaction.isEmpty()
                 && MilitaryRelations.sovereign(claimantFaction).equals(claimantFaction);
         if (territory) {
+            SettlementRevenue.beforeChange(this);
             setFaction(ownerFaction);
             owner = null;
+            if (previousOwner.equals(revenueConqueror)) revenueConquestFaction = ownerFaction;
+            SettlementRevenue.changed(this);
             FactionStandard.update(world, this);
         }
         if (assault) attackingFaction = claimantFaction;
@@ -295,6 +306,11 @@ public final class Occupation extends CampObjAndPos {
         tag.setString("AttackingFaction", attackingFaction);
         if (claimant != null) tag.setString("Claimant", claimant.toString());
         if (captureCommander != null) tag.setString("CaptureCommander", captureCommander.toString());
+        if (revenueConqueror != null) {
+            tag.setString("RevenueConqueror", revenueConqueror.toString());
+            tag.setString("RevenueConquestFaction", revenueConquestFaction);
+        }
+        if (revenueDonation != null) tag.setTag("RevenueDonation", revenueDonation.write());
         tag.setBoolean("CaptureRewardSpent", captureRewardSpent);
         if (restitutionOfferedTenure >= 0) tag.setInteger("RestitutionOfferedTenure", restitutionOfferedTenure);
         if (restitutionRewardSpent) tag.setBoolean("RestitutionRewardSpent", true);
@@ -402,6 +418,9 @@ public final class Occupation extends CampObjAndPos {
         result.attackingFaction = tag.getString("AttackingFaction");
         result.claimant = MilitaryEconomy.parseUuid(tag.getString("Claimant"));
         result.captureCommander = MilitaryEconomy.parseUuid(tag.getString("CaptureCommander"));
+        result.revenueConqueror = MilitaryEconomy.parseUuid(tag.getString("RevenueConqueror"));
+        result.revenueConquestFaction = tag.getString("RevenueConquestFaction");
+        result.revenueDonation = SettlementRevenue.Donation.read(tag.getCompoundTag("RevenueDonation"));
         result.captureRewardSpent = tag.hasKey("CaptureRewardSpent") ? tag.getBoolean("CaptureRewardSpent") : result.tenure > 0;
         if (tag.hasKey("RestitutionOfferedTenure", 99)) result.restitutionOfferedTenure = tag.getInteger("RestitutionOfferedTenure");
         result.restitutionRewardSpent = tag.getBoolean("RestitutionRewardSpent");

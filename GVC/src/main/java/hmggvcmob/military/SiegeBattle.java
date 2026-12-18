@@ -55,7 +55,7 @@ final class SiegeBattle {
                 hmggvcmob.world.WorldSavedData_Flag.get(world).markDirty();
             }
         }
-        for (Object entry : world.playerEntities) {
+        for (Object entry : world.getEntitiesWithinAABB(EntityPlayer.class, battleArea(site))) {
             EntityPlayer player = (EntityPlayer)entry;
             if (!eligible(player) || !local(site, player)) continue;
             if (!player.capabilities.isCreativeMode
@@ -71,6 +71,11 @@ final class SiegeBattle {
     static boolean eligible(EntityPlayer player) {
         return player.isEntityAlive() && !player.isPlayerSleeping()
                 && (!player.capabilities.disableDamage || player.capabilities.isCreativeMode);
+    }
+
+    static boolean campaignPlayer(EntityPlayer player) {
+        return eligible(player) && !player.capabilities.isCreativeMode
+                && !(player instanceof net.minecraftforge.common.util.FakePlayer);
     }
 
     static UUID commander(EntityMilitaryUnit unit) {
@@ -154,12 +159,17 @@ final class SiegeBattle {
                     && objective(site, player)) {
                 force.objectiveStrength += 2;
                 force.participants.add(id);
+            } else if (campaignPlayer(player) && objective(site, player)
+                    && CampaignResistance.supporting(site, id, player.worldObj.getTotalWorldTime())) {
+                force.objectiveStrength += 2;
+                force.participants.add(id);
             }
         }
         for (EntityMilitaryUnit unit : units) {
             UUID owner = commander(unit);
             String unitSide = owner == null ? MilitaryRelations.sovereign(unit.faction()) : MilitaryRelations.serviceFaction(owner);
-            if (!actor.equals(owner) && (MilitaryRelations.INDEPENDENT.equals(faction) || !faction.equals(unitSide))) continue;
+            if (!actor.equals(owner) && (MilitaryRelations.INDEPENDENT.equals(faction) || !faction.equals(unitSide))
+                    && (owner == null || !CampaignResistance.supporting(site, owner, unit.worldObj.getTotalWorldTime()))) continue;
             boolean onObjective = objective(site, unit);
             force.add(unit, onObjective);
             if (onObjective && owner != null && !owner.equals(actor)) force.participants.add(owner);

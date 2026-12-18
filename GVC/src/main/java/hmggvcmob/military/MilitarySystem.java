@@ -117,6 +117,7 @@ public final class MilitarySystem implements IGuiHandler {
         for (net.minecraft.world.WorldServer world : net.minecraftforge.common.DimensionManager.getWorlds()) {
             hmggvcmob.world.WorldSavedData_Flag.get(world).migratePersonalHoldings(world, null);
         }
+        economy.revenue.start(MilitaryEconomy.now());
         event.registerServerCommand(new MilitaryCommand(false));
         event.registerServerCommand(new MilitaryCommand(true));
     }
@@ -132,6 +133,8 @@ public final class MilitarySystem implements IGuiHandler {
         NpcDialogue.clear();
         MilitaryVehicles.stop();
         MilitaryReputation.stop();
+        CampaignProgress.clear();
+        CampaignCapability.clear();
         MilitaryNetwork.clear();
         MilitaryRelations.clearPlayerFactions();
         serverThread = null;
@@ -169,6 +172,7 @@ public final class MilitarySystem implements IGuiHandler {
     public void playerLogin(cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent event) {
         if (event.player instanceof EntityPlayerMP) {
             FactionOffice.login((EntityPlayerMP)event.player);
+            CampaignProgress.login((EntityPlayerMP)event.player);
             MilitaryNetwork.syncAllegiance((EntityPlayerMP)event.player);
         }
     }
@@ -177,7 +181,11 @@ public final class MilitarySystem implements IGuiHandler {
     public void playerLogout(cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedOutEvent event) {
         MilitaryNetwork.removeReputationHud(event.player.getUniqueID());
         MilitaryEconomy.Account account = MilitaryEconomy.get().findAccount(event.player.getUniqueID());
-        if (account != null) account.lastAtlas = null;
+        if (account != null) {
+            account.lastAtlas = null;
+            account.nextJourneyMapRefresh = 0;
+            TerritoryAtlas.clear(account);
+        }
     }
 
     @SubscribeEvent
@@ -187,6 +195,7 @@ public final class MilitarySystem implements IGuiHandler {
             MilitaryEconomy.Account account = MilitaryEconomy.get().account(player.getUniqueID());
             account.nextJourneyMapRefresh = account.nextAtlasRefresh = 0;
             account.lastAtlas = null;
+            TerritoryAtlas.clear(account);
             TerritoryAtlas.center(player, null, null);
             MilitaryNetwork.syncAllegiance(player);
         }
@@ -200,6 +209,7 @@ public final class MilitarySystem implements IGuiHandler {
     @SubscribeEvent
     public void settlementOwnershipChanged(SettlementOwnershipChanged event) {
         MilitaryEconomy.get().restitution.cancel(event.settlement.id);
+        MilitaryEconomy.get().transfers.ownershipChanged(event.settlement);
         TerritoryAtlas.ownershipChanged(event.world);
     }
 
@@ -216,6 +226,7 @@ public final class MilitarySystem implements IGuiHandler {
         }
         for (Object entry : MinecraftServer.getServer().getConfigurationManager().playerEntityList) {
             EntityPlayerMP player = (EntityPlayerMP)entry;
+            CampaignProgress.tick(player, now);
             MilitaryQuests.visit(player);
             if (now % 20 == 0) {
                 TerritoryAtlas.visit(player);
@@ -227,7 +238,10 @@ public final class MilitarySystem implements IGuiHandler {
             }
             if ((now + player.getEntityId()) % 25 == 0) MilitaryNetwork.updateQuestMarkers(player);
         }
-        if (now % MilitaryConfig.upkeepProcessing == 0) MilitaryEconomy.get().processUpkeep(now);
+        MilitaryEconomy economy = MilitaryEconomy.get();
+        CampaignProgress.finishVehicleHits(now);
+        economy.revenue.tick(now);
+        if (now % MilitaryConfig.upkeepProcessing == 0) economy.processUpkeep(now);
     }
 
     @SubscribeEvent
