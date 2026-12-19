@@ -34,6 +34,8 @@ public final class MilitaryNetwork {
     public static final int TITLES = 30, TITLES_WINDOW = -11, RESOURCES_WINDOW = -12;
     public static final int FACTION_OVERVIEW = 31, FACTION_OVERVIEW_WINDOW = -13;
     public static final int CAMPAIGN = 32, CAMPAIGN_WINDOW = -14, CAMPAIGN_TOAST_WINDOW = -15;
+    public static final int TRAINING_INTRO = 33;
+    public static final int TRAINING_INTRO_WINDOW = -16;
     public static final int MAX_DISMISSAL_SELECTION = 512;
     private static final int DISMISSAL_BYTES = MAX_DISMISSAL_SELECTION * 37 - 1;
     static final int GUI = 21;
@@ -219,6 +221,7 @@ public final class MilitaryNetwork {
                 if (page < 0 || player.openContainer == player.inventoryContainer) TerritoryAtlas.send(player, page, "");
             }
             if (player.openContainer == player.inventoryContainer) {
+                if (batch.introduction != null) QuestTraining.introduction(player);
                 if (batch.campaign != null) {
                     UUID id = player.getUniqueID();
                     long now = MilitaryEconomy.now();
@@ -289,7 +292,7 @@ public final class MilitaryNetwork {
     }
 
     private static final class Pending {
-        Request overview, campaign;
+        Request overview, campaign, introduction;
         final EntityPlayerMP sender;
         Request titles;
         Request open, tab, roster, group, transaction, menu, order, support, atlas, atlasSite, atlasRenounce, travel, faction;
@@ -297,7 +300,8 @@ public final class MilitaryNetwork {
         Pending(EntityPlayerMP sender) { this.sender = sender; }
 
         Pending enqueue(Request request) {
-            if (request.action == CAMPAIGN) campaign = request;
+            if (request.action == TRAINING_INTRO) introduction = request;
+            else if (request.action == CAMPAIGN) campaign = request;
             else if (request.action == FACTION_OVERVIEW) overview = request;
             else if (request.action == TITLES) titles = request;
             else if (request.action == OPEN) open = request;
@@ -378,7 +382,8 @@ public final class MilitaryNetwork {
 
     public static final class RequestHandler implements IMessageHandler<Request, IMessage> {
         @Override public IMessage onMessage(Request request, MessageContext context) {
-            if (request.action < OPEN || request.action > CAMPAIGN || request.preset.length() > 20000
+            if (request.action < OPEN || request.action > TRAINING_INTRO || request.preset.length() > 20000
+                    || request.action == TRAINING_INTRO && (request.window != TRAINING_INTRO_WINDOW || request.value != 0 || request.transaction != 0)
                     || request.action == CAMPAIGN && (request.window != CAMPAIGN_WINDOW || request.transaction != 0)
                     || request.action == FACTION_OVERVIEW && (request.window != FACTION_OVERVIEW_WINDOW
                         || !request.preset.isEmpty() && !MilitaryRelations.validId(request.preset))

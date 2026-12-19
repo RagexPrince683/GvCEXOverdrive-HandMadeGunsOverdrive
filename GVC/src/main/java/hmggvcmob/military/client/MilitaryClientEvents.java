@@ -21,6 +21,7 @@ import org.lwjgl.input.Keyboard;
 import java.lang.reflect.Field;
 
 public final class MilitaryClientEvents {
+    private static final MilitaryClientEvents INSTANCE = new MilitaryClientEvents();
     private static final Field LEFT = ReflectionHelper.findField(GuiContainer.class, "guiLeft", "field_147003_i");
     private static final Field TOP = ReflectionHelper.findField(GuiContainer.class, "guiTop", "field_147009_r");
     private static final Field WIDTH = ReflectionHelper.findField(GuiContainer.class, "xSize", "field_146999_f");
@@ -28,6 +29,7 @@ public final class MilitaryClientEvents {
     private final KeyBinding atlas = binding("gvc.atlas.key", Keyboard.KEY_NONE);
     private final KeyBinding factions = binding("gvc.menu.key.factions", Keyboard.KEY_NONE);
     private final KeyBinding military = binding("gvc.menu.key.military", Keyboard.KEY_NONE);
+    private final KeyBinding training = binding("gvc.training.key", Keyboard.KEY_NONE);
     private final KeyBinding office = binding("gvc.menu.key.office", Keyboard.KEY_NONE);
 
     private static KeyBinding binding(String name, int key) {
@@ -35,8 +37,8 @@ public final class MilitaryClientEvents {
     }
 
     public static void register() {
-        MilitaryClientEvents events = new MilitaryClientEvents();
-        for (KeyBinding key : new KeyBinding[]{events.menu, events.atlas, events.factions, events.military, events.office}) {
+        MilitaryClientEvents events = INSTANCE;
+        for (KeyBinding key : new KeyBinding[]{events.menu, events.atlas, events.factions, events.military, events.office, events.training}) {
             ClientRegistry.registerKeyBinding(key);
         }
         FMLCommonHandler.instance().bus().register(events);
@@ -52,6 +54,22 @@ public final class MilitaryClientEvents {
         else if (factions.isPressed()) FactionOverviewScreen.open();
         else if (military.isPressed()) GvcoMenuScreen.openMilitary();
         else if (office.isPressed()) GvcoMenuScreen.openOffice();
+        else if (training.isPressed()) OperationJournal.training();
+    }
+
+    static String trainingKey() { return path(INSTANCE.training, "gvc.training.path"); }
+
+    static String control(String control) {
+        KeyBinding key = control.equals("atlas") ? INSTANCE.atlas : control.equals("military") ? INSTANCE.military : INSTANCE.office;
+        return path(key, "gvc.training.path." + control);
+    }
+
+    private static String path(KeyBinding key, String fallback) {
+        if (key.getKeyCode() != 0) return net.minecraft.client.settings.GameSettings.getKeyDisplayString(key.getKeyCode());
+        int menuKey = INSTANCE.menu.getKeyCode();
+        String menu = menuKey == 0 ? I18n.format("gvc.training.inventory_menu")
+                : net.minecraft.client.settings.GameSettings.getKeyDisplayString(menuKey);
+        return I18n.format(fallback, menu);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)

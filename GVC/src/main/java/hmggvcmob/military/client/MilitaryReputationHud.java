@@ -49,6 +49,11 @@ public final class MilitaryReputationHud {
     private float anchorX, anchorY, interfaceScale;
     private int index;
     private int changeTicks;
+    private final java.util.List<com.glowingfederal.uqe.api.QuestPresentationAPI.Bounds> questBounds = new java.util.ArrayList<>();
+
+    static java.util.Collection<com.glowingfederal.uqe.api.QuestPresentationAPI.Bounds> questReservations(int width, int height) {
+        return INSTANCE.questBounds;
+    }
     private long clock;
     private boolean visible = true;
     private boolean showcase;
@@ -205,7 +210,9 @@ public final class MilitaryReputationHud {
     @SubscribeEvent
     public void render(RenderGameOverlayEvent.Post event) {
         Minecraft client = Minecraft.getMinecraft();
-        if (event.type != RenderGameOverlayEvent.ElementType.TEXT || client.theWorld != world) return;
+        if (event.type != RenderGameOverlayEvent.ElementType.TEXT) return;
+        questBounds.clear();
+        if (client.theWorld != world) return;
         int screenW = event.resolution.getScaledWidth(), screenH = event.resolution.getScaledHeight();
         FontRenderer font = client.fontRenderer;
         boolean draw = draws(client);
@@ -213,7 +220,13 @@ public final class MilitaryReputationHud {
                 && client.currentScreen == null;
         float scale = Math.min(interfaceScale, (screenW - 18) / (float)WIDTH);
         int top = BossStatus.statusBarTime > 0 ? 27 : 7;
-        int x = 8 + Math.round((screenW - 16 - WIDTH * scale) * anchorX);
+        int layoutWidth = screenW;
+        com.glowingfederal.uqe.api.QuestPresentationAPI.Bounds map = com.glowingfederal.uqe.api.QuestPresentationAPI.minimapRegion(screenW, screenH);
+        if (map != null && top + Math.round((screenH - top - 62 - HEIGHT * scale) * anchorY) < map.y + map.height) {
+            layoutWidth = map.x - 3;
+            scale = Math.min(scale, (layoutWidth - 16) / (float)WIDTH);
+        }
+        int x = 8 + Math.round((layoutWidth - 16 - WIDTH * scale) * anchorX);
         if (client.gameSettings.showInventoryAchievementHint && x + WIDTH * scale > screenW - 160) top = Math.max(top, 35);
         int noticeRoom = Math.max(1, (int)((screenH / 2F - top - 5) / scale - HEIGHT) / CHANGE_ROW_HEIGHT);
         if (showSiege && x < 221 && anchorY < .2F) {
@@ -225,15 +238,20 @@ public final class MilitaryReputationHud {
         int y = top + Math.round(Math.max(0, screenH - top - 62 - usedHeight) * anchorY);
         if (showSiege) {
             int siegeY = draw && y < top + 50 && x < 221 ? y + usedHeight + 5 : top;
-            drawSiege(font, 6, siegeY, Math.min(216, screenW - 12));
+            int siegeWidth = Math.min(216, screenW - 12);
+            questBounds.add(new com.glowingfederal.uqe.api.QuestPresentationAPI.Bounds(6, siegeY, siegeWidth, 53));
+            drawSiege(font, 6, siegeY, siegeWidth);
         }
         if (!showSiege && !settlement.isEmpty() && !client.gameSettings.hideGUI && client.currentScreen == null) {
             String name = SettlementNames.name(settlement, settlementName);
             String label = I18n.format("gvc.atlas.settlement_hud", name, settlementFaction);
             int labelY = draw && y < 22 && x < font.getStringWidth(label) + 8 ? y + usedHeight + 5 : 5;
+            questBounds.add(new com.glowingfederal.uqe.api.QuestPresentationAPI.Bounds(5, labelY,
+                    Math.min(font.getStringWidth(label), screenW - 10), font.FONT_HEIGHT));
             font.drawStringWithShadow(font.trimStringToWidth(label, screenW - 10), 5, labelY, 0xEEEBDD);
         }
         if (!draw) return;
+        questBounds.add(new com.glowingfederal.uqe.api.QuestPresentationAPI.Bounds(x, y, Math.round(WIDTH * scale), usedHeight));
         GL11.glPushMatrix();
         GL11.glTranslatef(x, y, 0);
         GL11.glScalef(scale, scale, 1);

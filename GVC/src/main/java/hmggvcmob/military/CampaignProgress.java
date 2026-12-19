@@ -204,7 +204,7 @@ final class CampaignProgress {
         if (!evidence.account.campaign.complete("regional_hub") && hub(world, site)) evidence.value("hub", 1);
     }
 
-    private static boolean hub(World world, Occupation site) {
+    static boolean hub(World world, Occupation site) {
         if (!site.isRegionalSite() || !MilitaryRegions.enabled(world)) return false;
         Occupation hub = MilitaryRegions.sovereignty(world, site.flagPos[0], site.flagPos[2]).hub;
         return hub != null && hub.id.equals(site.id);

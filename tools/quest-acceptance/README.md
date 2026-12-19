@@ -11,10 +11,11 @@ Supply these paths. Use --help for the complete argument syntax.
 | --java8, --launcher, --metadata, --natives | Java 8 JDK, ATLauncher root, Forge 1.7.10 instance.json and extracted Windows natives |
 | --forge-server | A Forge 1614 server fixture containing forge.jar, minecraft_server.1.7.10.jar and libraries |
 | --mod | Repeat for matching HMG, UniMixins and any mods required by the legacy save |
-| --journeymap, --map-dependency | JourneyMap 6.0.7 and its additional client libraries, such as UniLib |
-| --migrated-world | A stopped GVCO Overworld containing a staffed settlement with a quartermaster and two other registered sites |
+| --journeymap, --map-dependency | JourneyMap 6 for Forge 1.7.10 and its additional client libraries, such as UniLib |
+| --migrated-world | A stopped GVCO Overworld, required only by the legacy migrated scenario |
 | --output | Directory for runtime logs and screenshots |
-| --scenario | both, fresh or migrated |
+| --scenario | presentation (default), both, fresh or migrated |
 
-The fresh case creates a flat world and connects a player with no JourneyMap. It uses a controlled NPC, actual NPC interaction, the UQE accept packet, native inventory changes and a Field Atlas request. The migrated case seeds two legacy contract records into a copy of the existing world. It tests current and imported progress, station identity, navigation, save/restart, settlement visit, abandonment, history and another UQE provider. Native movement to a selected site uses the server teleport command to avoid dependence on traversal time.
+The presentation scenario runs one new disposable server and client at GUI scales 2 and 3. It opens the introduction, accepts and turns in a fixture delivery through NPC dialogue, checks primary tracking, opens both read-only progression tabs and the modern reference provider, and captures visible world and offscreen navigation. The server uses a scripted supply offer and constructed terrain so placement and eligibility are reproducible. The fresh option is an alias for this scenario.
 
+The migrated scenario seeds two legacy contracts into a copy of the specified save. It exercises import, station identity, navigation and retained progress through a save and restart.

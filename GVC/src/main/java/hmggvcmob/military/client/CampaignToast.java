@@ -30,6 +30,11 @@ public final class CampaignToast {
     private World world;
     private CampaignAchievements.Definition current;
     private int ticks, overflow, summarized;
+    private com.glowingfederal.uqe.api.QuestPresentationAPI.Bounds bounds;
+
+    static java.util.Collection<com.glowingfederal.uqe.api.QuestPresentationAPI.Bounds> questReservations(int width, int height) {
+        return INSTANCE.bounds == null ? java.util.Collections.emptyList() : java.util.Collections.singletonList(INSTANCE.bounds);
+    }
 
     private CampaignToast() {}
 
@@ -107,15 +112,27 @@ public final class CampaignToast {
         if (sound && current != null) client.getSoundHandler().playSound(PositionedSoundRecord.func_147674_a(SOUND, 1F));
     }
 
-    @SubscribeEvent public void render(RenderGameOverlayEvent.Post event) {
-        if (event.type != RenderGameOverlayEvent.ElementType.TEXT || ticks <= 0) return;
+    @SubscribeEvent(priority = cpw.mods.fml.common.eventhandler.EventPriority.LOWEST)
+    public void render(RenderGameOverlayEvent.Post event) {
+        if (event.type != RenderGameOverlayEvent.ElementType.TEXT) return;
+        bounds = null;
+        if (ticks <= 0) return;
         Minecraft client = Minecraft.getMinecraft();
         if (!canDisplay(client)) return;
         String heading = I18n.format("gvc.campaign.toast.earned");
         String label = current == null ? I18n.format("gvc.campaign.toast.more", summarized)
                 : I18n.format("gvc.campaign.achievement." + current.id + ".name");
-        int width = Math.min(216, event.resolution.getScaledWidth() - 16);
-        int x = (event.resolution.getScaledWidth() - width) / 2, y = 7;
+        int screenW = event.resolution.getScaledWidth(), screenH = event.resolution.getScaledHeight();
+        int textWidth = Math.max(client.fontRenderer.getStringWidth(heading), client.fontRenderer.getStringWidth(label));
+        int width = Math.min(screenW - 16, Math.min(212, Math.max(123, textWidth + 40)));
+        java.util.List<com.glowingfederal.uqe.api.QuestPresentationAPI.Bounds> reserved =
+                com.glowingfederal.uqe.api.QuestPresentationAPI.reservedHud(screenW, screenH);
+        reserved.add(new com.glowingfederal.uqe.api.QuestPresentationAPI.Bounds(0, screenH - 59, screenW, 59));
+        reserved.add(new com.glowingfederal.uqe.api.QuestPresentationAPI.Bounds(screenW / 2 - 22, screenH / 2 - 20, 44, 40));
+        bounds = com.glowingfederal.uqe.api.QuestPresentationAPI.placeHud(screenW, screenH, width, 33,
+                (screenW - width) / 2, 7, reserved);
+        if (bounds == null) return;
+        int x = bounds.x, y = bounds.y;
         Gui.drawRect(x + 1, y + 2, x + width + 1, y + 33, 0xA0101210);
         FieldMenuStyle.recess(x, y, width, 31);
         Gui.drawRect(x + 1, y + 1, x + width - 1, y + 2, FieldMenuStyle.GOLD);

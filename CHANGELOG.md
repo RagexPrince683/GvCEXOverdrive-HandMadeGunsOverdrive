@@ -400,3 +400,9 @@ Align wide political samples with the discovery grid so partly explored areas ke
 - Migrate active contracts and progress to the UQE journal while preserving military accounts, discovery, cooldowns, givers, and promised rewards.
 - Add staged operation objectives, report and delivery navigation, faction journal presentation, and optional gameplay tutorials.
 - Settle delivery, currency, reputation, item rewards and completion statistics through retryable transactions with persistent receipts.
+
+2026-12-19 18:15 — Separate military operations, dialogue and field training
+
+- Open quest briefings, acceptance, reminders and turn-ins in NPC dialogue. Keep contract validation, issuer assignment and payment in GVCO's existing server paths.
+- Register Operations, Training, Progression and Achievements subtabs with UQE. Military graph entries read GVCO's campaign ledger.
+- Offer field training from the GVCO menu and carry it through authenticated territorial capture. Reserve reputation, siege, resource and weapon HUD space for navigation and notices.

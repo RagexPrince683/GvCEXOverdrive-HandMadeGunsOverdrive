@@ -26,14 +26,32 @@ final class QuestOperations {
         Uqe.register(api -> {
             JournalAPI.Provider provider = new JournalAPI.Provider(PROVIDER, "Military Operations");
             provider.nameKey = provider.theme.header = "gvc.operations.title";
-            provider.hudTopInset = 52;
-            provider.theme.background = 0xE31B211D;
-            provider.theme.panel = 0xD02A322B;
+            provider.dialogueOffers = true;
+            provider.icon = new Presentation.Icon(Presentation.Icon.Type.ITEM, "minecraft:filled_map");
+            provider.theme.background = 0xD0121918;
+            provider.theme.panel = 0xC3232B29;
             provider.theme.text = 0xF4F1E3;
             provider.theme.muted = 0xBBC3AE;
-            provider.theme.accent = 0xC3CA92;
+            provider.theme.accent = 0xC6D2AF;
+            JournalAPI.Skin operationsSkin = new JournalAPI.Skin();
+            operationsSkin.border = 0x856C8074;
+            operationsSkin.spacing = 5;
+            provider.themes.put("operations", operationsSkin);
+            provider.presentation.theme = "operations";
             provider.theme.success = 0x9DD2AA;
-            provider.presentation.layout = MilitaryQuests.journalLayout();
+            provider.presentation.layout = "uqe:rpg";
+            JournalAPI.Page page = new JournalAPI.Page("gvc.operations.title");
+            provider.pages.put("journal", page);
+            JournalAPI.Subpage operations = new JournalAPI.Subpage("gvc.operations.tab.operations", "uqe:rpg");
+            operations.tutorials = false;
+            page.subtabs.put("operations", operations);
+            JournalAPI.Subpage training = new JournalAPI.Subpage("gvc.operations.tab.training", "uqe:rpg");
+            training.tutorials = true;
+            training.action = "gvco:introduction";
+            training.actionLabel = "gvc.training.introduction";
+            page.subtabs.put("training", training);
+            page.subtabs.put("progression", graphTab("progression"));
+            page.subtabs.put("achievements", graphTab("achievements"));
             provider.presentation.questRenderer = "gvco:mission_row";
             provider.presentation.navigationRenderer = "gvco:navigation";
             String[] categories = {"campaign", "contracts", "recon", "logistics", "combat", "diplomacy", "training"};
@@ -45,12 +63,27 @@ final class QuestOperations {
                 presentation.icon = new Presentation.Icon(Presentation.Icon.Type.ITEM, "minecraft:" + items[i]);
                 provider.categoryPresentation.put(key, presentation);
             }
+            JournalAPI.Skin graph = new JournalAPI.Skin();
+            graph.background = 0xE2132027;
+            graph.panel = 0xF1223031;
+            graph.accent = 0xBCCD95;
+            graph.border = 0x90636E5B;
+            provider.themes.put("field_board", graph);
             api.journal().register(provider);
+            api.journal().registerProgression("gvco:progression", player -> MilitaryProgression.nodes(player, false));
+            api.journal().registerProgression("gvco:achievements", player -> MilitaryProgression.nodes(player, true));
             api.registerCondition(ACCEPT, MilitaryQuests::acceptance);
             api.registerTrigger(EVENT, QuestOperations::match);
             api.registerReward(PAYMENT, new QuestPayments());
             api.listen(event -> lifecycle(api, event));
         });
+    }
+
+    private static JournalAPI.Subpage graphTab(String id) {
+        JournalAPI.Subpage tab = new JournalAPI.Subpage("gvc.operations.tab." + id, "uqe:graph");
+        tab.presentation.theme = "field_board";
+        tab.progression = "gvco:" + id;
+        return tab;
     }
 
     static String category(String id) { return "gvc.operations.category." + id; }
@@ -111,7 +144,8 @@ final class QuestOperations {
             Map<String, String> old = data(api, owner, view);
             if (context.get("contract").equals(old.get("contract")) && context.get("issuer").equals(old.get("issuer"))
                     && context.get("site").equals(old.get("site")) && failure(player, old, false) == null) return;
-            api.fail(owner, view.id, null);
+            if (context.get("issuer").equals(old.get("issuer")) || failure(player, old, false) != null)
+                api.fail(owner, view.id, null);
         }
         api.assign(owner, template(draft, context, false), context, Assignment.OFFER);
     }
@@ -161,8 +195,11 @@ final class QuestOperations {
         quest.giver = "${giver}";
         quest.description = "${factionName}" + (draft.site == null ? "" : " · ${destination}");
         if (!draft.giverRole.isEmpty()) quest.description += "\n${giverRoleName}${giverPost}";
+        quest.introduction = "gvc.operations.brief." + draft.type.name().toLowerCase(Locale.ROOT);
         quest.acceptanceCondition = legacy ? null : ACCEPT;
-        quest.trackOnAccept = true;
+        quest.dialogueOnly = !legacy;
+        quest.giverEntity = "${entity}";
+        quest.giverIcon = new Presentation.Icon(Presentation.Icon.Type.ITEM, "minecraft:name_tag");
         quest.hideMarkersByDefault = !MilitaryQuests.markers();
         quest.publicContext.addAll(Arrays.asList("factionName", "factionColor", "insignia", "giverRole", "giverSettlement", "originalGiver"));
         quest.retention = retention(draft);
@@ -171,6 +208,7 @@ final class QuestOperations {
             work = objective("work", "Acquire ${amount} × ${itemName}.", "inventory", null);
             work.quantity = draft.amount;
             work.parameters.put("item", "${item}");
+            work.presentation.icon = itemIcon(UnitPresets.Preset.item(data.get("item")));
         } else if (draft.type.needsSite()) {
             if (!legacy) quest.objectives.add(atTarget("arrival", "Reach ${destination}.", "visit", null, data));
             String after = legacy ? null : "arrival";
@@ -196,11 +234,21 @@ final class QuestOperations {
         quest.objectives.add(returnObjective(data));
         Reward reward = new Reward(PAYMENT, "${currency} currency · +${reputation} reputation");
         quest.rewards.add(reward);
+        reward.icon = itemIcon(new ItemStack(MilitarySupplies.coinItem(0)));
         for (String entry : draft.rewardItems) {
             ItemStack stack = MilitaryQuests.rewardStack(entry);
-            if (stack != null) reward.preview += " · " + stack.stackSize + " × " + stack.getDisplayName();
+            if (stack != null) reward.items.add(new RewardPreview(stack.stackSize + " × "
+                    + stack.getDisplayName(), itemIcon(stack)));
         }
         return quest;
+    }
+
+    private static Presentation.Icon itemIcon(ItemStack stack) {
+        if (stack == null) return null;
+        Presentation.Icon icon = new Presentation.Icon(Presentation.Icon.Type.ITEM,
+                String.valueOf(net.minecraft.item.Item.itemRegistry.getNameForObject(stack.getItem())));
+        icon.metadata = stack.getItemDamage();
+        return icon;
     }
 
     private static Retention retention(MilitaryQuests.Contract draft) {
@@ -238,7 +286,8 @@ final class QuestOperations {
                 number(data, "gx"), number(data, "gy"), number(data, "gz"));
         marker.kind = Marker.Kind.QUEST_GIVER;
         marker.color = number(data, "factionColor");
-        marker.entity = data.getOrDefault("station", "").isEmpty() ? uuid(data, "entity") : null;
+        marker.entity = uuid(data, "entity");
+        marker.renderer = data.getOrDefault("item", "").isEmpty() ? "gvco:giver" : "gvco:supply";
         marker.hasPosition = Boolean.parseBoolean(data.get("known"));
         marker.description = data.getOrDefault("giverSettlement", "");
         if (marker.hasPosition || marker.entity != null) step.marker = marker;
@@ -253,6 +302,7 @@ final class QuestOperations {
                 number(data, "x"), number(data, "y"), number(data, "z"));
         boolean search = "DISCOVER".equals(data.get("type"));
         marker.kind = search ? Marker.Kind.AREA : Marker.Kind.OBJECTIVE;
+        marker.renderer = search ? "gvco:recon" : "gvco:operations";
         marker.radius = search ? MilitaryQuests.discoveryRadius() : 0;
         marker.color = number(data, "factionColor");
         objective.marker = marker;
@@ -261,7 +311,13 @@ final class QuestOperations {
 
     private static int match(QuestAPI.Context quest, Map<String, String> expected, QuestAPI.Signal signal) {
         String event = expected.get("event");
-        if (!Objects.equals(event, signal.data.get("event"))) return 0;
+        String supplied = signal.data.get("event");
+        boolean legacyCapture = "capture_training".equals(event) && "capture_training_legacy".equals(supplied)
+                && "gvco:training/warfare".equals(quest.definition());
+        boolean legacyVisit = "training_visit".equals(event) && "training_visit_legacy".equals(supplied)
+                && "gvco:training/field".equals(quest.definition());
+        if ("training_visit".equals(supplied) && "gvco:training/field".equals(quest.definition())) return 0;
+        if (!Objects.equals(event, supplied) && !legacyCapture && !legacyVisit) return 0;
         for (String key : Arrays.asList("site", "dimension")) {
             if (expected.containsKey(key) && !Objects.equals(expected.get(key), signal.data.get(key))) return 0;
         }
@@ -316,7 +372,8 @@ final class QuestOperations {
         Map<String, String> data = at(player, site);
         put(data, "former", former, "faction", site.faction(), "civilization", site.civilization());
         signal(player, "control", data);
-        signal(player, "capture_training", data);
+        QuestTraining.control(player, site);
+        if (SiteSignificance.of(site) != SiteSignificance.BASE) signal(player, "capture_training_legacy", data);
     }
 
     private static Map<String, String> at(EntityPlayerMP player, Occupation site) {
@@ -329,7 +386,8 @@ final class QuestOperations {
         Map<String, String> data = at(player, site);
         signal(player, "survey", data);
         signal(player, "visit", data);
-        signal(player, "training_visit", data);
+        QuestTraining.visit(player, site);
+        signal(player, "training_visit_legacy", data);
     }
 
     static Entity nearProvider(EntityPlayer player, String issuer) {
@@ -340,7 +398,7 @@ final class QuestOperations {
         return null;
     }
 
-    private static boolean reportActive(QuestView view) {
+    static boolean reportActive(QuestView view) {
         return view.state == QuestView.State.ACTIVE && view.objectives.stream()
                 .anyMatch(step -> RETURN.equals(step.id) && "ACTIVE".equals(step.state));
     }
@@ -353,27 +411,38 @@ final class QuestOperations {
                 && id(MilitaryQuests.issuer(npc)).equals(data(api, owner, view).get("issuer")));
     }
 
-    static boolean interact(EntityPlayerMP player, Entity npc) {
-        QuestAPI api = api(player);
-        if (api == null) return false;
-        if (!(npc instanceof EntityMilitaryTrader)) QuestTraining.npc(player, npc);
+    static void contact(EntityPlayerMP player, Entity npc) {
+        QuestTraining.npc(player, npc);
         Occupation site = WorldSavedData_Flag.get(player.worldObj).atTerritory(npc.posX, npc.posZ);
         if (site != null && MilitaryQuests.faction(npc).equals(site.faction())) signal(player, "liaison", at(player, site));
+    }
+
+    static List<QuestView> dialogue(EntityPlayerMP player, Entity npc) {
+        QuestAPI api = api(player);
+        if (api == null || !MilitaryQuests.permits(player, npc)) return Collections.emptyList();
         QuestAPI.Player owner = Uqe.player(player);
-        boolean handled = false;
-        for (QuestView view : contracts(api, owner)) {
-            if (!reportActive(view)) continue;
+        String issuer = id(MilitaryQuests.issuer(npc));
+        return contracts(api, owner).stream()
+                .filter(view -> view.state == QuestView.State.AVAILABLE || active(view) || view.canClaim)
+                .filter(view -> issuer.equals(data(api, owner, view).get("issuer")))
+                .collect(Collectors.toList());
+    }
+
+    static String turnIn(EntityPlayerMP player, Entity npc, UUID quest) {
+        QuestAPI api = api(player);
+        if (api == null || !MilitaryQuests.permits(player, npc)) return "gvc.operations.dialogue.unavailable";
+        QuestAPI.Player owner = Uqe.player(player);
+        for (QuestView view : dialogue(player, npc)) {
+            if (!view.id.equals(quest)) continue;
             Map<String, String> data = data(api, owner, view);
-            if (!id(MilitaryQuests.issuer(npc)).equals(data.get("issuer")) || failure(player, data, true) != null) continue;
-            handled = true;
-            if (!QuestPayments.canSettle(player, data, view.id)) {
-                player.addChatComponentMessage(new ChatComponentTranslation("gvc.operations.handover_unavailable"));
-                continue;
-            }
+            if (view.canClaim) return api.claim(owner, quest, -1)
+                    ? "gvc.operations.dialogue.paid" : "gvc.operations.handover_unavailable";
+            if (!reportActive(view) || failure(player, data, true) != null) break;
+            if (!QuestPayments.canSettle(player, data, view.id)) return "gvc.operations.handover_unavailable";
             signal(player, "report", Collections.singletonMap("assignment", view.id.toString()));
-            api.claim(owner, view.id, -1);
+            return api.claim(owner, view.id, -1) ? "gvc.operations.dialogue.paid" : "gvc.operations.handover_unavailable";
         }
-        return handled;
+        return "gvc.operations.dialogue.unavailable";
     }
 
     static void tick(EntityPlayerMP player) {
@@ -445,8 +514,9 @@ final class QuestOperations {
             if (longNumber(data, "replaceAfter") == 0) updates.put("replaceAfter", Long.toString(now + MilitaryQuests.recoveryTicks()));
             if (!updates.isEmpty()) api.updateContext(owner, event.quest, updates);
             signal(player, "inventory");
+            QuestTraining.event(player, "contract_accepted");
         } else if (event.change == QuestAPI.Change.REWARD) {
-            signal(player, "contract_completed");
+            QuestTraining.event(player, "contract_completed");
         } else if (event.change == QuestAPI.Change.ABANDONED || event.change == QuestAPI.Change.FAILED) {
             boolean accepted = api.journal(owner).stream().anyMatch(view -> view.id.equals(event.quest) && view.acceptedAt > 0);
             if (accepted) QuestPayments.cooldown(MilitaryEconomy.get().account(owner.id()), data);

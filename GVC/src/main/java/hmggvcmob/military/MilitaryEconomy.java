@@ -649,6 +649,9 @@ public final class MilitaryEconomy extends WorldSavedData {
             }
             AlignmentTitles.read(account, tag);
             CampaignProgress.read(account, tag);
+            account.trainingIntro = tag.getInteger("TrainingIntro");
+            NBTTagList facts = tag.getTagList("TrainingFacts", 8);
+            for (int j = 0; j < facts.tagCount(); j++) account.trainingFacts.add(facts.getStringTagAt(j));
             account.allegiance = tag.getString("Allegiance");
             account.knownName = tag.getString("KnownName");
             account.pledgeRequest = tag.getString("PledgeRequest");
@@ -724,6 +727,10 @@ public final class MilitaryEconomy extends WorldSavedData {
             tag.setTag("Relations", relations);
             AlignmentTitles.write(account, tag);
             CampaignProgress.write(account, tag);
+            tag.setInteger("TrainingIntro", account.trainingIntro);
+            NBTTagList facts = new NBTTagList();
+            for (String fact : account.trainingFacts) facts.appendTag(new net.minecraft.nbt.NBTTagString(fact));
+            tag.setTag("TrainingFacts", facts);
             tag.setString("Allegiance", account.allegiance);
             tag.setString("KnownName", account.knownName);
             tag.setString("PledgeRequest", account.pledgeRequest);
@@ -807,6 +814,8 @@ public final class MilitaryEconomy extends WorldSavedData {
         final Map<UUID, Personnel> roster = new LinkedHashMap<>();
         final Map<String, Integer> relations = new HashMap<>();
         final Map<String, AlignmentTitles.EarnedFaction> earnedTitles = new LinkedHashMap<>();
+        int trainingIntro;
+        final java.util.Set<String> trainingFacts = new java.util.LinkedHashSet<>();
         final CampaignAchievements.Ledger campaign = new CampaignAchievements.Ledger();
         int highestRecruitmentTier;
         boolean campaignLegacy;

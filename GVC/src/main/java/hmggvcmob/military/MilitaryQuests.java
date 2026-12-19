@@ -56,7 +56,6 @@ final class MilitaryQuests {
         settings.searchRadius = Math.max(32, Math.min(512, settings.searchRadius));
         settings.offerRefreshDays = MathHelper.clamp_int(settings.offerRefreshDays, 1, 30);
         settings.providerRecoveryTicks = MathHelper.clamp_int(settings.providerRecoveryTicks, 200, 72000);
-        if (settings.journalLayout == null || settings.journalLayout.isEmpty()) settings.journalLayout = "uqe:rpg";
         if (settings.definitions == null) return;
         for (Definition definition : settings.definitions) {
             if (definition != null && definition.valid() && DEFINITIONS.size() < 128) {
@@ -128,11 +127,11 @@ final class MilitaryQuests {
     static boolean open(Entity provider, EntityPlayer player) {
         if (!(player instanceof EntityPlayerMP) || !permits(player, provider)) return false;
         EntityPlayerMP owner = (EntityPlayerMP)player;
-        boolean turnedIn = QuestOperations.interact(owner, provider);
+        if (QuestOperations.api(owner) == null) return false;
+        QuestOperations.contact(owner, provider);
         Contract offer = selectOffer(owner, provider, MilitaryEconomy.get().account(owner.getUniqueID()), MilitaryEconomy.now());
-        if (offer == null) return turnedIn;
-        QuestOperations.offer(owner, offer);
-        if (!(provider instanceof EntityMilitaryTrader)) MilitaryNetwork.openProvider(owner, provider);
+        if (offer != null) QuestOperations.offer(owner, offer);
+        ContractDialogue.open(owner, provider, null);
         if (provider instanceof EntityMilitaryUnit) ((EntityMilitaryUnit)provider).talkWith(player);
         return true;
     }
@@ -415,7 +414,6 @@ final class MilitaryQuests {
     static boolean markers() { return settings.markers; }
     static int recoveryTicks() { return settings.providerRecoveryTicks; }
     static int discoveryRadius() { return settings.discoveryRadius; }
-    static String journalLayout() { return settings.journalLayout; }
 
     static void stats(NBTTagCompound row, MilitaryEconomy.Account account, String faction) {
         int completed = 0, discovered = 0;
@@ -557,7 +555,6 @@ final class MilitaryQuests {
 
     private static final class Settings {
         boolean enabled = true, notifications = true, tutorials = true, markers = true;
-        String journalLayout = "uqe:rpg";
 
         int maxActive = 4, discoveryRadius = 28, searchRadius = 384, offerRefreshDays = 3, providerRecoveryTicks = 1200;
         Integer providerPercent;

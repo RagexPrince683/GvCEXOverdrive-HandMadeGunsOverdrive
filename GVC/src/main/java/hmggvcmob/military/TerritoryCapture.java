@@ -45,7 +45,6 @@ public final class TerritoryCapture {
         UUID id = player.getUniqueID();
         String restriction = restriction(player, site);
         if (site.attacked || "capture_ready".equals(restriction)) {
-            QuestTraining.unlock((EntityPlayerMP)player, "warfare");
             QuestTraining.event((EntityPlayerMP)player, "siege");
         }
         if ("capture_ready".equals(restriction)) {

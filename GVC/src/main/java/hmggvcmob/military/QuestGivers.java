@@ -108,7 +108,8 @@ final class QuestGivers {
         if (!stationKey.isEmpty()) {
             Occupation.TraderLocation station = site == null ? null : site.trader(stationKey);
             if (station != null && site.occupied() && faction.equals(site.traderFaction(station))) {
-                if (number(data, "gx") != station.x || number(data, "gy") != station.y || number(data, "gz") != station.z) {
+                if (number(data, "gx") != station.x || number(data, "gy") != station.y || number(data, "gz") != station.z
+                        || !Objects.equals(uuid(data, "entity"), station.entity)) {
                     MilitaryQuests.Contract draft = giver(data);
                     stationFields(draft, world, site, station);
                     updateGiver(api, owner, quest, fields(draft));

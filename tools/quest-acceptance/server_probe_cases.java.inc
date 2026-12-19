@@ -12,6 +12,10 @@
                             field(player, "field_70163_u/posY"),
                             vm.mirrorOf(((DoubleValue)field(player, "field_70161_v/posZ")).value() + 3),
                             vm.mirrorOf(180F), vm.mirrorOf(0F));
+                    call(officer, "func_110171_b/setHomeArea",
+                            vm.mirrorOf((int)((DoubleValue)field(officer, "field_70165_t/posX")).value()),
+                            vm.mirrorOf((int)((DoubleValue)field(officer, "field_70163_u/posY")).value()),
+                            vm.mirrorOf((int)((DoubleValue)field(officer, "field_70161_v/posZ")).value()), vm.mirrorOf(2));
                     if (!((BooleanValue)call(unitWorld, "func_72838_d/spawnEntityInWorld", officer)).value())
                         throw new IllegalStateException("Could not spawn the fixture NPC");
                     System.out.println(string(call(object(call(officer, "func_110124_au/getUniqueID")), "toString")));
@@ -44,3 +48,18 @@
                 }
                 throw new IllegalStateException("No loaded provider " + args[3]);
 
+
+            case "serverEquipFixtureWeapon":
+                ObjectReference gearWorld = object(field(player, "field_70170_p/worldObj"));
+                ObjectReference providers = object(field(gearWorld, "field_72996_f/loadedEntityList"));
+                for (int i = 0; i < integer(call(providers, "size")); i++) {
+                    ObjectReference provider = object(call(providers, "get", vm.mirrorOf(i)));
+                    String uuid = string(call(object(call(provider, "func_110124_au/getUniqueID")), "toString"));
+                    if (!args[3].equals(uuid)) continue;
+                    ObjectReference weapon = object(call(provider, "func_70694_bm/getHeldItem"));
+                    if (weapon == null) break;
+                    call(player, "func_70062_b/setCurrentItemOrArmor", vm.mirrorOf(0), call(weapon, "func_77946_l/copy"));
+                    call(object(field(player, "field_71069_bz/inventoryContainer")), "func_75142_b/detectAndSendChanges");
+                    return;
+                }
+                throw new IllegalStateException("Armed provider not loaded");

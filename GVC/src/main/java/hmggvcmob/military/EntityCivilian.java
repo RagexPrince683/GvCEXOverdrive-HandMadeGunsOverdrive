@@ -139,8 +139,7 @@ public final class EntityCivilian extends EntityCreature {
 
     @Override public boolean interact(EntityPlayer player) {
         if (!worldObj.isRemote) {
-            NpcDialogue.speak(player, this);
-            if (!player.isSneaking()) MilitaryQuests.open(this, player);
+            if (player.isSneaking() || !MilitaryQuests.open(this, player)) NpcDialogue.speak(player, this);
         }
         return true;
     }

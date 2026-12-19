@@ -29,14 +29,21 @@ final class NpcDialogue {
     static void clear() { CONVERSATIONS.clear(); }
 
     static boolean speak(EntityPlayer player, Entity npc) {
+        net.minecraft.util.IChatComponent greeting = greeting(player, npc, true);
+        if (greeting == null) return false;
+        player.addChatMessage(new ChatComponentTranslation("gvc.dialogue.speaker", MilitaryQuests.providerName(npc), greeting));
+        return true;
+    }
+
+    static net.minecraft.util.IChatComponent greeting(EntityPlayer player, Entity npc, boolean cooldown) {
         if (!settings.enabled || settings.pools == null || npc.worldObj.isRemote || !npc.isEntityAlive()
                 || player.worldObj != npc.worldObj || !player.isEntityAlive() || player.getDistanceSqToEntity(npc) > 64
-                || !player.canEntityBeSeen(npc)) return false;
+                || !player.canEntityBeSeen(npc)) return null;
         String faction = MilitaryQuests.faction(npc);
-        if (!MilitaryRelations.available(faction)) return false;
+        if (!MilitaryRelations.available(faction)) return null;
         Conversation memory = CONVERSATIONS.computeIfAbsent(player, ignored -> new Conversation());
         long now = player.worldObj.getTotalWorldTime();
-        if (now < memory.next && now >= memory.next - settings.talkCooldownTicks) return false;
+        if (cooldown && now < memory.next && now >= memory.next - settings.talkCooldownTicks) return null;
 
         String role = MilitaryQuests.role(npc);
         String group = npc instanceof EntityMilitaryTrader ? "trader" : npc instanceof EntityCivilian
@@ -74,16 +81,14 @@ final class NpcDialogue {
                 add(lines, faction, role, group, "daily");
             }
         }
-        if (lines.isEmpty()) return false;
+        if (lines.isEmpty()) return null;
         String line = choose(lines, memory, npc);
         memory.next = now + settings.talkCooldownTicks;
         memory.recent.addLast(line);
         if (memory.recent.size() > 4) memory.recent.removeFirst();
-        player.addChatMessage(new ChatComponentTranslation("gvc.dialogue.speaker", MilitaryQuests.providerName(npc),
-                new ChatComponentTranslation(line, TerritoryAtlas.powerName(faction, faction.equals(controller) && home != null ? home.owner : null),
-                        TerritoryAtlas.powerName(controller, home == null ? null : home.owner),
-                        new ChatComponentTranslation("gvc.dialogue.place." + placeKey(layout)), MilitaryRelations.displayName(opposing))));
-        return true;
+        return new ChatComponentTranslation(line, TerritoryAtlas.powerName(faction, faction.equals(controller) && home != null ? home.owner : null),
+                TerritoryAtlas.powerName(controller, home == null ? null : home.owner),
+                new ChatComponentTranslation("gvc.dialogue.place." + placeKey(layout)), MilitaryRelations.displayName(opposing));
     }
 
     private static String placeKey(String layout) {

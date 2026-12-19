@@ -359,8 +359,6 @@ final class FactionOffice {
 
     static void send(EntityPlayerMP player, String result, boolean catalog) {
         if (catalog) {
-            QuestTraining.unlock(player, "faction");
-            if (founded(player.getUniqueID()).isEmpty()) QuestTraining.unlock(player, "charter");
             QuestTraining.event(player, "office");
         }
         send(player, result, catalog, null, false);

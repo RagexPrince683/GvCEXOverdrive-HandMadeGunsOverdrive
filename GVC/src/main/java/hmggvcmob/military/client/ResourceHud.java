@@ -36,6 +36,18 @@ public final class ResourceHud {
         MinecraftForge.EVENT_BUS.register(INSTANCE);
     }
 
+    static java.util.Collection<com.glowingfederal.uqe.api.QuestPresentationAPI.Bounds> questReservations(int width, int height) {
+        ResourceHud hud = INSTANCE;
+        if (hud.world == null || hud.world != Minecraft.getMinecraft().theWorld) return java.util.Collections.emptyList();
+        java.util.List<com.glowingfederal.uqe.api.QuestPresentationAPI.Bounds> reservations = new java.util.ArrayList<>();
+        for (Element element : hud.elements) {
+            if (!element.visible) continue;
+            Bounds area = hud.avoidHud(element.bounds(width, MARGIN, height - BOTTOM_INSET), width, height);
+            reservations.add(new com.glowingfederal.uqe.api.QuestPresentationAPI.Bounds(area.x, area.y, area.width, area.height));
+        }
+        return reservations;
+    }
+
     static void save() {
         for (Element element : INSTANCE.elements) element.save(INSTANCE.settings);
         if (INSTANCE.settings.hasChanged()) INSTANCE.settings.save();
@@ -72,10 +84,26 @@ public final class ResourceHud {
         draw(client, RATIONS, width, MARGIN, height - BOTTOM_INSET, false, false);
     }
 
+    private Bounds avoidHud(Bounds area, int width, int height) {
+        java.util.List<com.glowingfederal.uqe.api.QuestPresentationAPI.Bounds> reserved =
+                new java.util.ArrayList<>(OperationJournal.weaponHud(width, height));
+        com.glowingfederal.uqe.api.QuestPresentationAPI.Bounds map =
+                com.glowingfederal.uqe.api.QuestPresentationAPI.minimapRegion(width, height);
+        if (map != null) reserved.add(map);
+        int x = area.x;
+        for (com.glowingfederal.uqe.api.QuestPresentationAPI.Bounds bounds : reserved) {
+            if (x < bounds.x + bounds.width && x + area.width > bounds.x - 3
+                    && area.y < bounds.y + bounds.height && area.y + area.height > bounds.y)
+                x = Math.max(MARGIN, bounds.x - area.width - 5);
+        }
+        return x == area.x ? area : new Bounds(x, area.y, area.width, area.height, area.scale);
+    }
+
     void draw(Minecraft client, int id, int width, int top, int bottom, boolean editing, boolean selected) {
         Element element = elements[id];
         if (!editing && !element.visible) return;
         Bounds area = element.bounds(width, top, bottom);
+        if (!editing) area = avoidHud(area, width, bottom + BOTTOM_INSET);
         int color = id == TREASURY ? 0xF4D486 : 0xC7D49A;
         int opacity = Math.round((editing && !element.visible ? .32F : element.opacity) * 255);
         int back = opacity * 7 / 8 << 24;

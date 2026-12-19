@@ -1,113 +1,210 @@
 package hmggvcmob.military;
 
 import com.glowingfederal.uqe.api.*;
-import com.glowingfederal.uqe.api.QuestDefinition.*;
+import com.glowingfederal.uqe.api.QuestDefinition.Assignment;
+import com.glowingfederal.uqe.api.QuestDefinition.Objective;
 import hmggvcmob.world.WorldSavedData_Flag;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.MathHelper;
-import java.util.Collections;
+
+import java.util.*;
 
 final class QuestTraining {
+    private static final String PATH = "gvco:training/campaign/";
+
+    private enum Chapter {
+        ORIENTATION("atlas", "training_visit"),
+        CONTACT("friendly_npc", "standing"),
+        ASSIGNMENT("contract_accepted", "contract_completed"),
+        ECONOMY("trader", "trade", "supplies"),
+        RECRUITMENT("recruiter", "hire"),
+        COMMAND("manage", "squad", "order"),
+        ALLEGIANCE("office", "atlas"),
+        WARFARE("siege", "capture_training"),
+        EXPANSION("supplies", "expand"),
+        CONQUEST("inspect_hub", "capture_hub");
+
+        final String[] events;
+        Chapter(String... events) { this.events = events; }
+        String key() { return name().toLowerCase(Locale.ROOT); }
+    }
+
     private QuestTraining() {}
 
     static void offer(QuestAPI api, QuestAPI.Player owner) {
-        if (!enabled() || api.statistics(owner, "gvco:training/field").assignments != 0) return;
         EntityPlayerMP player = owner.nativePlayer(EntityPlayerMP.class).orElse(null);
-        if (player == null) return;
-        QuestDefinition quest = training("field", "Field orientation",
-                "Use the Field Atlas to identify nearby factions and their settlements. Friendly locals may offer a first contract.");
-        Objective atlas = step(quest, "atlas", "Open the Field Atlas.", "atlas", null);
-        Objective visit = step(quest, "visit", "Locate a settlement.", "training_visit", atlas.id);
-        Occupation target = WorldSavedData_Flag.get(player.worldObj).near(MathHelper.floor_double(player.posX),
-                MathHelper.floor_double(player.posZ), 384).stream()
-                .filter(site -> site.occupied() && MilitaryRelations.permitsTrade(player, site.faction())).findFirst().orElse(null);
-        if (target != null) {
-            visit.marker = new Marker("gvco:orientation", target.displayName(), player.dimension,
-                    target.flagPos[0], target.flagPos[1], target.flagPos[2]);
-            visit.parameters.put("site", target.id.toString());
-            visit.parameters.put("dimension", Integer.toString(player.dimension));
+        if (!enabled() || player == null) return;
+        MilitaryEconomy economy = MilitaryEconomy.get();
+        MilitaryEconomy.Account account = economy.account(owner.id());
+        if (account.trainingIntro == 0) {
+            account.trainingIntro = 1;
+            economy.changed(account);
+            player.addChatComponentMessage(new ChatComponentTranslation("gvc.training.prompt"));
+            QuestDialogueAPI.notice(player, "gvc.training.prompt_short#gvco:training_key");
         }
-        step(quest, "talk", "Speak with a friendly resident or soldier.", "friendly_npc", visit.id);
-        step(quest, "contract", "Accept and complete a local contract.", "contract_completed", "talk");
-        api.assign(owner, quest, Collections.emptyMap(), Assignment.OFFER);
+        if (account.trainingIntro != 2) return;
+        infer(player, account);
+        List<QuestView> journal = api.journal(owner);
+        for (Chapter chapter : Chapter.values()) {
+            String definition = PATH + chapter.key();
+            QuestView current = journal.stream().filter(quest -> definition.equals(quest.definition)
+                    && quest.state == QuestView.State.ACTIVE).findFirst().orElse(null);
+            if (current != null) {
+                update(api, owner, player, account, chapter, current);
+                return;
+            }
+            if (api.statistics(owner, definition).assignments != 0) continue;
+            if (chapter == Chapter.WARFARE && !MilitaryConfig.factionCapture || chapter == Chapter.CONQUEST
+                    && (!MilitaryConfig.factionCapture || !MilitaryRegions.enabled(player.worldObj))
+                    || chapter == Chapter.RECRUITMENT && !MilitaryConfig.recruitment) continue;
+            QuestDefinition quest = training(player, account, chapter);
+            api.assign(owner, quest, Collections.emptyMap(), Assignment.ACTIVE);
+            return;
+        }
+    }
+
+    private static void infer(EntityPlayerMP player, MilitaryEconomy.Account account) {
+        CampaignAchievements.Ledger journal = account.campaign;
+        if (journal.complete("first_trade")) remember(account, "trade");
+        if (journal.complete("first_soldier")) remember(account, "hire");
+        if (journal.complete("first_squad")) remember(account, "squad");
+        if (journal.complete("captured_base")) remember(account, "capture_training");
+        if (journal.complete("captured_hub")) remember(account, "capture_hub");
+        if (journal.complete("regional_hub")) remember(account, "inspect_hub");
+        if (!account.finishedQuests.isEmpty()) {
+            remember(account, "contract_accepted");
+            remember(account, "contract_completed");
+        }
+        CampaignCapability.Summary force = CampaignCapability.get(player.getUniqueID());
+        if (force.soldiers > 1 || force.operationalVehicles > 0) remember(account, "expand");
+    }
+
+    private static void update(QuestAPI api, QuestAPI.Player owner, EntityPlayerMP player, MilitaryEconomy.Account account,
+            Chapter chapter, QuestView quest) {
+        for (QuestView.Step step : quest.objectives) {
+            if (!"ACTIVE".equals(step.state)) continue;
+            int index = Integer.parseInt(step.id);
+            String event = chapter.events[index];
+            if (!quest.replay && account.trainingFacts.contains(event)) {
+                api.objectives().complete(owner, quest.id, step.id);
+            } else if (step.marker == null && "training_visit".equals(event)) {
+                Objective updated = objective(player, account, chapter, index);
+                if (updated.marker != null) api.objectives().update(owner, quest.id, step.id, updated);
+            }
+        }
+    }
+
+    static void introduction(EntityPlayerMP player) {
+        if (!enabled() || QuestOperations.api(player) == null) return;
+        QuestDialogueAPI.Scene scene = new QuestDialogueAPI.Scene();
+        scene.title = "gvc.training.introduction";
+        scene.subtitle = "gvc.training.campaign";
+        scene.text = "gvc.training.welcome";
+        scene.details.add("gvc.training.welcome_field");
+        scene.details.add("gvc.training.welcome_force");
+        scene.options.add("gvc.training.begin");
+        scene.options.add("gvc.training.skip_intro");
+        QuestDialogueAPI.open(player, scene, index -> {
+            MilitaryEconomy economy = MilitaryEconomy.get();
+            MilitaryEconomy.Account account = economy.account(player.getUniqueID());
+            if (index == 0 || account.trainingIntro != 2) account.trainingIntro = index == 0 ? 2 : 3;
+            economy.changed(account);
+            QuestDialogueAPI.dismiss(player);
+            if (index == 0) QuestDialogueAPI.notice(player, "gvc.training.started");
+        });
     }
 
     static void npc(EntityPlayerMP player, Entity npc) {
         if (!enabled()) return;
-        QuestOperations.signal(player, "friendly_npc");
+        event(player, "friendly_npc");
         if (!(npc instanceof EntityMilitaryTrader)) return;
         String role = MilitaryQuests.role(npc);
-        if (MilitaryTraders.canRecruit(role)) unlock(player, "command");
-        if (MilitaryCommerce.enabled(role, false)) {
-            unlock(player, "logistics");
-            QuestOperations.signal(player, "trader");
-        }
+        if (MilitaryTraders.canRecruit(role)) event(player, "recruiter");
+        if (MilitaryCommerce.enabled(role, false)) event(player, "trader");
     }
 
-    static void unlock(EntityPlayerMP player, String id) {
+    static void control(EntityPlayerMP player, Occupation site) {
+        if (SiteSignificance.of(site) == SiteSignificance.BASE) event(player, "capture_training");
+        if (CampaignProgress.hub(player.worldObj, site)) event(player, "capture_hub");
+    }
+
+    static void visit(EntityPlayerMP player, Occupation site) {
         if (!enabled()) return;
-        QuestAPI api = QuestOperations.api(player);
-        if (api == null) return;
-        QuestAPI.Player owner = Uqe.player(player);
-        if (api.statistics(owner, "gvco:training/" + id).assignments != 0) return;
-        QuestDefinition quest;
-        switch (id) {
-            case "command":
-                quest = training(id, "Recruitment and command", "Recruitment officers show costs and standing requirements.");
-                step(quest, "hire", "Recruit a soldier through a recruitment officer.", "hire", null);
-                step(quest, "manage", "Open military management.", "manage", "hire");
-                step(quest, "squad", "Create or modify a squad.", "squad", "manage");
-                step(quest, "order", "Issue an order to a squad with a soldier assigned.", "order", "squad");
-                break;
-            case "faction":
-                quest = training(id, "Allegiance and territory",
-                        "Personal reputation affects services. Allegiance is a separate commitment. The faction office lists charter requirements and the Field Atlas shows settlement control.");
-                step(quest, "office", "Inspect standing and charter requirements in the faction office.", "office", null);
-                step(quest, "territory", "Inspect nearby faction territory in the Field Atlas.", "atlas", "office");
-                break;
-            case "charter":
-                quest = training(id, "Establish a faction",
-                        "The faction office lists the necessary currency and standing. Take this assignment if you want to establish your own faction.");
-                step(quest, "found", "Establish your faction through the faction office.", "found", null);
-                break;
-            case "warfare":
-                quest = training(id, "Settlement warfare",
-                        "The capture panel shows the current controller, defenders and progress. Defenders and relief forces can contest the operation. Occupation begins after control changes.");
-                step(quest, "inspect", "Inspect a contested settlement's capture panel.", "siege", null);
-                step(quest, "capture", "Participate in a change of territorial control.", "capture_training", "inspect");
-                break;
-            default:
-                quest = training(id, "Supply and upkeep",
-                        "Equipment costs currency. Recruited personnel also draw currency and food for upkeep. The Treasury and Supplies panels show available reserves.");
-                step(quest, "trader", "Speak with a trader who sells equipment.", "trader", null);
-                step(quest, "trade", "Buy an item from a trader.", "trade", "trader");
-                step(quest, "supplies", "Review currency or food reserves in military management.", "supplies", "trade");
-        }
-        api.assign(owner, quest, Collections.emptyMap(), Assignment.OFFER);
+        if (site.occupied() && MilitaryRelations.permitsTrade(player, site.faction())) event(player, "training_visit");
+        if (CampaignProgress.hub(player.worldObj, site)) event(player, "inspect_hub");
     }
 
     static void event(EntityPlayerMP player, String event) {
-        if (enabled()) QuestOperations.signal(player, event);
+        if (!enabled()) return;
+        remember(MilitaryEconomy.get().account(player.getUniqueID()), event);
+        QuestOperations.signal(player, event);
+        if ("hire".equals(event) && CampaignCapability.get(player.getUniqueID()).soldiers > 1)
+            QuestOperations.signal(player, "expand");
+    }
+
+    private static void remember(MilitaryEconomy.Account account, String event) {
+        if (account.trainingFacts.add(event)) MilitaryEconomy.get().changed(account);
     }
 
     private static boolean enabled() { return MilitaryQuests.providersEnabled() && MilitaryQuests.training(); }
 
-    private static QuestDefinition training(String id, String title, String description) {
-        QuestDefinition quest = new QuestDefinition("gvco:training/" + id, title);
+    private static QuestDefinition training(EntityPlayerMP player, MilitaryEconomy.Account account, Chapter chapter) {
+        String key = "gvc.training." + chapter.key();
+        QuestDefinition quest = new QuestDefinition(PATH + chapter.key(), key + ".title");
         quest.provider = QuestOperations.PROVIDER;
         quest.category = QuestOperations.category("training");
-        quest.description = description;
+        quest.titleKey = key + ".title";
+        quest.descriptionKey = key + ".brief";
+        quest.chain = "gvc.training.campaign";
         quest.tutorial = true;
         quest.replayable = true;
+        quest.repeatable = true;
         quest.hideMarkersByDefault = !MilitaryQuests.markers();
+        for (int i = 0; i < chapter.events.length; i++) quest.objectives.add(objective(player, account, chapter, i));
         return quest;
     }
 
-    private static Objective step(QuestDefinition quest, String id, String title, String event, String after) {
-        Objective step = QuestOperations.objective(id, title, event, after);
-        quest.objectives.add(step);
-        return step;
+    private static Objective objective(EntityPlayerMP player, MilitaryEconomy.Account account, Chapter chapter, int index) {
+        String event = chapter.events[index];
+        Objective objective = QuestOperations.objective(Integer.toString(index), event, event,
+                index == 0 ? null : Integer.toString(index - 1));
+        objective.descriptionKey = "gvc.training.step." + event;
+        if ("atlas".equals(event) || "manage".equals(event) || "office".equals(event))
+            objective.descriptionKey += "#gvco:" + ("atlas".equals(event) ? "atlas" : "office".equals(event) ? "office" : "military") + "_key";
+        objective.recordEarly = true;
+        Occupation site = null;
+        if ("training_visit".equals(event) || "friendly_npc".equals(event) || "trader".equals(event) || "recruiter".equals(event))
+            site = nearby(player, chapter);
+        if ("siege".equals(event) || "inspect_hub".equals(event))
+            site = hostile(player, account, chapter == Chapter.CONQUEST);
+        if (site != null) {
+            objective.marker = new Marker("gvco:training/" + event, site.displayName(), player.dimension,
+                    site.flagPos[0], site.flagPos[1], site.flagPos[2]);
+            objective.marker.renderer = chapter == Chapter.CONQUEST || chapter == Chapter.WARFARE ? "gvco:operations" : "gvco:recon";
+        }
+        return objective;
+    }
+
+    private static List<Occupation> nearby(EntityPlayerMP player) {
+        return WorldSavedData_Flag.get(player.worldObj).near(MathHelper.floor_double(player.posX),
+                MathHelper.floor_double(player.posZ), 768);
+    }
+
+    private static Occupation nearby(EntityPlayerMP player, Chapter chapter) {
+        return nearby(player).stream().filter(site -> site.occupied() && MilitaryRelations.permitsTrade(player, site.faction()))
+                .filter(site -> chapter != Chapter.ECONOMY && chapter != Chapter.RECRUITMENT || site.traders().stream().anyMatch(
+                        station -> chapter == Chapter.ECONOMY ? MilitaryCommerce.enabled(station.role, false) : MilitaryTraders.canRecruit(station.role)))
+                .min(Comparator.comparingDouble(site -> player.getDistanceSq(site.flagPos[0], site.flagPos[1], site.flagPos[2])))
+                .orElse(null);
+    }
+
+    private static Occupation hostile(EntityPlayerMP player, MilitaryEconomy.Account account, boolean hub) {
+        return nearby(player).stream().filter(site -> account.discovered.containsKey(site.id) && site.occupied()
+                && MilitaryRelations.hostileToPlayer(account.owner, site.faction()))
+                .filter(site -> hub ? CampaignProgress.hub(player.worldObj, site) : SiteSignificance.of(site) == SiteSignificance.BASE)
+                .min(Comparator.comparingDouble(site -> player.getDistanceSq(site.flagPos[0], site.flagPos[1], site.flagPos[2])))
+                .orElse(null);
     }
 }
-

@@ -449,8 +449,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
                 && player.getUniqueID().equals(territorialOwner)) return MilitaryRecruitment.mobilize(player, this);
         if (canBeCommandedBy(player) && super.interact(player)) return true;
         if (worldObj.isRemote) return true;
-        boolean spoke = NpcDialogue.speak(player, this);
-        return !player.isSneaking() && MilitaryQuests.open(this, player) || spoke;
+        return !player.isSneaking() && MilitaryQuests.open(this, player) || NpcDialogue.speak(player, this);
     }
 
     private javax.vecmath.Vector3d defensivePost;
