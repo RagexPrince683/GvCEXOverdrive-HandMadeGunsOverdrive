@@ -25,7 +25,7 @@ public final class MilitaryContainer extends Container {
     public static final int MAX_ROSTER_ROWS = 24;
     public static final int TREASURY = 2, SUPPLIES = 3, FACTIONS = 4;
     public static final int VEHICLES = 6;
-    public static final int JOURNAL = 5, RECRUIT = 10, BUY = 11, ALLEGIANCE = 13, CONTRACTS = 14;
+    public static final int JOURNAL = 5, RECRUIT = 10, BUY = 11, ALLEGIANCE = 13;
     private final EntityPlayer owner;
     private final int traderId;
     final InventoryBasic deposit = new InventoryBasic("Military deposits", false, 2);
@@ -45,7 +45,6 @@ public final class MilitaryContainer extends Container {
     private long tradeCheck = -1;
     private int tradeState;
     private MilitaryCommerce.Quote tradeQuote;
-    private final Map<String, MilitaryQuests.Contract> questOffers = new LinkedHashMap<>();
 
     public MilitaryContainer(EntityPlayer owner, int traderId) {
         this.owner = owner;
@@ -158,11 +157,12 @@ public final class MilitaryContainer extends Container {
             if (rows != rosterRows) sentRevision = -1;
             rosterRows = rows;
         } else if (type == MilitaryNetwork.TAB) {
-            int tab = isRecruitment() ? Math.max(RECRUIT, Math.min(CONTRACTS, value)) : Math.max(0, Math.min(VEHICLES, value));
+            int tab = isRecruitment() ? Math.max(RECRUIT, Math.min(ALLEGIANCE, value)) : Math.max(0, Math.min(VEHICLES, value));
             if (tab != view) {
                 tradeQuote = null;
-                questOffers.clear();
                 view = tab;
+                if (owner instanceof EntityPlayerMP && (tab == TREASURY || tab == SUPPLIES))
+                    QuestTraining.event((EntityPlayerMP)owner, "supplies");
             }
             sentRevision = -1;
         } else if (type == MilitaryNetwork.GROUP_FILTER && !isRecruitment()) {
@@ -179,15 +179,12 @@ public final class MilitaryContainer extends Container {
             result = "invalid";
             if (type == MilitaryNetwork.HIRE && isRecruitment()) {
                 result = MilitaryRecruitment.hire(owner, traderId, preset);
+                if ("hired".equals(result) && owner instanceof EntityPlayerMP)
+                    QuestTraining.event((EntityPlayerMP)owner, "hire");
             } else if (type == MilitaryNetwork.TRADE && isRecruitment() && view == BUY) {
                 Entity trader = owner.worldObj.getEntityByID(traderId);
                 result = trader instanceof EntityMilitaryTrader
                         ? MilitaryCommerce.transact(owner, (EntityMilitaryTrader)trader, tradeQuote, value, preset) : "trade_changed";
-            } else if (type == MilitaryNetwork.QUEST && (view == JOURNAL || view == CONTRACTS)) {
-                Entity provider = isRecruitment() ? owner.worldObj.getEntityByID(traderId) : null;
-                UUID id = MilitaryEconomy.parseUuid(preset);
-                if (id != null) result = value == 0 ? MilitaryQuests.accept(owner, provider, questOffers.remove(preset))
-                        : MilitaryQuests.finish(owner, provider, id, value == 2);
             } else if (type == MilitaryNetwork.PLEDGE && owner instanceof EntityPlayerMP) {
                 EntityPlayerMP player = (EntityPlayerMP)owner;
                 if (preset.isEmpty()) result = FactionOffice.requestRenounce(player);
@@ -201,7 +198,11 @@ public final class MilitaryContainer extends Container {
                 else if (type == MilitaryNetwork.DISMISS_PERSONNEL && view == 1 && owner instanceof EntityPlayerMP) {
                     result = MilitaryEconomy.get().dismissOutOfArea((EntityPlayerMP)owner, value, preset);
                 }
-                else if (type == MilitaryNetwork.GROUP_EDIT && view == 1) result = MilitaryGroups.edit(owner, value, preset);
+                else if (type == MilitaryNetwork.GROUP_EDIT && view == 1) {
+                    result = MilitaryGroups.edit(owner, value, preset);
+                    if ("group_saved".equals(result) && owner instanceof EntityPlayerMP)
+                        QuestTraining.event((EntityPlayerMP)owner, "squad");
+                }
                 else if (type == MilitaryNetwork.CAPTURE && view == FACTIONS) {
                     result = TerritoryCapture.resolve(owner, preset, value == 1);
                     settlementCheck = -1;
@@ -240,15 +241,11 @@ public final class MilitaryContainer extends Container {
         boolean cooldown = account.allegianceAfter > now;
         boolean settlementChanged = false;
         boolean tradeChanged = false;
-        boolean questView = view == JOURNAL || view == CONTRACTS;
         boolean tradeView = trader != null && view == BUY;
-        if ((questView || tradeView) && (tradeCheck < 0 || now >= tradeCheck)) {
-            int current;
-            if (tradeView) {
-                Occupation.TraderLocation location = trader.location();
-                current = Objects.hash(location.commerceEpoch, location.stockUsed, location.liquidityUsed, MilitaryCommerce.epoch(owner),
-                        MilitaryRelations.personalReputation(owner.getUniqueID(), faction), MilitaryRelations.serviceFaction(owner.getUniqueID()));
-            } else current = Long.hashCode(now / 100);
+        if (tradeView && (tradeCheck < 0 || now >= tradeCheck)) {
+            Occupation.TraderLocation location = trader.location();
+            int current = Objects.hash(location.commerceEpoch, location.stockUsed, location.liquidityUsed, MilitaryCommerce.epoch(owner),
+                    MilitaryRelations.personalReputation(owner.getUniqueID(), faction), MilitaryRelations.serviceFaction(owner.getUniqueID()));
             for (ItemStack stack : owner.inventory.mainInventory) {
                 current = 31 * current + (stack == null ? 0 : Objects.hash(stack.getItem(), stack.getItemDamage(),
                         stack.stackSize, stack.getTagCompound()));
@@ -322,11 +319,10 @@ public final class MilitaryContainer extends Container {
             snapshot.setBoolean("CanRecruit", trader != null && MilitaryTraders.canRecruit(role));
             snapshot.setBoolean("CanBuy", trader != null && MilitaryCommerce.enabled(role, false));
             snapshot.setBoolean("CanSell", trader != null && MilitaryCommerce.enabled(role, true));
-            snapshot.setBoolean("QuestsEnabled", MilitaryQuests.providersEnabled() && MilitaryCommerce.offersQuests(role));
+            snapshot.setBoolean("QuestsEnabled", MilitaryQuests.providersEnabled());
             if (trader != null && view == RECRUIT) writeOffers(snapshot, trader);
             if (tradeView) tradeQuote = MilitaryCommerce.snapshot(snapshot, owner, trader, ++tradeRevision);
-            if (questView) MilitaryQuests.writeJournal(snapshot, owner, entity, questOffers);
-            else if (!tradeView) MilitaryRelations.writeFactions(snapshot, account.owner);
+            if (!tradeView) MilitaryRelations.writeFactions(snapshot, account.owner);
         } else if (view == FACTIONS) {
             MilitaryRelations.writeFactions(snapshot, account.owner);
             snapshot.setTag("Settlement", settlement);
@@ -337,8 +333,6 @@ public final class MilitaryContainer extends Container {
         } else if (view == VEHICLES) {
             boundOffset(snapshot, vehiclePage.getInteger("Total"));
             snapshot.setTag("Rows", vehiclePage.getTagList("Rows", 10));
-        } else if (questView) {
-            MilitaryQuests.writeJournal(snapshot, owner, null, questOffers);
         }
 
         MilitaryNetwork.send(player, windowId, snapshot);

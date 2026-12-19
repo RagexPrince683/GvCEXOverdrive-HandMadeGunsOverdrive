@@ -1,5 +1,6 @@
 package hmggvcmob.military;
 
+import com.glowingfederal.uqe.api.*;
 import hmggvcmob.world.WorldSavedData_Flag;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
@@ -39,7 +40,7 @@ final class MilitaryQuests {
 
     private MilitaryQuests() {}
 
-    private enum Type {
+    enum Type {
         HOSTILES, FACTION, UNIT, DELIVER, RECOVER, CLEAR, CAPTURE, LIBERATE, DISCOVER, VISIT;
 
         boolean needsSite() {
@@ -55,6 +56,7 @@ final class MilitaryQuests {
         settings.searchRadius = Math.max(32, Math.min(512, settings.searchRadius));
         settings.offerRefreshDays = MathHelper.clamp_int(settings.offerRefreshDays, 1, 30);
         settings.providerRecoveryTicks = MathHelper.clamp_int(settings.providerRecoveryTicks, 200, 72000);
+        if (settings.journalLayout == null || settings.journalLayout.isEmpty()) settings.journalLayout = "uqe:rpg";
         if (settings.definitions == null) return;
         for (Definition definition : settings.definitions) {
             if (definition != null && definition.valid() && DEFINITIONS.size() < 128) {
@@ -109,7 +111,7 @@ final class MilitaryQuests {
                 && MilitaryRelations.permitsTrade(player, faction(provider));
     }
 
-    private static UUID issuer(Entity provider) {
+    static UUID issuer(Entity provider) {
         if (provider instanceof EntityMilitaryTrader) {
             EntityMilitaryTrader trader = (EntityMilitaryTrader)provider;
             Occupation post = trader.post();
@@ -121,72 +123,38 @@ final class MilitaryQuests {
         return provider.getUniqueID();
     }
 
-    private static boolean acceptsReturn(Entity provider, Contract contract, long now) {
-        if (provider == null || !faction(provider).equals(contract.faction)) return false;
-        if (contract.issuer == null || contract.issuer.equals(issuer(provider))) return true;
-        if (!(provider instanceof EntityMilitaryTrader) || now < contract.reassignAt) return false;
-        EntityMilitaryTrader trader = (EntityMilitaryTrader)provider;
-        Occupation post = trader.post();
-        if (post == null) return false;
-        Occupation.TraderLocation recovery = null;
-        int priority = 0;
-        for (Occupation.TraderLocation station : post.traders()) {
-            if (station.entity == null || !MilitaryCommerce.offersQuests(station.role)) continue;
-            int rank = "contract".equals(station.role) ? 3 : "quartermaster".equals(station.role) ? 2 : 1;
-            if (rank > priority) {
-                recovery = station;
-                priority = rank;
-                if (rank == 3) break;
-            }
-        }
-        return recovery != null && trader.getUniqueID().equals(recovery.entity);
-    }
-
     static boolean providersEnabled() { return settings.enabled; }
 
     static boolean open(Entity provider, EntityPlayer player) {
-        if (!permits(player, provider)) return false;
-        MilitaryEconomy.Account account = MilitaryEconomy.get().account(player.getUniqueID());
-        long now = MilitaryEconomy.now();
-        if (markerState(player, provider, account, now) == 0 && account.contracts.values().stream()
-                .noneMatch(contract -> acceptsReturn(provider, contract, now) && !contract.invalid(player, now))) return false;
-        if (player instanceof EntityPlayerMP) {
-            MilitaryNetwork.openProvider((EntityPlayerMP)player, provider);
-            if (provider instanceof EntityMilitaryUnit) ((EntityMilitaryUnit)provider).talkWith(player);
-        }
+        if (!(player instanceof EntityPlayerMP) || !permits(player, provider)) return false;
+        EntityPlayerMP owner = (EntityPlayerMP)player;
+        boolean turnedIn = QuestOperations.interact(owner, provider);
+        Contract offer = selectOffer(owner, provider, MilitaryEconomy.get().account(owner.getUniqueID()), MilitaryEconomy.now());
+        if (offer == null) return turnedIn;
+        QuestOperations.offer(owner, offer);
+        if (!(provider instanceof EntityMilitaryTrader)) MilitaryNetwork.openProvider(owner, provider);
+        if (provider instanceof EntityMilitaryUnit) ((EntityMilitaryUnit)provider).talkWith(player);
         return true;
     }
 
-    static void writeJournal(NBTTagCompound snapshot, EntityPlayer player, Entity provider, Map<String, Contract> offers) {
+    static boolean acceptance(QuestAPI.Context quest) {
+        EntityPlayerMP player = quest.player().nativePlayer(EntityPlayerMP.class).orElse(null);
+        if (player == null || !settings.enabled) return false;
         MilitaryEconomy.Account account = MilitaryEconomy.get().account(player.getUniqueID());
-        NBTTagList active = new NBTTagList();
-        long now = MilitaryEconomy.now();
-        for (Contract contract : account.contracts.values()) {
-            NBTTagCompound row = contract.display(player, now);
-            row.setBoolean("TurnIn", acceptsReturn(provider, contract, now) && row.getBoolean("Complete") && !row.getBoolean("Invalid"));
-            active.appendTag(row);
-        }
-        snapshot.setTag("Contracts", active);
-        snapshot.setInteger("QuestLimit", settings.maxActive);
-        snapshot.setBoolean("QuestsEnabled", settings.enabled);
-        if (provider == null || !permits(player, provider)) return;
-        NBTTagList available = new NBTTagList();
-        Contract selected = selectOffer(player, provider, account, now);
-        Contract former = offers.isEmpty() ? null : offers.values().iterator().next();
-        offers.clear();
-        if (selected != null) {
-            if (former != null && former.definition.equals(selected.definition) && former.issuer.equals(selected.issuer)
-                    && java.util.Objects.equals(former.site, selected.site)) selected = former;
-            offers.put(selected.id.toString(), selected);
-            available.appendTag(selected.display(player, now));
-        }
-        snapshot.setTag("QuestOffers", available);
+        Map<String, String> data = quest.data();
+        Definition definition = DEFINITIONS.get(data.get("definition"));
+        Entity provider = QuestOperations.nearProvider(player, data.get("issuer"));
+        return definition != null && permits(player, provider)
+                && faction(provider).equals(data.get("faction"))
+                && QuestOperations.activeCount(player) < settings.maxActive
+                && eligible(account, provider, definition, MilitaryEconomy.now(), quest.instance())
+                && QuestOperations.failure(player, data, false) == null;
     }
 
     private static Contract selectOffer(EntityPlayer player, Entity provider, MilitaryEconomy.Account account, long now) {
-        if (account.contracts.size() >= settings.maxActive || DEFINITIONS.isEmpty()) return null;
+        if (QuestOperations.activeCount(player) >= settings.maxActive || DEFINITIONS.isEmpty()) return null;
         UUID key = issuer(provider);
-        for (Contract quest : account.contracts.values()) if (key.equals(quest.issuer)) return null;
+        if (QuestOperations.hasIssuer(player, key)) return null;
         int cycle = (int)(now / (24000L * settings.offerRefreshDays));
         int draw = key.hashCode() ^ Integer.rotateLeft(account.owner.hashCode(), 9) ^ cycle * 0x61C88647;
         draw ^= draw >>> 16;
@@ -195,10 +163,12 @@ final class MilitaryQuests {
         if (Math.floorMod(draw, 100) >= providerChance(role(provider))) return null;
         List<Definition> candidates = new ArrayList<>();
         for (Definition definition : DEFINITIONS.values()) {
-            if (eligible(account, provider, definition, now)) candidates.add(definition);
+            if (eligible(account, provider, definition, now, null)) candidates.add(definition);
         }
         if (candidates.isEmpty()) return null;
-        int start = Math.floorMod(draw >>> 8, candidates.size());
+        int roll = Math.floorMod(draw >>> 8, candidates.stream().mapToInt(candidate -> candidate.weight).sum());
+        int start = 0;
+        while (roll >= candidates.get(start).weight) roll -= candidates.get(start++).weight;
         List<Occupation> nearby = null;
         for (int attempt = 0; attempt < candidates.size(); attempt++) {
             Definition definition = candidates.get((start + attempt) % candidates.size());
@@ -212,7 +182,7 @@ final class MilitaryQuests {
         return null;
     }
 
-    static NBTTagCompound markerSnapshot(EntityPlayerMP player) {
+    static NBTTagCompound indicatorSnapshot(EntityPlayerMP player) {
         NBTTagCompound tag = new NBTTagCompound();
         tag.setInteger("Dimension", player.dimension);
         NBTTagList markers = new NBTTagList();
@@ -247,9 +217,7 @@ final class MilitaryQuests {
     }
 
     private static int markerState(EntityPlayer player, Entity provider, MilitaryEconomy.Account account, long now) {
-        for (Contract contract : account.contracts.values()) {
-            if (acceptsReturn(provider, contract, now) && !contract.invalid(player, now) && contract.progress(player) >= contract.amount) return 2;
-        }
+        if (player instanceof EntityPlayerMP && QuestOperations.ready((EntityPlayerMP)player, provider)) return 2;
         return selectOffer(player, provider, account, now) == null ? 0 : 1;
     }
 
@@ -267,7 +235,7 @@ final class MilitaryQuests {
         }
     }
 
-    private static boolean eligible(MilitaryEconomy.Account account, Entity provider, Definition definition, long now) {
+    private static boolean eligible(MilitaryEconomy.Account account, Entity provider, Definition definition, long now, UUID excluded) {
         String faction = faction(provider);
         String role = role(provider);
         MilitaryRelations.Faction profile = MilitaryRelations.definition(faction);
@@ -285,7 +253,7 @@ final class MilitaryQuests {
                 || definition.allegiance && !faction.equals(MilitaryRelations.serviceFaction(account.owner))) return false;
         String key = faction + ":" + definition.id;
         if (account.questCooldowns.getOrDefault(key, 0L) > now || !definition.repeatable && account.finishedQuests.containsKey(key)) return false;
-        for (Contract contract : account.contracts.values()) if (key.equals(contract.key())) return false;
+        if (QuestOperations.hasContract((EntityPlayerMP)provider.worldObj.func_152378_a(account.owner), key, excluded)) return false;
         return true;
     }
 
@@ -296,6 +264,8 @@ final class MilitaryQuests {
 
         quest.provider = providerName(provider);
         quest.issuer = issuer(provider);
+        QuestOperations.identify(provider, quest);
+        quest.retention = definition.retention;
         quest.amount = definition.amount;
         quest.reward = definition.currency;
         quest.reputation = definition.rewardReputation;
@@ -307,7 +277,7 @@ final class MilitaryQuests {
             quest.item = definition.item;
             return UnitPresets.Preset.item(quest.item) != null ? quest : null;
         }
-        List<String> enemies = MilitaryRelations.opponents(faction);
+        List<String> enemies = questEnemies(account.owner, faction);
         if (definition.type == Type.HOSTILES) return enemies.isEmpty() ? null : quest;
         if (definition.type == Type.FACTION || definition.type == Type.UNIT) {
             for (String enemy : enemies) {
@@ -327,17 +297,20 @@ final class MilitaryQuests {
             boolean canContest = MilitaryRelations.hostileToPlayer(account.owner, post.faction());
             boolean fit;
             switch (definition.type) {
-                case CLEAR: fit = canContest && post.classification() != Occupation.Classification.SETTLEMENT && hostileSite(faction, post); break;
+                case CLEAR: fit = MilitaryConfig.factionCapture && canContest && post.classification() != Occupation.Classification.SETTLEMENT && hostileSite(faction, post); break;
                 case CAPTURE: fit = post.classification() == Occupation.Classification.SETTLEMENT && hostileSite(faction, post)
                         && canContest && faction.equals(MilitaryRelations.serviceFaction(account.owner)) && MilitaryConfig.factionCapture
                         && MilitaryRelations.definition(faction).settlementCapture; break;
-                case LIBERATE: fit = canContest && faction.equals(post.civilization()) && hostileSite(faction, post); break;
+                case LIBERATE: fit = MilitaryConfig.factionCapture && canContest
+                        && post.classification() == Occupation.Classification.SETTLEMENT
+                        && faction.equals(TerritoryCapture.claimFaction(account.owner))
+                        && faction.equals(post.civilization()) && hostileSite(faction, post); break;
                 case DISCOVER: fit = !account.discovered.containsKey(post.id); break;
                 case VISIT: fit = post.occupied() && post.classification() == Occupation.Classification.SETTLEMENT
                         && MilitaryRelations.available(post.faction()) && !MilitaryRelations.atWar(faction, post.faction()); break;
                 default: fit = false;
             }
-            if (fit) {
+            if (fit && !QuestOperations.hasTarget(player, post.id, definition.type)) {
                 quest.site = post.id;
                 quest.targetType = post.type;
                 quest.targetFaction = post.faction();
@@ -362,58 +335,21 @@ final class MilitaryQuests {
         return given[Math.floorMod(voice, given.length)] + " " + FAMILY[Math.floorMod(voice >>> 8, FAMILY.length)];
     }
 
-    private static boolean hostileSite(String faction, Occupation site) {
+    static List<String> questEnemies(UUID player, String faction) {
+        List<String> enemies = new ArrayList<>();
+        for (String other : MilitaryRelations.factions()) {
+            if (MilitaryRelations.available(other) && MilitaryRelations.atWar(faction, other)
+                    && MilitaryRelations.hostileToPlayer(player, other)) enemies.add(other);
+        }
+        return enemies;
+    }
+
+    static boolean hostileSite(String faction, Occupation site) {
         return MilitaryConfig.occupation && site.occupied() && site.capturable() && MilitaryRelations.available(site.faction())
                 && MilitaryRelations.atWar(faction, site.faction());
     }
 
-    static String accept(EntityPlayer player, Entity provider, Contract contract) {
-        long now = MilitaryEconomy.now();
-        MilitaryEconomy economy = MilitaryEconomy.get();
-        MilitaryEconomy.Account account = economy.account(player.getUniqueID());
-        if (contract == null || !permits(player, provider) || !issuer(provider).equals(contract.issuer)
-                || account.contracts.size() >= settings.maxActive) return "quest_invalid";
-        Definition definition = DEFINITIONS.get(contract.definition);
-        if (definition == null || !eligible(account, provider, definition, now) || contract.invalid(player, now)) return "quest_invalid";
-        for (Contract active : account.contracts.values()) if (contract.issuer.equals(active.issuer)) return "quest_invalid";
-        contract.reassignAt = now + settings.providerRecoveryTicks;
-        contract.expires = contract.duration > 0 ? now + contract.duration : 0;
-        account.contracts.put(contract.id, contract);
-        economy.changed(account);
-        return "quest_accepted";
-    }
-
-    static String finish(EntityPlayer player, Entity provider, UUID id, boolean abandon) {
-        MilitaryEconomy economy = MilitaryEconomy.get();
-        MilitaryEconomy.Account account = economy.account(player.getUniqueID());
-        Contract contract = account.contracts.get(id);
-        if (contract == null || !settings.enabled) return "quest_invalid";
-        long now = MilitaryEconomy.now();
-        if (!abandon) {
-            if (!permits(player, provider) || !acceptsReturn(provider, contract, now) || contract.invalid(player, now)
-                    || contract.progress(player) < contract.amount || contract.reward > MilitaryEconomy.MAX_BALANCE - account.currency) {
-                return "quest_invalid";
-            }
-            MilitaryInventory inventory = new MilitaryInventory(player.inventory);
-            if (contract.delivery() && !inventory.take(UnitPresets.Preset.item(contract.item), contract.amount)) return "quest_invalid";
-            for (String entry : contract.rewardItems) {
-                ItemStack stack = rewardStack(entry);
-                if (stack == null) return "quest_invalid";
-                if (!inventory.add(stack, stack.stackSize)) return "trade_inventory";
-            }
-            inventory.commit();
-            account.currency += contract.reward;
-            increment(account.finishedQuests, contract.key());
-            MilitaryReputation.adjust(account, contract.faction, contract.reputation);
-        }
-        account.contracts.remove(id);
-        if (contract.cooldown > 0) account.questCooldowns.put(contract.key(), now + contract.cooldown);
-        account.questCooldowns.values().removeIf(until -> until <= now);
-        economy.changed(account);
-        return abandon ? "quest_abandoned" : "quest_completed";
-    }
-
-    private static ItemStack rewardStack(String entry) {
+    static ItemStack rewardStack(String entry) {
         if (entry == null) return null;
         int split = entry.lastIndexOf('*');
         ItemStack stack = UnitPresets.Preset.item(split < 0 ? entry : entry.substring(0, split));
@@ -427,53 +363,34 @@ final class MilitaryQuests {
     }
 
     static void combat(UUID player, EntityLivingBase victim, String defeated) {
-        if (!settings.enabled || victim instanceof EntityMilitaryTrader || MilitaryRelations.owner(victim) != null
+        if (victim instanceof EntityMilitaryTrader || MilitaryRelations.owner(victim) != null
                 || !MilitaryRelations.available(defeated)) return;
         MilitaryEconomy economy = MilitaryEconomy.get();
         MilitaryEconomy.Account account = economy.account(player);
-        boolean changed = MilitaryRelations.hostileToPlayer(player, defeated), notice = false;
-        if (changed) increment(account.defeated, defeated);
-        for (Contract quest : account.contracts.values()) {
-            if (quest.progress >= quest.amount || quest.expired(MilitaryEconomy.now())
-                    || !MilitaryRelations.atWar(quest.faction, defeated)) continue;
-            if (quest.type == Type.HOSTILES || quest.type == Type.FACTION && defeated.equals(quest.targetFaction)
-                    || quest.type == Type.UNIT && defeated.equals(quest.targetFaction)
-                    && victim instanceof EntityMilitaryUnit && ((EntityMilitaryUnit)victim).preset() != null
-                    && quest.classification.equals(((EntityMilitaryUnit)victim).preset().classification)) {
-                quest.progress++;
-                changed = true;
-                notice |= quest.progress == quest.amount;
-            }
+        if (MilitaryRelations.hostileToPlayer(player, defeated)) {
+            increment(account.defeated, defeated);
+            economy.changed(account);
         }
-        if (changed) economy.changed(account);
-        if (notice && victim.worldObj.func_152378_a(player) instanceof EntityPlayerMP) {
-            notice(victim.worldObj.func_152378_a(player), account);
-        }
+        EntityPlayer participant = victim.worldObj.func_152378_a(player);
+        if (participant instanceof EntityPlayerMP) QuestOperations.combat((EntityPlayerMP)participant, victim, defeated);
     }
 
     static void control(World world, Occupation post, UUID player, String former) {
-        if (!settings.enabled || player == null) return;
+        if (player == null) return;
         MilitaryEconomy economy = MilitaryEconomy.get();
         MilitaryEconomy.Account account = economy.account(player);
-        if (!former.isEmpty()) increment(account.captured, former);
-        boolean notice = false;
-        long now = MilitaryEconomy.now();
-        for (Contract quest : account.contracts.values()) {
-            if (!post.id.equals(quest.site) || quest.progress > 0 || quest.dimension != world.provider.dimensionId
-                    || quest.expired(now) || !MilitaryRelations.atWar(quest.faction, quest.targetFaction)) continue;
-            if (former.equals(quest.targetFaction) && (quest.type == Type.CLEAR || quest.type == Type.LIBERATE
-                    || quest.type == Type.CAPTURE && quest.faction.equals(post.faction()))) {
-                quest.progress = 1;
-                notice = true;
-            }
+        if (!former.isEmpty()) {
+            increment(account.captured, former);
+            if (post.classification() != Occupation.Classification.SETTLEMENT) increment(account.neutralized, former);
+            economy.changed(account);
         }
-        economy.changed(account);
         EntityPlayer participant = world.func_152378_a(player);
-        if (notice && participant != null) notice(participant, account);
+        if (participant instanceof EntityPlayerMP) QuestOperations.control((EntityPlayerMP)participant, post, former);
     }
 
     static void visit(EntityPlayerMP player) {
-        if (!settings.enabled || (player.ticksExisted + player.getEntityId()) % 20 != 0) return;
+        if ((player.ticksExisted + player.getEntityId()) % 20 != 0) return;
+        QuestOperations.tick(player);
         MilitaryEconomy economy = MilitaryEconomy.get();
         Occupation post = WorldSavedData_Flag.get(player.worldObj).atTerritory(player.posX, player.posZ);
         if (post == null || player.getDistanceSq(post.flagPos[0] + .5, post.flagPos[1], post.flagPos[2] + .5)
@@ -483,34 +400,22 @@ final class MilitaryQuests {
             return;
         }
         MilitaryEconomy.Account account = economy.account(player.getUniqueID());
+        QuestOperations.visit(player, post);
         if (post.id.equals(account.lastVisited)) return;
         account.lastVisited = post.id;
-        boolean changed = false, notice = false;
         if (account.discovered.size() < 2048 && !account.discovered.containsKey(post.id)) {
             account.discovered.put(post.id, post.faction());
             CampaignProgress.discovery(player, post);
-            changed = true;
+            economy.changed(account);
         }
-        for (Contract quest : account.contracts.values()) {
-            if ((quest.type == Type.DISCOVER || quest.type == Type.VISIT && post.occupied()
-                    && !MilitaryRelations.atWar(quest.faction, post.faction()))
-                    && post.id.equals(quest.site) && quest.progress == 0 && quest.dimension == player.dimension
-                    && !quest.expired(MilitaryEconomy.now())) {
-                quest.progress = 1;
-                changed = notice = true;
-            }
-        }
-        if (changed) economy.changed(account);
-        if (notice) notice(player, account);
     }
 
-    private static void notice(EntityPlayer player, MilitaryEconomy.Account account) {
-        long now = MilitaryEconomy.now();
-        if (settings.notifications && now >= account.questNotice) {
-            account.questNotice = now + 100;
-            player.addChatComponentMessage(new ChatComponentTranslation("gvc.military.quest.ready"));
-        }
-    }
+    static boolean notifications() { return settings.notifications; }
+    static boolean training() { return settings.tutorials; }
+    static boolean markers() { return settings.markers; }
+    static int recoveryTicks() { return settings.providerRecoveryTicks; }
+    static int discoveryRadius() { return settings.discoveryRadius; }
+    static String journalLayout() { return settings.journalLayout; }
 
     static void stats(NBTTagCompound row, MilitaryEconomy.Account account, String faction) {
         int completed = 0, discovered = 0;
@@ -525,16 +430,17 @@ final class MilitaryQuests {
         row.setInteger("Discovered", discovered);
     }
 
-    private static void increment(Map<String, Integer> counts, String key) {
+    static void increment(Map<String, Integer> counts, String key) {
         if (counts.containsKey(key) || counts.size() < 512) {
             counts.merge(key, 1, (old, one) -> old == Integer.MAX_VALUE ? old : old + one);
         }
     }
 
     static void save(MilitaryEconomy.Account account, NBTTagCompound tag) {
-        NBTTagList quests = new NBTTagList();
-        for (Contract quest : account.contracts.values()) quests.appendTag(quest.write());
-        tag.setTag("Contracts", quests);
+        if (account.legacyContracts.tagCount() > 0) tag.setTag("Contracts", account.legacyContracts);
+        NBTTagList payments = new NBTTagList();
+        for (UUID id : account.questPayments) payments.appendTag(new net.minecraft.nbt.NBTTagString(id.toString()));
+        tag.setTag("QuestPayments", payments);
         NBTTagCompound cooldowns = new NBTTagCompound(), sites = new NBTTagCompound();
         for (Map.Entry<String, Long> value : account.questCooldowns.entrySet()) cooldowns.setLong(value.getKey(), value.getValue());
         for (Map.Entry<UUID, String> value : account.discovered.entrySet()) sites.setString(value.getKey().toString(), value.getValue());
@@ -547,10 +453,11 @@ final class MilitaryQuests {
     }
 
     static void load(MilitaryEconomy.Account account, NBTTagCompound tag) {
-        NBTTagList quests = tag.getTagList("Contracts", 10);
-        for (int i = 0; i < Math.min(LIMIT, quests.tagCount()); i++) {
-            Contract contract = Contract.read(quests.getCompoundTagAt(i));
-            if (contract != null) account.contracts.putIfAbsent(contract.id, contract);
+        account.legacyContracts = tag.getTagList("Contracts", 10);
+        NBTTagList payments = tag.getTagList("QuestPayments", 8);
+        for (int i = 0; i < payments.tagCount(); i++) {
+            UUID id = MilitaryEconomy.parseUuid(payments.getStringTagAt(i));
+            if (id != null) account.questPayments.add(id);
         }
         NBTTagCompound cooldowns = tag.getCompoundTag("QuestCooldowns"), sites = tag.getCompoundTag("DiscoveredSites");
         for (Object key : cooldowns.func_150296_c()) {
@@ -604,92 +511,13 @@ final class MilitaryQuests {
             this.faction = faction;
         }
 
+        UUID giverSite, entity;
+        String giverRole = "", station = "", retention = "";
+        int giverDimension, gx, gy, gz;
+        boolean giverLocated;
+
         String key() { return faction + ":" + definition; }
-        boolean expired(long now) { return expires > 0 && now >= expires; }
         boolean delivery() { return type == Type.DELIVER || type == Type.RECOVER; }
-
-        int progress(EntityPlayer player) {
-            if (!delivery()) return progress;
-            ItemStack requested = UnitPresets.Preset.item(item);
-            if (requested == null) return 0;
-            int count = 0;
-            for (ItemStack stack : player.inventory.mainInventory) {
-                if (stack != null && stack.isItemEqual(requested) && ItemStack.areItemStackTagsEqual(stack, requested)) count += stack.stackSize;
-            }
-            return Math.min(amount, count);
-        }
-
-        boolean invalid(EntityPlayer player, long now) {
-            if (!MilitaryRelations.available(faction) || expired(now)) return true;
-            if (delivery()) return UnitPresets.Preset.item(item) == null;
-            if (progress >= amount) return false;
-            if (type == Type.HOSTILES) return MilitaryRelations.opponents(faction).isEmpty();
-            if (type == Type.FACTION || type == Type.UNIT) {
-                return !MilitaryRelations.available(targetFaction) || !MilitaryRelations.atWar(faction, targetFaction);
-            }
-            World world = player.dimension == dimension ? player.worldObj
-                    : net.minecraftforge.common.DimensionManager.getWorld(dimension);
-            if (world == null) return false;
-            Occupation target = WorldSavedData_Flag.get(world).byId(site);
-            if (target == null) return true;
-            if (type == Type.VISIT) return !target.occupied() || MilitaryRelations.atWar(faction, target.faction());
-            if (type == Type.CLEAR || type == Type.LIBERATE) return !hostileSite(faction, target);
-            return type == Type.CAPTURE && (!MilitaryConfig.factionCapture || !target.capturable()
-                    || !MilitaryRelations.atWar(faction, target.faction()) || target.occupied() && !hostileSite(faction, target));
-        }
-
-        NBTTagCompound display(EntityPlayer player, long now) {
-            NBTTagCompound tag = write();
-            tag.setString("FactionName", MilitaryRelations.displayName(faction));
-            tag.setString("TargetFactionName", MilitaryRelations.displayName(targetFaction));
-            tag.setInteger("Progress", progress(player));
-            tag.setBoolean("Complete", progress(player) >= amount);
-            tag.setBoolean("Invalid", invalid(player, now));
-            tag.setLong("Remaining", expires == 0 ? -1 : Math.max(0, expires - now));
-            ItemStack required = UnitPresets.Preset.item(item);
-            if (required != null) tag.setTag("Required", required.writeToNBT(new NBTTagCompound()));
-            if (rewardItems.length > 0) {
-                NBTTagList rewards = new NBTTagList();
-                for (String entry : rewardItems) {
-                    ItemStack rewardItem = rewardStack(entry);
-                    if (rewardItem == null) continue;
-                    NBTTagCompound row = rewardItem.writeToNBT(new NBTTagCompound());
-                    row.setInteger("RewardCount", rewardItem.stackSize);
-                    rewards.appendTag(row);
-                }
-                tag.setTag("RewardItems", rewards);
-            }
-            return tag;
-        }
-
-        NBTTagCompound write() {
-            NBTTagCompound tag = new NBTTagCompound();
-            tag.setString("Id", id.toString());
-            tag.setString("Definition", definition);
-            tag.setString("Type", type.name());
-            tag.setString("Faction", faction);
-            tag.setString("Provider", provider);
-            tag.setBoolean("ProviderRole", providerRole);
-            if (issuer != null) tag.setString("Issuer", issuer.toString());
-            tag.setLong("ReassignAt", reassignAt);
-            tag.setString("TargetFaction", targetFaction);
-            tag.setString("TargetType", targetType);
-            tag.setString("Classification", classification);
-            tag.setString("Item", item);
-            tag.setString("RewardDefinitions", String.join(",", rewardItems));
-            tag.setInteger("Amount", amount);
-            tag.setInteger("Progress", progress);
-            tag.setInteger("ReputationReward", reputation);
-            tag.setInteger("Cooldown", cooldown);
-            tag.setLong("Expires", expires);
-            tag.setLong("Reward", reward);
-            if (site != null) {
-                tag.setString("Site", site.toString());
-                tag.setIntArray("Location", new int[]{x, y, z});
-                tag.setInteger("Dimension", dimension);
-            }
-            return tag;
-        }
 
         static Contract read(NBTTagCompound tag) {
             UUID id = MilitaryEconomy.parseUuid(tag.getString("Id"));
@@ -728,7 +556,8 @@ final class MilitaryQuests {
     }
 
     private static final class Settings {
-        boolean enabled = true, notifications = true;
+        boolean enabled = true, notifications = true, tutorials = true, markers = true;
+        String journalLayout = "uqe:rpg";
 
         int maxActive = 4, discoveryRadius = 28, searchRadius = 384, offerRefreshDays = 3, providerRecoveryTicks = 1200;
         Integer providerPercent;
@@ -740,14 +569,15 @@ final class MilitaryQuests {
         String id, item = "", classification = "", target = "", site = "";
         String[] factions = {}, roles = {}, rewards = {};
         Type type;
-        int amount = 1, reputation, rewardReputation = 5, cooldown = 6000, duration;
+        String retention = "";
+        int weight = 1, amount = 1, reputation, rewardReputation = 5, cooldown = 6000, duration;
         long currency = 15;
         boolean allegiance, repeatable = true;
 
         boolean valid() {
             if (!MilitaryRelations.validId(id) || type == null || item == null || classification == null
                     || target == null || site == null || factions == null || roles == null || rewards == null || rewards.length > 8
-                    || amount < 1 || amount > 256 || reputation != MilitaryRelations.clamp(reputation)
+                    || weight < 1 || weight > 1000 || amount < 1 || amount > 256 || reputation != MilitaryRelations.clamp(reputation)
                     || rewardReputation < 0 || rewardReputation > 10000 || currency < 0 || currency > 1000000
                     || cooldown < 0 || cooldown > 720000 || duration < 0 || duration > 720000) return false;
             if ((type == Type.DELIVER || type == Type.RECOVER) && UnitPresets.Preset.item(item) == null) return false;

@@ -26,11 +26,11 @@ public final class MilitaryNetwork {
     public static final int OPEN = 0, ROSTER = 1, WITHDRAW = 2, DEPOSIT_COINS = 3, DEPOSIT_FOOD = 4,
             TAB = 5, ALL_COINS = 6, HIRE = 7, GROUP_EDIT = 8, GROUP_FILTER = 9,
             COMMAND_MENU = 10, COMMAND_ORDER = 11, PLEDGE = 12, CAPTURE = 13, TRADE = 15,
-            QUEST = 16, COMMAND_SUPPORT_MENU = 17, ATLAS_REFRESH = 18, ATLAS_SITE = 19, ATLAS_OPEN = 20, ATLAS_RENOUNCE = 21,
+            COMMAND_SUPPORT_MENU = 17, ATLAS_REFRESH = 18, ATLAS_SITE = 19, ATLAS_OPEN = 20, ATLAS_RENOUNCE = 21,
             CASUALTIES = 22, ATLAS_TRAVEL = 23, ATLAS_PAN = 24, ATLAS_SYNC = 25, FACTION_EDIT = 26, DISMISS_PERSONNEL = 27;
     public static final int COMMAND_MENU_WINDOW = -1, COMMAND_MARKER_WINDOW = -2, MANUAL_WINDOW = -3;
     public static final int ALLEGIANCE_WINDOW = -4, COMMAND_SUPPORT_WINDOW = -5;
-    public static final int ATLAS_WINDOW = -6, QUEST_MARKERS_WINDOW = -7, SIEGE_WINDOW = -8, FACTION_WINDOW = -9;
+    public static final int ATLAS_WINDOW = -6, QUEST_INDICATORS_WINDOW = -7, SIEGE_WINDOW = -8, FACTION_WINDOW = -9;
     public static final int TITLES = 30, TITLES_WINDOW = -11, RESOURCES_WINDOW = -12;
     public static final int FACTION_OVERVIEW = 31, FACTION_OVERVIEW_WINDOW = -13;
     public static final int CAMPAIGN = 32, CAMPAIGN_WINDOW = -14, CAMPAIGN_TOAST_WINDOW = -15;
@@ -39,7 +39,7 @@ public final class MilitaryNetwork {
     static final int GUI = 21;
     private static final SimpleNetworkWrapper CHANNEL = NetworkRegistry.INSTANCE.newSimpleChannel("GVCMilitary");
     private static final Map<UUID, Pending> PENDING = new ConcurrentHashMap<>();
-    private static final Map<UUID, NBTTagCompound> HUD_SNAPSHOTS = new HashMap<>(), QUEST_MARKERS = new HashMap<>();
+    private static final Map<UUID, NBTTagCompound> HUD_SNAPSHOTS = new HashMap<>(), QUEST_INDICATORS = new HashMap<>();
 
     private static final Map<UUID, NBTTagCompound> SIEGE_HUD = new HashMap<>();
     private static final Map<UUID, NBTTagCompound> RESOURCES = new HashMap<>();
@@ -163,9 +163,9 @@ public final class MilitaryNetwork {
         if (!status.equals(SIEGE_HUD.put(player.getUniqueID(), status))) send(player, SIEGE_WINDOW, status);
     }
 
-    static void updateQuestMarkers(EntityPlayerMP player) {
-        NBTTagCompound tag = MilitaryQuests.markerSnapshot(player);
-        if (!tag.equals(QUEST_MARKERS.put(player.getUniqueID(), tag))) send(player, QUEST_MARKERS_WINDOW, tag);
+    static void updateQuestIndicators(EntityPlayerMP player) {
+        NBTTagCompound tag = MilitaryQuests.indicatorSnapshot(player);
+        if (!tag.equals(QUEST_INDICATORS.put(player.getUniqueID(), tag))) send(player, QUEST_INDICATORS_WINDOW, tag);
     }
 
     static void removeReputationHud(UUID player) {
@@ -173,7 +173,7 @@ public final class MilitaryNetwork {
         SIEGE_HUD.remove(player);
         HUD_SNAPSHOTS.remove(player);
         RESOURCES.remove(player);
-        QUEST_MARKERS.remove(player);
+        QUEST_INDICATORS.remove(player);
         CAMPAIGN_REQUESTS.remove(player);
     }
 
@@ -273,7 +273,7 @@ public final class MilitaryNetwork {
         PENDING.clear();
         HUD_SNAPSHOTS.clear();
         RESOURCES.clear();
-        QUEST_MARKERS.clear();
+        QUEST_INDICATORS.clear();
         CAMPAIGN_REQUESTS.clear();
         CAMPAIGN_SNAPSHOTS.set(0);
         CAMPAIGN_TOASTS.set(0);
@@ -323,13 +323,14 @@ public final class MilitaryNetwork {
 
     private static boolean hasText(int action) {
         return action == HIRE || action == GROUP_EDIT || action == GROUP_FILTER || action == COMMAND_ORDER
-                || action == PLEDGE || action == CAPTURE || action == TRADE || action == QUEST
+                || action == PLEDGE || action == CAPTURE || action == TRADE
                 || action == COMMAND_SUPPORT_MENU || action == ATLAS_SITE || action == CASUALTIES
                 || action == ATLAS_TRAVEL || action == ATLAS_PAN || action == ATLAS_SYNC || action == FACTION_EDIT
                 || action == TITLES || action == FACTION_OVERVIEW;
     }
 
     static void open(EntityPlayerMP player) {
+        QuestTraining.event(player, "manage");
         player.openGui(GVCMobPlus.INSTANCE, GUI, player.worldObj, -1, 0, 0);
     }
 
@@ -402,7 +403,6 @@ public final class MilitaryNetwork {
                         || request.value == 2 && !request.preset.isEmpty())
                     || request.action == ATLAS_SITE && (request.preset.length() != 36 || request.value < 0 || request.value > 1)
                     || request.action == COMMAND_SUPPORT_MENU && (request.preset.length() > 36 || request.value < 0 || request.value > 512)
-                    || request.action == QUEST && (request.preset.length() != 36 || request.value < 0 || request.value > 2)
                     || request.action == TRADE && (request.window <= 0 || request.value <= 0
                         || request.preset.length() > MilitaryCommerce.BATCH_PAYLOAD_LIMIT)
                     || request.action == HIRE && !MilitaryRelations.validId(request.preset) && !MilitaryVehicles.isCrewOffer(request.preset)

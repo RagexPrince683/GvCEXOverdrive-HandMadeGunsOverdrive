@@ -4,7 +4,7 @@ GVCOverdrive adds recruitable infantry, persistent faction occupation, patrols, 
 
 ## Getting started
 
-Use Minecraft **1.7.10**, Forge **10.13.4.1614**, and **Java 8**. Install matching `HandmadeGunsOverdrive-*.jar` and `GVCOverdrive-*.jar` files in `mods/` on both the client and server. GVC provides the `GVCGuns` and `GVCMob` mod IDs. A normal installation needs those two JARs. Install the third JAR, `GVCDangeonsBase-*.jar`, if you use compatible dungeon packs. See the [project installation page](../../README.md#install) and [build instructions](../building.md).
+Use Minecraft **1.7.10**, Forge **10.13.4.1614**, and **Java 8**. Install matching Handmade Guns Overdrive, GVCOverdrive and Universal Quest Engine 1.0.1.1 JARs in the mods directory on both the client and server. GVC provides the GVCGuns and GVCMob mod IDs. Install GVC Dungeon Generator Base if you use compatible dungeon packs. See the [project installation page](../../README.md#install) and [build instructions](../building.md).
 
 On first launch, look for `config/GVCMob.cfg`, `config/GVCGuns.cfg`, and `config/HandmadeGuns.cfg`. The GVC Infantry and GVC Equipment creative tabs expose the relevant eggs, tools, and equipment. HMG owns the normal firearm tabs.
 

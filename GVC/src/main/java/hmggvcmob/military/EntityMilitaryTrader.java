@@ -180,7 +180,13 @@ public final class EntityMilitaryTrader extends EntityCreature {
     public boolean interact(EntityPlayer player) {
         if (!worldObj.isRemote) {
             NpcDialogue.speak(player, this);
-            if (!placedFromEgg && !player.isSneaking() && !MilitaryRelations.hostile(this, player)) MilitaryRecruitment.open(player, this);
+            if (!placedFromEgg && !player.isSneaking() && !MilitaryRelations.hostile(this, player)) {
+                if (player instanceof net.minecraft.entity.player.EntityPlayerMP && MilitaryRecruitment.permitted(player, this, post())) {
+                    QuestTraining.npc((net.minecraft.entity.player.EntityPlayerMP)player, this);
+                    MilitaryQuests.open(this, player);
+                }
+                MilitaryRecruitment.open(player, this);
+            }
         }
         return true;
     }

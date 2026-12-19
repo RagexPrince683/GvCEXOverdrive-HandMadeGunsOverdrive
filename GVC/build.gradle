@@ -42,3 +42,17 @@ dependencies {
 tasks.withType(JavaCompile) {
     options.encoding = 'UTF-8'
 }
+
+// The UQE dev archive provides MCP names to ForgeGradle. Install the separate remapped JAR at runtime.
+def uqeVersion = '1.0.1.1'
+def uqeDevName = "uqe-${uqeVersion}+mc1.7.10-forge-dev.jar"
+def uqeDevJar = project.hasProperty('uqeDevJar') ? rootProject.file(project.property('uqeDevJar')) :
+        rootProject.file("../Universial-Quest-Engine/versions/1.7.10/build/libs/${uqeDevName}")
+dependencies {
+    compile files(uqeDevJar)
+}
+compileJava.doFirst {
+    if (!uqeDevJar.isFile()) {
+        throw new GradleException("Build UQE ${uqeVersion} or set -PuqeDevJar to its development archive. Expected ${uqeDevJar}")
+    }
+}

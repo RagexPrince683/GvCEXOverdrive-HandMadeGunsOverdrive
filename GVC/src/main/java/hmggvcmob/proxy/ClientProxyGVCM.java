@@ -50,7 +50,8 @@ public class ClientProxyGVCM extends CommonSideProxyGVCM {
 	public void registerClientEvents() {
 		MinecraftForge.EVENT_BUS.register(new EventRenderPlatoonInfo());
         MilitaryClientEvents.register();
-        MinecraftForge.EVENT_BUS.register(new hmggvcmob.military.client.QuestMarkers());
+        MinecraftForge.EVENT_BUS.register(new hmggvcmob.military.client.NpcQuestIndicators());
+        hmggvcmob.military.client.OperationJournal.register();
         ArmyCommandScreen.register();
         hmggvcmob.military.client.TerritoryAtlasScreen.register();
         hmggvcmob.military.client.MilitaryReputationHud.register();
@@ -92,8 +93,8 @@ public class ClientProxyGVCM extends CommonSideProxyGVCM {
                 hmggvcmob.military.client.MilitaryReputationHud.acceptSiege(world, snapshot);
                 return;
             }
-            if (window == MilitaryNetwork.QUEST_MARKERS_WINDOW) {
-                hmggvcmob.military.client.QuestMarkers.accept(world, snapshot);
+            if (window == MilitaryNetwork.QUEST_INDICATORS_WINDOW) {
+                hmggvcmob.military.client.NpcQuestIndicators.accept(world, snapshot);
                 return;
             }
             if (window == MilitaryNetwork.FACTION_WINDOW) {

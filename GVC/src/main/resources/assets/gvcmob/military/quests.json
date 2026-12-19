@@ -1,6 +1,9 @@
 {
   "enabled": true,
   "notifications": true,
+  "tutorials": true,
+  "markers": true,
+  "journalLayout": "uqe:rpg",
   "maxActive": 4,
   "discoveryRadius": 28,
   "searchRadius": 384,

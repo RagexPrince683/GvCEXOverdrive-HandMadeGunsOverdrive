@@ -1,6 +1,6 @@
 # Factions and Survival
 
-GVC Overdrive uses the same faction, military account, and site records in ordinary Overworlds and authored maps. Explore roads, ruins, and installations to find services, equipment, and contracts. You can build a treasury by selling mined resources, delivering supplies, or fighting hostile troops. Traders display the services available at their station. The **Quests** tab in the military interface shows your active work wherever you are.
+GVC Overdrive uses the same faction, military account, and site records in ordinary Overworlds and authored maps. Explore roads, ruins, and installations to find services, equipment, and contracts. You can build a treasury by selling mined resources, delivering supplies, or fighting hostile troops. Traders display the services available at their station. Open **Quests** from Military or open the Universal Quest Engine journal and choose **Military Operations**.
 
 ## Civilizations
 
@@ -95,7 +95,13 @@ With MCHeli Overdrive enabled, regional encounters can dispatch crewed ground pa
 
 The voice assets are trimmed mono recordings and performed reactions. [NPC voice credits](../../GVC/src/main/resources/assets/gvcmob/sounds/npc/CREDITS.md)
 
-Individual soldiers, traders and some adult civilians can offer one personal contract. A gold exclamation mark shows an available offer and a green check shows a turn-in for the viewing player. Offer chances vary by role and stay stable for the player and provider through an offer cycle of three in-game days by default. Trader station identity survives replacement. After the recovery period, the issuing faction's contract desk can also accept a completed contract. Smaller settlements use an available quartermaster or another quest trader as their recovery desk. Use `gvc-military/quests.json` to adjust `roleProviderPercent`, `offerRefreshDays` and `providerRecoveryTicks`. An explicit `providerPercent` supplies the default for roles without an override.
+### Military operations
+
+A gold exclamation mark shows a contract offer and a green check shows that an officer can take a report or delivery. Speak to the issuer to bring the offer into Military Operations and accept it while nearby. New contracts enable tracking automatically. The journal can mute individual steps, change tracking, review retained history, and accept, dismiss, or replay training operations.
+
+A tracked objective displays its active destination and bearing. JourneyMap 6 can project the same objective on the map, and the Field Atlas shows visible destinations in the current dimension. A reporting objective follows the original issuer while loaded and remembers their last position. Traders use their settlement station as their return address. An available representative of the issuing faction can take over after the recovery delay when the original issuer is unavailable. Ordinary settlement discovery still updates GVCO campaign records.
+
+Use `config/gvc-military/quests.json` to configure `enabled`, `notifications`, `maxActive`, `searchRadius`, `discoveryRadius`, `offerRefreshDays`, `providerRecoveryTicks`, `providerPercent`, and `roleProviderPercent`. Each definition can specify `weight`, faction and role lists, reputation and allegiance gates, duration and cooldown in world ticks, item and quantity, reward values and `retention`. Supported retention values are `FULL`, `SUMMARY`, `TEMPORARY`, `STATISTICS` and `DISCARD`. Set `tutorials` to control training offers, `markers` to control their default visibility or `journalLayout` to select a registered UQE layout. Existing configuration files can omit the new fields and inherit their defaults.
 
 ### Civilians and conversation
 

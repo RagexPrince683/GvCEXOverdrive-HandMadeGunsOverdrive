@@ -393,3 +393,10 @@ Add campaign administration diagnostics and extend the military acceptance tools
 2026-12-18 06:05 — Keep JourneyMap territory visible across zoom levels
 
 Align wide political samples with the discovery grid so partly explored areas keep their surveyed territory. Let region names display at close zoom and put authority and occupation details on a single region tooltip instead of on overlapping polygons.
+
+
+2026-12-18 07:32 — Move military operations to Universal Quest Engine
+
+- Migrate active contracts and progress to the UQE journal while preserving military accounts, discovery, cooldowns, givers, and promised rewards.
+- Add staged operation objectives, report and delivery navigation, faction journal presentation, and optional gameplay tutorials.
+- Settle delivery, currency, reputation, item rewards and completion statistics through retryable transactions with persistent receipts.

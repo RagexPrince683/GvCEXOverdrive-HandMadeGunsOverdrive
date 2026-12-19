@@ -44,7 +44,7 @@ import net.minecraftforge.common.config.Configuration;
 
 import static hmggvcmob.GVCMobPlus.modid;
 
-@Mod(modid=modid, name="GVCOverdrive", useMetadata=true, dependencies="required-after:GVCGuns;required-after:HandmadeGuns;after:mcheli")
+@Mod(modid=modid, name="GVCOverdrive", useMetadata=true, dependencies="required-after:GVCGuns;required-after:HandmadeGuns;required-after:uqe@[1.0.1.1,1.1);after:mcheli")
 public class GVCMobPlus
 {
     public static final String modid = "GVCMob";

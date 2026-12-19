@@ -44,6 +44,10 @@ public final class TerritoryCapture {
         if (site == null) return false;
         UUID id = player.getUniqueID();
         String restriction = restriction(player, site);
+        if (site.attacked || "capture_ready".equals(restriction)) {
+            QuestTraining.unlock((EntityPlayerMP)player, "warfare");
+            QuestTraining.event((EntityPlayerMP)player, "siege");
+        }
         if ("capture_ready".equals(restriction)) {
             Contacts contacts = contacts(player.worldObj, site);
             long now = player.worldObj.getTotalWorldTime();
@@ -382,6 +386,7 @@ public final class TerritoryCapture {
         boolean liberated = !priorController.isEmpty() && !attacker.equals(former) && attacker.equals(site.civilization());
         UUID creditedLeader = leader != null && SiegeBattle.campaignPlayer(leader) ? actor : null;
         Set<UUID> credited = new HashSet<>();
+        Set<EntityPlayerMP> questParticipants = new HashSet<>();
         if (!administrative) {
             site.captureCommander = actor;
             if (leader != null) MilitaryReputation.capture(leader, site, true);
@@ -389,6 +394,7 @@ public final class TerritoryCapture {
                 EntityPlayer player = world.func_152378_a(id);
                 if (!id.equals(actor) && player != null && site.captureParticipation.getOrDefault(id, 0) >= duration(site) / 4) {
                     MilitaryReputation.capture(player, site, true);
+                    if (player instanceof EntityPlayerMP) questParticipants.add((EntityPlayerMP)player);
                     if (SiegeBattle.campaignPlayer(player) && site.siege.operation.contacted(id, world.getTotalWorldTime())) credited.add(id);
                 }
             }
@@ -406,6 +412,7 @@ public final class TerritoryCapture {
             SettlementRevenue.changed(site);
             MilitaryReputation.conquest(attacker, former, true);
             MilitaryQuests.control(world, site, actor, former);
+            for (EntityPlayerMP participant : questParticipants) QuestOperations.control(participant, site, former);
             MilitaryEconomy.get().restitution.captured(world, site, priorController, formerOwner, actor);
         }
         if (!administrative && !priorController.isEmpty() && (creditedLeader != null || !credited.isEmpty()))

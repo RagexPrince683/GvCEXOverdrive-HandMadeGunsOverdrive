@@ -75,6 +75,7 @@ public final class MilitarySystem implements IGuiHandler {
         EntityRegistry.registerModEntity(EntityCivilian.class, "Civilian", 93, mod, 64, 3, true);
         cpw.mods.fml.common.registry.GameRegistry.registerWorldGenerator(new MilitarySites(), 15);
         MilitaryNetwork.init();
+        QuestOperations.register();
         MilitarySystem events = new MilitarySystem();
         NetworkRegistry.INSTANCE.registerGuiHandler(mod, events);
         MinecraftForge.EVENT_BUS.register(events);
@@ -170,6 +171,7 @@ public final class MilitarySystem implements IGuiHandler {
 
     @SubscribeEvent
     public void playerLogin(cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.player instanceof EntityPlayerMP) QuestPayments.recoverIntegratedInventory((EntityPlayerMP)event.player);
         if (event.player instanceof EntityPlayerMP) {
             FactionOffice.login((EntityPlayerMP)event.player);
             CampaignProgress.login((EntityPlayerMP)event.player);
@@ -236,7 +238,7 @@ public final class MilitarySystem implements IGuiHandler {
                 MilitaryNetwork.updateReputationHud(player, false);
                 MilitaryNetwork.updateSiegeHud(player);
             }
-            if ((now + player.getEntityId()) % 25 == 0) MilitaryNetwork.updateQuestMarkers(player);
+            if ((now + player.getEntityId()) % 25 == 0) MilitaryNetwork.updateQuestIndicators(player);
         }
         MilitaryEconomy economy = MilitaryEconomy.get();
         CampaignProgress.finishVehicleHits(now);

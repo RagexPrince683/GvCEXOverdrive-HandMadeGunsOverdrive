@@ -134,7 +134,12 @@ public final class MerchantScreen extends GuiContainer {
             cartTop = 0;
             feedback = "";
         } else if (pending == 0 && (button.id == 4 || button.id == 5)) {
-            int view = button.id == 4 ? MilitaryContainer.CONTRACTS : MilitaryContainer.RECRUIT;
+            if (button.id == 4) {
+                mc.thePlayer.closeScreen();
+                OperationJournal.open();
+                return;
+            }
+            int view = MilitaryContainer.RECRUIT;
             MilitaryScreen service = new MilitaryScreen(container);
             mc.displayGuiScreen(service);
             service.resumeService(snapshot, transaction, view);

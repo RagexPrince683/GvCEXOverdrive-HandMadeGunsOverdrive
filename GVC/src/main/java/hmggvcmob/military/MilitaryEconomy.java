@@ -812,13 +812,13 @@ public final class MilitaryEconomy extends WorldSavedData {
         boolean campaignLegacy;
         String equippedTitle = "";
         final Map<UUID, MilitaryGroups.Group> groups = new LinkedHashMap<>();
-        final Map<UUID, MilitaryQuests.Contract> contracts = new LinkedHashMap<>();
+        NBTTagList legacyContracts = new NBTTagList();
+        final java.util.Set<UUID> questPayments = new java.util.LinkedHashSet<>();
         final Map<String, Long> questCooldowns = new LinkedHashMap<>();
         final Map<UUID, String> discovered = new LinkedHashMap<>();
         final Map<String, Integer> finishedQuests = new LinkedHashMap<>(), defeated = new LinkedHashMap<>(),
                 captured = new LinkedHashMap<>(), neutralized = new LinkedHashMap<>();
         UUID lastVisited;
-        long questNotice;
 
         Account(UUID owner) {
             this.owner = owner;

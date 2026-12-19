@@ -5,7 +5,7 @@ GvCEX Overdrive maintains three companion mods for Minecraft 1.7.10. Handmade Gu
 | Project | Production JAR | Role and dependencies |
 | --- | --- | --- |
 | [Handmade Guns Overdrive](docs/hmg.md) | `HandmadeGunsOverdrive-*.jar` | Primary firearm mod. Runs independently on Forge. |
-| [GVCOverdrive](docs/gvc/README.md) | `GVCOverdrive-*.jar` | Infantry, factions, camps, raids, and squad orders. Requires HMG and provides both `GVCMob` and `GVCGuns`. |
+| [GVCOverdrive](docs/gvc/README.md) | `GVCOverdrive-*.jar` | Infantry, factions, camps, raids, and squad orders. Requires HMG and Universal Quest Engine and provides both `GVCMob` and `GVCGuns`. |
 | [GVC Dungeon Generator Base](docs/gvc/dungeon-generator.md) | `GVCDangeonsBase-*.jar` | Optional generator for compatible structure packs. Requires HMG and GVC. |
 
 ## Install
@@ -14,6 +14,8 @@ GvCEX Overdrive maintains three companion mods for Minecraft 1.7.10. Handmade Gu
 2. Put the HMG JAR in the instance's `mods/` directory. Add the GVC JAR for faction gameplay. Add Dungeon Generator Base only if you use a compatible structure pack.
 3. Use matching mod builds and gameplay packs on the client and dedicated server. Put HMG packs under `handmadeguns_Packs/` and dungeon packs under `GVCDungeons_Packs/` in the relevant instance.
 4. Launch once to generate configuration. HMG's maintained source builds include the official firearm packs and a vecmath fallback. Follow any additional asset instructions attached to the particular release you downloaded.
+
+Install UQE 1.0.1.1 alongside GVCOverdrive on the client and server. The UQE release and development archives are separate. See [Military management](docs/gvc/military.md#quest-data-and-build-dependency) for build and world upgrade details.
 
 Older GVC releases used `GVC-HD*.jar` or `GVC-Overdrive-*.jar`. Replace the older GVC JAR when upgrading to `GVCOverdrive-*.jar`.
 

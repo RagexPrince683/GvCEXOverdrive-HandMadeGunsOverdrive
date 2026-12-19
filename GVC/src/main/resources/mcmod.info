@@ -25,7 +25,8 @@
     ],
     "dependencies": [
       "GVCGuns",
-      "HandmadeGuns"
+      "HandmadeGuns",
+      "uqe"
     ]
   }
 ]

@@ -335,6 +335,8 @@ final class MilitaryCommerce {
         boolean equipment = purchases.keySet().stream().map(BUY::get).anyMatch(listing ->
                 "equipment".equals(listing.rule.category) || "firearms".equals(listing.rule.category));
         CampaignProgress.trade(player, buyTotal, sellTotal, equipment, account.currency);
+        if (!purchases.isEmpty() && player instanceof net.minecraft.entity.player.EntityPlayerMP)
+            QuestTraining.event((net.minecraft.entity.player.EntityPlayerMP)player, "trade");
         return "trade_complete";
     }
 

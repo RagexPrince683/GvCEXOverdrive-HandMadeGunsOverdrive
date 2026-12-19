@@ -126,6 +126,7 @@ public final class ArmyOrders {
             count += entry.getKey().size();
             economy.updateAssignment(entry.getValue());
         }
+        if (count > 0) QuestTraining.event(player, "order");
         feedback(player, order, count == 0 ? "no_squad" : "accepted", count, destination.point);
     }
 

@@ -288,8 +288,7 @@ final class FactionDissolution {
             if (!affected) account.factionNotice = "faction_application_closed";
         }
         boolean changed = (affected || applicant) | account.relations.keySet().removeIf(retired)
-                | account.notices.keySet().removeIf(retired) | account.noticeDetails.keySet().removeIf(retired)
-                | account.contracts.values().removeIf(contract -> retired.test(contract.faction) || retired.test(contract.targetFaction));
+                | account.notices.keySet().removeIf(retired) | account.noticeDetails.keySet().removeIf(retired);
         for (Map<String, ?> records : java.util.Arrays.asList(account.questCooldowns, account.finishedQuests,
                 account.defeated, account.captured, account.neutralized)) {
             changed |= records.keySet().removeIf(key -> retired.test(key.split("[:/]", 2)[0]));

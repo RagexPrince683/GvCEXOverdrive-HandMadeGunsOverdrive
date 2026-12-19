@@ -432,6 +432,7 @@ public final class TerritoryAtlasScreen extends GvcoDestinationScreen {
             drawBorders(view, history || political, subdivisions, history ? 0xBBC7B58E : 0xD7D8DFC8);
             if (footprints) drawBorders(AtlasLayers.Layer.LOCAL, true, false, 0xD7E9CE89);
             drawAnnotations(scale, level, view, history || political, subdivisions);
+            drawQuestDestinations();
             drawPlayer();
         } finally {
             GL11.glDisable(GL11.GL_SCISSOR_TEST);
@@ -611,6 +612,19 @@ public final class TerritoryAtlasScreen extends GvcoDestinationScreen {
                     && Math.abs(chartY(other.getInteger("Z") / (double)scale) - y) < clearance) return;
         }
         markers.add(site);
+    }
+
+    private void drawQuestDestinations() {
+        if (mc.thePlayer == null) return;
+        for (com.glowingfederal.uqe.api.QuestPresentationAPI.Destination destination : OperationJournal.destinations()) {
+            if (destination.dimension != mc.thePlayer.dimension) continue;
+            int x = mapX + (int)Math.round(mapSize / 2.0 + (destination.x - viewX) / blocksPerPixel());
+            int y = mapY + (int)Math.round(mapHeight / 2.0 + (destination.z - viewZ) / blocksPerPixel());
+            if (!insideChart(x, y)) continue;
+            drawRect(x - 5, y - 5, x + 6, y + 6, 0xEE1D241C);
+            drawRect(x - 3, y - 3, x + 4, y + 4, 0xFF000000 | destination.color);
+            drawRect(x - 1, y - 1, x + 2, y + 2, 0xFFF4F1E3);
+        }
     }
 
     private void drawPlayer() {

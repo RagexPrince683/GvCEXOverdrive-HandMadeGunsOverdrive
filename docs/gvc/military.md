@@ -1,9 +1,17 @@
 
 # Military management
 
-GVCOverdrive requires the matching Handmade Guns Overdrive build on both client and server. The military systems run on Forge 1.7.10 with Java 8. Optional content packs and mods can contribute firearms, food, or rewards through existing item registries and the GVCO API.
+GVCOverdrive requires the matching Handmade Guns Overdrive build and Universal Quest Engine 1.0.1.1 on both client and server. The military systems run on Forge 1.7.10 with Java 8. Optional content packs and mods can contribute firearms, food, or rewards through existing item registries and the GVCO API.
 
 For regional locations, trader commerce, and faction contracts, see [Factions and Survival](survival.md).
+
+## Quest data and build dependency
+
+Build the adjacent Universal Quest Engine checkout with its Forge 1.7.10 wrapper. GVCO compiles against the UQE development JAR and loads the separate remapped UQE archive in `mods`. Set `-PuqeDevJar=<path>` when the development archive is stored outside the adjacent checkout.
+
+UQE stores assignments in `<world>/data/uqe`. On the first login after upgrade, GVCO imports saved contracts with their existing IDs and objective progress. It retires the old records after UQE durably records the import. Back up both the UQE files and the world data together for a consistent rollback.
+
+GVCO settles contract payment through one retryable UQE reward. The server saves a player inventory checkpoint and its receipt together, then saves currency, standing, contract statistics and the payment receipt in the military account. After an interrupted settlement, UQE retries the same assignment ID. GVCO resumes from any recorded checkpoint. A missing prerequisite such as inventory capacity leaves the payment claim pending. The save filesystem must support atomic file replacement. For an integrated host, login reconciles a newer inventory receipt in `playerdata` if the host's copy in `level.dat` was saved earlier.
 
 ## Recruiting and commanding
 

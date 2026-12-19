@@ -189,7 +189,10 @@ public final class TerritoryAtlas extends Item {
         boolean refresh = openPage == -1 && result.isEmpty();
         if (refresh && now < account.nextAtlasRefresh) return;
         account.nextAtlasRefresh = now + 18;
-        if (openPage >= 0) center(player, null, null);
+        if (openPage >= 0) {
+            QuestTraining.event(player, "atlas");
+            center(player, null, null);
+        }
         NBTTagCompound packet = snapshot(player, account, true, account.chartX, account.chartZ);
         writeCatalogue(player, account, packet, focus, now);
         if (refresh && packet.equals(account.lastAtlas)) return;

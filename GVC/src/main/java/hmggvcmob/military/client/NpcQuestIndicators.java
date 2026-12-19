@@ -16,7 +16,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /** Viewer-specific quest offers and turn-ins from the authoritative server. */
-public final class QuestMarkers {
+public final class NpcQuestIndicators {
     private static final ResourceLocation TEXTURE = new ResourceLocation("gvcmob:textures/gui/quest_markers.png");
     private static WeakReference<World> world = new WeakReference<>(null);
     private static final Map<Integer, Integer> MARKERS = new HashMap<>();

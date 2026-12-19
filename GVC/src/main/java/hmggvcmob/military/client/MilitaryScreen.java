@@ -79,7 +79,6 @@ public final class MilitaryScreen extends GuiContainer {
     private boolean organization, allegianceView;
     private int serviceTab = MilitaryContainer.RECRUIT;
     private final net.minecraft.client.renderer.entity.RenderItem itemRender = new net.minecraft.client.renderer.entity.RenderItem();
-    private final QuestPanel journal = new QuestPanel();
     private int groupOffset, nameAction = -1, confirmation = -1;
     private int crewOffset;
     private String selectedGroup = "-";
@@ -159,7 +158,6 @@ public final class MilitaryScreen extends GuiContainer {
         transaction = sequence;
         priorRole = data.getString("Role");
         serviceTab = view;
-        if (questView()) journal.reconcile();
         request(MilitaryNetwork.TAB, serviceTab);
         if (hasList()) requestRoster();
         refreshControls();
@@ -175,10 +173,13 @@ public final class MilitaryScreen extends GuiContainer {
                 openMerchant();
                 return;
             }
-            if (!snapshot.getBoolean("CanRecruit") && snapshot.getBoolean("QuestsEnabled")) selectService(MilitaryContainer.CONTRACTS);
-            else refreshControls();
+            if (!snapshot.getBoolean("CanRecruit") && snapshot.getBoolean("QuestsEnabled")) {
+                mc.thePlayer.closeScreen();
+                OperationJournal.open();
+                return;
+            }
+            refreshControls();
         }
-        if (questView()) journal.reconcile();
         if (hasList() && data.getInteger("View") == (recruiting ? serviceTab : tab)) {
             if (restoreRoster) {
                 restoreRoster = false;
@@ -241,14 +242,10 @@ public final class MilitaryScreen extends GuiContainer {
                 left += 53;
             }
             if (snapshot.getBoolean("QuestsEnabled")) {
-                styled(74, left, 28, 49, 17, label("quests"), -1, serviceTab == MilitaryContainer.CONTRACTS);
+                styled(74, left, 28, 49, 17, label("quests"), -1, false);
                 left += 51;
             }
             if (snapshot.getBoolean("CanRecruit")) styled(73, left, 28, 58, 17, label("allegiance"), -1, allegianceView);
-            if (questView()) {
-                journal.controls();
-                return;
-            }
             if (allegianceView) control(61, 157, 199, 113, 20, label("pledge"));
             else control(20, 157, 199, 113, 20, label("hire"));
             return;
@@ -285,7 +282,7 @@ public final class MilitaryScreen extends GuiContainer {
         } else if (tab == SUPPLIES) {
             control(15, 17, 108, 56, 16, label("deposit_one"));
             control(16, 77, 108, 56, 16, label("full_stack"));
-        } else if (tab == JOURNAL) journal.controls();
+        }
     }
 
     private void groupControls() {
@@ -314,7 +311,7 @@ public final class MilitaryScreen extends GuiContainer {
 
     private void styled(int id, int x, int y, int width, int height, String title, int icon, boolean active) {
         buttonList.add(new DeskButton(id, guiLeft + x + (id >= 10 && id < 80 && id != 66
-                && (id < 70 || id > 74) && x >= 148 && !questView() ? rightShift() : 0),
+                && (id < 70 || id > 74) && x >= 148 ? rightShift() : 0),
                 guiTop + y + (id == 76 || id == 77 ? ySize - HEIGHT : 0), width, height, title, icon, active));
     }
 
@@ -342,13 +339,14 @@ public final class MilitaryScreen extends GuiContainer {
             GvcoMenuScreen.open();
             return;
         }
+        if (id == JOURNAL || recruiting && id == 74) {
+            mc.thePlayer.closeScreen();
+            OperationJournal.open();
+            return;
+        }
         if (recruiting && id >= 70 && id <= 74) {
             if (id == 71) openMerchant();
             else selectService(MilitaryContainer.RECRUIT + id - 70);
-            return;
-        }
-        if (questView() && id >= 90 && id <= 94) {
-            journal.action(id);
             return;
         }
         if (!recruiting && (id == VEHICLES || id <= JOURNAL)) {
@@ -554,17 +552,12 @@ public final class MilitaryScreen extends GuiContainer {
         if (pending == 0) mc.displayGuiScreen(new MerchantScreen(container, snapshot, transaction));
     }
 
-    private boolean questView() {
-        return recruiting ? serviceTab == MilitaryContainer.CONTRACTS : tab == JOURNAL;
-    }
-
     private void selectService(int service) {
         serviceTab = service;
         allegianceView = service == MilitaryContainer.ALLEGIANCE;
         confirmation = -1;
         feedback = "";
         request(MilitaryNetwork.TAB, service);
-        if (questView()) journal.reconcile();
         initGui();
     }
 
@@ -630,7 +623,6 @@ public final class MilitaryScreen extends GuiContainer {
         NBTTagCompound group = group(selectedGroup), pledge = faction(snapshot.getString("FactionId"));
         boolean custom = group != null && !"-".equals(selectedGroup);
         boolean ready = pending == 0;
-        if (questView()) journal.update();
         for (Object entry : buttonList) {
             GuiButton button = (GuiButton)entry;
             if (!(button instanceof DeskButton)) continue;
@@ -722,7 +714,6 @@ public final class MilitaryScreen extends GuiContainer {
 
     @Override protected void mouseClicked(int x, int y, int button) {
         int relativeX = x - guiLeft, relativeY = y - guiTop;
-        if (questView() && button == 0 && journal.click(relativeX, relativeY)) return;
         if (!recruiting && tab == PERSONNEL && organization && !dismissing && button == 0) {
             if (nameAction >= 0) groupName.mouseClicked(x, y, button);
             if (inside(relativeX - rightShift(), relativeY, 153, 65, 122, 39)) {
@@ -808,10 +799,6 @@ public final class MilitaryScreen extends GuiContainer {
     @Override protected void drawGuiContainerBackgroundLayer(float partialTicks, int mouseX, int mouseY) {
         FieldMenuStyle.frame(mc, guiLeft, guiTop, xSize, ySize, 27);
         if (hasList() || allegianceView) background(149 + rightShift(), LIST_Y, xSize - 10, ySize - 10, PANEL);
-        if (questView()) {
-            background(9, 66, 145, 223, PANEL);
-            background(149, 66, 278, 223, PANEL);
-        }
         if (!recruiting && (tab == TREASURY || tab == SUPPLIES)) {
             background(9, 51, 140 + rightShift(), 131, PANEL);
             background(149 + rightShift(), 51, xSize - 9, 131, PANEL);
@@ -840,7 +827,6 @@ public final class MilitaryScreen extends GuiContainer {
             String coins = label("trade_balance", number(snapshot.getLong("Currency")));
             title(coins, Math.max(174, xSize - 11 - fontRendererObj.getStringWidth(coins)), 11, 135, GOLD);
         }
-        if (questView()) journal.draw(x, y);
         else if (recruiting) roster(x, y);
         else if (tab == OVERVIEW) overview(x, y);
         else if (tab == PERSONNEL || tab == VEHICLES) roster(x, y);
@@ -1046,158 +1032,6 @@ public final class MilitaryScreen extends GuiContainer {
         if (row.hasKey("CustomName")) return row.getString("CustomName");
         ItemStack stack = ItemStack.loadItemStackFromNBT(row.getCompoundTag("Stack"));
         return stack == null ? "?" : stack.getDisplayName();
-    }
-
-    private final class QuestPanel {
-        private String selected = "";
-        private boolean accepted, confirming;
-        private int page;
-
-        NBTTagList rows() {
-            return snapshot.getTagList(recruiting && !accepted ? "QuestOffers" : "Contracts", 10);
-        }
-
-        NBTTagCompound current() { return findRow(rows(), selected); }
-
-        void reconcile() {
-            NBTTagList rows = rows();
-            page = Math.max(0, Math.min(page, (rows.tagCount() - 1) / 6));
-            if (current() == null) {
-                selected = rows.tagCount() == 0 ? "" : rows.getCompoundTagAt(page * 6).getString("Id");
-                confirming = false;
-            }
-        }
-
-        void controls() {
-            if (recruiting) {
-                styled(90, 11, 48, 62, 15, label("quest_offers"), -1, !accepted);
-                styled(91, 76, 48, 66, 15, label("quest_active"), -1, accepted);
-            }
-            control(92, 152, 204, 122, 18, label(recruiting && !accepted ? "quest_accept" : "quest_abandon"));
-            if (recruiting && accepted) control(93, 152, 183, 122, 17, label("quest_report"));
-            if (rows().tagCount() > 6) control(94, 11, 204, 130, 16, label("quest_more"));
-        }
-
-        void action(int id) {
-            if (id == 90 || id == 91 || id == 94) {
-                if (id == 94) page = (page + 1) % (Math.max(0, rows().tagCount() - 1) / 6 + 1);
-                else {
-                    accepted = id == 91;
-                    page = 0;
-                }
-                selected = "";
-                feedback = "";
-                reconcile();
-                refreshControls();
-                return;
-            }
-            if (current() == null) return;
-            if (id == 93) transact(MilitaryNetwork.QUEST, 1, selected);
-            else if (recruiting && !accepted) transact(MilitaryNetwork.QUEST, 0, selected);
-            else if (confirming) {
-                confirming = false;
-                transact(MilitaryNetwork.QUEST, 2, selected);
-            } else confirming = true;
-        }
-
-        void update() {
-            NBTTagCompound row = current();
-            for (Object entry : buttonList) {
-                GuiButton button = (GuiButton)entry;
-                if (button.id == 92) {
-                    button.enabled = pending == 0 && row != null && (!recruiting || accepted || !row.getBoolean("Invalid"));
-                    if (confirming) button.displayString = label("confirm_action");
-                } else if (button.id == 93) button.enabled = pending == 0 && row != null && row.getBoolean("TurnIn");
-            }
-        }
-
-        boolean click(int x, int y) {
-            if (!inside(x, y, 11, 77, 131, 120)) return false;
-            int i = page * 6 + (y - 77) / 20;
-            NBTTagList rows = rows();
-            if (i < rows.tagCount()) {
-                selected = rows.getCompoundTagAt(i).getString("Id");
-                confirming = false;
-                feedback = "";
-            }
-            return true;
-        }
-
-        void draw(int x, int y) {
-            NBTTagList rows = rows();
-            boolean offers = recruiting && !accepted;
-            title(label(offers ? "quest_available" : "quest_active_count", snapshot.getTagList("Contracts", 10).tagCount(),
-                    snapshot.getInteger("QuestLimit")), 11, 69, 129, MUTED);
-            if (rows.tagCount() == 0) {
-                wrapped(label(!snapshot.getBoolean("QuestsEnabled") ? "quest_disabled" : offers ? "quest_no_offers" : "quest_empty"),
-                        15, 88, 121, 4, MUTED);
-            }
-            for (int i = 0; i < 6 && page * 6 + i < rows.tagCount(); i++) {
-                int ry = 77 + i * 20;
-                NBTTagCompound row = rows.getCompoundTagAt(page * 6 + i);
-                drawRect(11, ry, 142, ry + 19, selected.equals(row.getString("Id")) ? PICKED : INSET);
-                title(questName(row), 14, ry + 2, 125, INK);
-                title(offers ? label("trade_balance", number(row.getLong("Reward"))) : questStatus(row), 14, ry + 10, 125, MUTED);
-            }
-            NBTTagCompound row = current();
-            if (row != null) {
-                title(questName(row), 153, 72, 120, INK);
-                title(row.getString("FactionName"), 153, 84, 120, GOLD);
-                wrapped(questObjective(row), 153, 96, 119, 3, INK);
-                int[] location = row.getIntArray("Location");
-                if (location.length == 3) title(label("quest_coordinates", location[0], location[2]), 153, 121, 120, MUTED);
-                title(offers ? questProvider(row) : questStatus(row), 153, 132, 120, row.getBoolean("Invalid") ? RED : MUTED);
-                title(label("quest_reward", number(row.getLong("Reward")), row.getInteger("ReputationReward")), 153, 143, 120, GOLD);
-                NBTTagList rewards = row.getTagList("RewardItems", 10);
-                for (int i = 0; i < rewards.tagCount(); i++) {
-                    NBTTagCompound reward = rewards.getCompoundTagAt(i);
-                    ItemStack stack = ItemStack.loadItemStackFromNBT(reward);
-                    if (stack == null) continue;
-                    NBTTagCompound icon = new NBTTagCompound();
-                    icon.setTag("Stack", reward);
-                    int position = 153 + i * 15;
-                    icon(icon, position, 155, .75F);
-                    if (inside(x, y, position, 155, 14, 14)) hint(label("quest_reward_item", reward.getInteger("RewardCount"), stack.getDisplayName()));
-                }
-                if (inside(x, y, 151, 70, 126, 84)) {
-                    ArrayList<String> lines = new ArrayList<>();
-                    lines.add(questName(row));
-                    lines.add(questProvider(row));
-                    lines.add(questObjective(row));
-                    if (location.length == 3) lines.add(label("quest_location", location[0], location[1], location[2], row.getInteger("Dimension")));
-                    if (row.getLong("Remaining") >= 0) lines.add(label("quest_remaining", (row.getLong("Remaining") + 1199) / 1200));
-                    hover = lines;
-                }
-            }
-            if (!feedback.isEmpty()) title(result(feedback), 11, 223, 262, feedbackColor());
-        }
-
-        String questStatus(NBTTagCompound row) {
-            return row.getBoolean("Invalid") ? label("quest_invalid") : row.getBoolean("Complete") ? label("quest_complete")
-                    : label("quest_progress", row.getInteger("Progress"), row.getInteger("Amount"));
-        }
-
-        String questProvider(NBTTagCompound row) {
-            String provider = row.getString("Provider");
-            return label("quest_provider", row.getBoolean("ProviderRole") ? label("role." + provider) : provider);
-        }
-
-        String questObjective(NBTTagCompound row) {
-            int amount = row.getInteger("Amount");
-            String type = row.getString("Type");
-            ItemStack item = ItemStack.loadItemStackFromNBT(row.getCompoundTag("Required"));
-            if (item != null) return label("quest_objective." + type, amount, item.getDisplayName());
-            if ("HOSTILES".equals(type)) return label("quest_objective.HOSTILES", amount);
-            if ("FACTION".equals(type)) return label("quest_objective.FACTION", amount, row.getString("TargetFactionName"));
-            if ("UNIT".equals(type)) return label("quest_objective.UNIT", amount,
-                    row.getString("Classification").replace('_', ' '), row.getString("TargetFactionName"));
-            return label("quest_objective." + type, label("site." + row.getString("TargetType")));
-        }
-
-        String questName(NBTTagCompound row) {
-            String id = row.getString("Definition"), text = label("quest_name." + id);
-            return text.startsWith("gvc.military.gui.") ? questObjective(row) : text;
-        }
     }
 
     private void organizationPanel(int x, int y) {
