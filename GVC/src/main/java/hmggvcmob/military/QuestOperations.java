@@ -50,8 +50,10 @@ final class QuestOperations {
             training.action = "gvco:introduction";
             training.actionLabel = "gvc.training.introduction";
             page.subtabs.put("training", training);
-            page.subtabs.put("progression", graphTab("progression"));
-            page.subtabs.put("achievements", graphTab("achievements"));
+            JournalAPI.Subpage achievements = new JournalAPI.Subpage("gvc.operations.tab.achievements", "uqe:graph");
+            achievements.presentation.theme = "field_board";
+            achievements.progression = "gvco:achievements";
+            page.subtabs.put("achievements", achievements);
             provider.presentation.questRenderer = "gvco:mission_row";
             provider.presentation.navigationRenderer = "gvco:navigation";
             String[] categories = {"campaign", "contracts", "recon", "logistics", "combat", "diplomacy", "training"};
@@ -70,20 +72,12 @@ final class QuestOperations {
             graph.border = 0x90636E5B;
             provider.themes.put("field_board", graph);
             api.journal().register(provider);
-            api.journal().registerProgression("gvco:progression", player -> MilitaryProgression.nodes(player, false));
-            api.journal().registerProgression("gvco:achievements", player -> MilitaryProgression.nodes(player, true));
+            api.journal().registerProgression("gvco:achievements", MilitaryProgression::nodes);
             api.registerCondition(ACCEPT, MilitaryQuests::acceptance);
             api.registerTrigger(EVENT, QuestOperations::match);
             api.registerReward(PAYMENT, new QuestPayments());
             api.listen(event -> lifecycle(api, event));
         });
-    }
-
-    private static JournalAPI.Subpage graphTab(String id) {
-        JournalAPI.Subpage tab = new JournalAPI.Subpage("gvc.operations.tab." + id, "uqe:graph");
-        tab.presentation.theme = "field_board";
-        tab.progression = "gvco:" + id;
-        return tab;
     }
 
     static String category(String id) { return "gvc.operations.category." + id; }
@@ -164,7 +158,7 @@ final class QuestOperations {
                 "expires", Long.toString(draft.expires), "replaceAfter", Long.toString(draft.reassignAt),
                 "cooldown", Integer.toString(draft.cooldown), "currency", Long.toString(draft.reward),
                 "reputation", Integer.toString(draft.reputation), "items", String.join(",", draft.rewardItems),
-                "originalIssuer", id(draft.issuer), "originalGiver", draft.provider);
+                "originalIssuer", id(draft.issuer), "originalGiver", draft.provider, "offerIssuer", id(draft.offerIssuer));
         data.putAll(QuestGivers.fields(draft));
         Occupation target = site(data);
         data.put("destination", target != null ? target.displayName() : draft.targetType);
@@ -422,8 +416,9 @@ final class QuestOperations {
         if (api == null || !MilitaryQuests.permits(player, npc)) return Collections.emptyList();
         QuestAPI.Player owner = Uqe.player(player);
         String issuer = id(MilitaryQuests.issuer(npc));
+        boolean offers = MilitaryQuests.offersAvailable(MilitaryEconomy.get().account(owner.id()), npc, MilitaryEconomy.now());
         return contracts(api, owner).stream()
-                .filter(view -> view.state == QuestView.State.AVAILABLE || active(view) || view.canClaim)
+                .filter(view -> offers && view.state == QuestView.State.AVAILABLE || active(view) || view.canClaim)
                 .filter(view -> issuer.equals(data(api, owner, view).get("issuer")))
                 .collect(Collectors.toList());
     }

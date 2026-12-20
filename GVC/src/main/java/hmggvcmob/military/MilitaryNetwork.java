@@ -221,7 +221,10 @@ public final class MilitaryNetwork {
                 if (page < 0 || player.openContainer == player.inventoryContainer) TerritoryAtlas.send(player, page, "");
             }
             if (player.openContainer == player.inventoryContainer) {
-                if (batch.introduction != null) QuestTraining.introduction(player);
+                if (batch.introduction != null) {
+                    if (batch.introduction.value == 0) QuestTraining.introduction(player);
+                    else QuestTraining.prompt(player, null);
+                }
                 if (batch.campaign != null) {
                     UUID id = player.getUniqueID();
                     long now = MilitaryEconomy.now();
@@ -300,7 +303,9 @@ public final class MilitaryNetwork {
         Pending(EntityPlayerMP sender) { this.sender = sender; }
 
         Pending enqueue(Request request) {
-            if (request.action == TRAINING_INTRO) introduction = request;
+            if (request.action == TRAINING_INTRO) {
+                if (introduction == null || request.value == 0) introduction = request;
+            }
             else if (request.action == CAMPAIGN) campaign = request;
             else if (request.action == FACTION_OVERVIEW) overview = request;
             else if (request.action == TITLES) titles = request;
@@ -334,6 +339,11 @@ public final class MilitaryNetwork {
     }
 
     static void open(EntityPlayerMP player) {
+        if (QuestTraining.prompt(player, () -> openManagement(player))) return;
+        openManagement(player);
+    }
+
+    private static void openManagement(EntityPlayerMP player) {
         QuestTraining.event(player, "manage");
         player.openGui(GVCMobPlus.INSTANCE, GUI, player.worldObj, -1, 0, 0);
     }
@@ -383,7 +393,8 @@ public final class MilitaryNetwork {
     public static final class RequestHandler implements IMessageHandler<Request, IMessage> {
         @Override public IMessage onMessage(Request request, MessageContext context) {
             if (request.action < OPEN || request.action > TRAINING_INTRO || request.preset.length() > 20000
-                    || request.action == TRAINING_INTRO && (request.window != TRAINING_INTRO_WINDOW || request.value != 0 || request.transaction != 0)
+                    || request.action == TRAINING_INTRO && (request.window != TRAINING_INTRO_WINDOW
+                    || request.value < 0 || request.value > 1 || request.transaction != 0)
                     || request.action == CAMPAIGN && (request.window != CAMPAIGN_WINDOW || request.transaction != 0)
                     || request.action == FACTION_OVERVIEW && (request.window != FACTION_OVERVIEW_WINDOW
                         || !request.preset.isEmpty() && !MilitaryRelations.validId(request.preset))

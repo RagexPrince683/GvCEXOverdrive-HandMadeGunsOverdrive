@@ -21,7 +21,6 @@ import hmggvcmob.military.MilitaryNetwork;
 import hmggvcmob.military.client.MilitaryFieldManual;
 import hmggvcmob.military.client.MilitaryScreen;
 import hmggvcmob.military.client.MerchantScreen;
-import hmggvcmob.military.client.AchievementsScreen;
 import hmggvcmob.military.client.CampaignToast;
 import hmggvcmob.military.client.RenderMilitaryUnit;
 import net.minecraft.entity.player.EntityPlayer;
@@ -75,10 +74,6 @@ public class ClientProxyGVCM extends CommonSideProxyGVCM {
             Minecraft client = Minecraft.getMinecraft();
             if (window == MilitaryNetwork.TITLES_WINDOW) {
                 hmggvcmob.military.client.TitlesScreen.receive(client, snapshot);
-                return;
-            }
-            if (window == MilitaryNetwork.CAMPAIGN_WINDOW) {
-                AchievementsScreen.receive(client, snapshot);
                 return;
             }
             if (window == MilitaryNetwork.CAMPAIGN_TOAST_WINDOW) {

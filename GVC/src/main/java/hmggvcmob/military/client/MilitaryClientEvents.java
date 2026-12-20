@@ -15,6 +15,7 @@ import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraftforge.client.event.GuiScreenEvent;
+import net.minecraftforge.client.event.GuiOpenEvent;
 import net.minecraftforge.common.MinecraftForge;
 import org.lwjgl.input.Keyboard;
 
@@ -55,6 +56,15 @@ public final class MilitaryClientEvents {
         else if (military.isPressed()) GvcoMenuScreen.openMilitary();
         else if (office.isPressed()) GvcoMenuScreen.openOffice();
         else if (training.isPressed()) OperationJournal.training();
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void gameplayMenu(GuiOpenEvent event) {
+        if (Minecraft.getMinecraft().thePlayer == null || event.gui == null) return;
+        if (event.gui instanceof GvcoMenuScreen || event.gui instanceof GvcoDestinationScreen
+                || event.gui instanceof ArmyCommandScreen || MilitaryFieldManual.isOpen(event.gui)) {
+            OperationJournal.promptIntroduction();
+        }
     }
 
     static String trainingKey() { return path(INSTANCE.training, "gvc.training.path"); }

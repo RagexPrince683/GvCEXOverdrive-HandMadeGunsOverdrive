@@ -147,6 +147,34 @@ public final class MilitarySystem implements IGuiHandler {
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void npcIntroduction(net.minecraftforge.event.entity.player.EntityInteractEvent event) {
+        if (!(event.entityPlayer instanceof EntityPlayerMP) || !onServerThread()
+                || !(event.target instanceof net.minecraft.entity.EntityLiving)) return;
+        String type = event.target.getClass().getName();
+        if (!type.startsWith("hmggvcmob.") && !type.startsWith("hmggvcutil.")) return;
+        EntityPlayerMP player = (EntityPlayerMP)event.entityPlayer;
+        if (QuestTraining.prompt(player, () -> {
+            if (event.target.worldObj == player.worldObj && event.target.isEntityAlive()
+                    && player.worldObj.getEntityByID(event.target.getEntityId()) == event.target
+                    && player.getDistanceSqToEntity(event.target) <= 36) player.interactWith(event.target);
+        })) event.setCanceled(true);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void itemIntroduction(net.minecraftforge.event.entity.player.PlayerInteractEvent event) {
+        if (!(event.entityPlayer instanceof EntityPlayerMP) || !onServerThread()
+                || event.action == net.minecraftforge.event.entity.player.PlayerInteractEvent.Action.LEFT_CLICK_BLOCK
+                || event.useItem == cpw.mods.fml.common.eventhandler.Event.Result.DENY) return;
+        net.minecraft.item.ItemStack stack = event.entityPlayer.getHeldItem();
+        if (stack == null || stack.getItem() instanceof TerritoryAtlas) return;
+        cpw.mods.fml.common.registry.GameRegistry.UniqueIdentifier id =
+                cpw.mods.fml.common.registry.GameRegistry.findUniqueIdentifierFor(stack.getItem());
+        if (id != null && ("GVCMob".equals(id.modId) || "GVCGuns".equals(id.modId))) {
+            QuestTraining.prompt((EntityPlayerMP)event.entityPlayer, null);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public void militaryEntityJoined(net.minecraftforge.event.entity.EntityJoinWorldEvent event) {
         if (event.world.isRemote || !onServerThread()) return;
         if (event.entity instanceof EntityMilitaryUnit && net.minecraftforge.common.DimensionManager.getWorld(0) != null

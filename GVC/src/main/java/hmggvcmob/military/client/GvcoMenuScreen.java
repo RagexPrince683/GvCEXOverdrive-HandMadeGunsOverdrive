@@ -26,7 +26,7 @@ public final class GvcoMenuScreen extends GuiScreen {
         SETTLEMENTS("settlements", 3, () -> TerritoryAtlasScreen.open(TerritoryAtlas.SETTLEMENTS_PAGE)),
         OFFICE("office", 4, GvcoMenuScreen::openOffice),
         TITLES("titles", 5, TitlesScreen::open),
-        ACHIEVEMENTS("achievements", -1, AchievementsScreen::open),
+        ACHIEVEMENTS("achievements", -1, () -> OperationJournal.open("achievements")),
         OPERATIONS("operations", 0, OperationJournal::open),
         SETTINGS("settings", 6, HudSettingsScreen::open),
         MANUAL("manual", 7, () -> MilitaryFieldManual.open(Minecraft.getMinecraft()));

@@ -815,6 +815,7 @@ public final class MilitaryEconomy extends WorldSavedData {
         final Map<String, Integer> relations = new HashMap<>();
         final Map<String, AlignmentTitles.EarnedFaction> earnedTitles = new LinkedHashMap<>();
         int trainingIntro;
+        UUID trainingScene;
         final java.util.Set<String> trainingFacts = new java.util.LinkedHashSet<>();
         final CampaignAchievements.Ledger campaign = new CampaignAchievements.Ledger();
         int highestRecruitmentTier;
@@ -824,6 +825,7 @@ public final class MilitaryEconomy extends WorldSavedData {
         NBTTagList legacyContracts = new NBTTagList();
         final java.util.Set<UUID> questPayments = new java.util.LinkedHashSet<>();
         final Map<String, Long> questCooldowns = new LinkedHashMap<>();
+        final Map<UUID, Long> giverOfferCooldowns = new LinkedHashMap<>();
         final Map<UUID, String> discovered = new LinkedHashMap<>();
         final Map<String, Integer> finishedQuests = new LinkedHashMap<>(), defeated = new LinkedHashMap<>(),
                 captured = new LinkedHashMap<>(), neutralized = new LinkedHashMap<>();

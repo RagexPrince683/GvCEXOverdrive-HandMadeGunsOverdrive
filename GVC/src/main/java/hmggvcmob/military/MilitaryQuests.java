@@ -124,6 +124,35 @@ final class MilitaryQuests {
 
     static boolean providersEnabled() { return settings.enabled; }
 
+    private static UUID offerIssuer(Entity provider) {
+        if (provider instanceof EntityCivilian) {
+            EntityCivilian civilian = (EntityCivilian)provider;
+            if (civilian.settlement() != null && civilian.slot() >= 0) {
+                return UUID.nameUUIDFromBytes((civilian.settlement() + "/civilian/" + civilian.slot())
+                        .getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        return issuer(provider);
+    }
+
+    static boolean offersAvailable(MilitaryEconomy.Account account, Entity provider, long now) {
+        return settings.giverOfferCooldownTicks <= 0 || account.giverOfferCooldowns.getOrDefault(offerIssuer(provider), 0L) <= now;
+    }
+
+    static void completed(EntityPlayerMP player, MilitaryEconomy.Account account, Map<String, String> data) {
+        long now = MilitaryEconomy.now();
+        account.giverOfferCooldowns.values().removeIf(until -> until <= now);
+        if (settings.giverOfferCooldownTicks <= 0) return;
+        UUID giver = QuestOperations.uuid(data, "offerIssuer");
+        if (giver == null) {
+            giver = QuestOperations.uuid(data, "originalIssuer");
+            if (giver == null) giver = QuestOperations.uuid(data, "issuer");
+            Entity nearby = giver == null ? null : QuestOperations.nearProvider(player, giver.toString());
+            if (nearby != null) giver = offerIssuer(nearby);
+        }
+        if (giver != null) account.giverOfferCooldowns.put(giver, now + settings.giverOfferCooldownTicks);
+    }
+
     static boolean open(Entity provider, EntityPlayer player) {
         if (!(player instanceof EntityPlayerMP) || !permits(player, provider)) return false;
         EntityPlayerMP owner = (EntityPlayerMP)player;
@@ -143,15 +172,17 @@ final class MilitaryQuests {
         Map<String, String> data = quest.data();
         Definition definition = DEFINITIONS.get(data.get("definition"));
         Entity provider = QuestOperations.nearProvider(player, data.get("issuer"));
-        return definition != null && permits(player, provider)
+        long now = MilitaryEconomy.now();
+        return definition != null && permits(player, provider) && offersAvailable(account, provider, now)
                 && faction(provider).equals(data.get("faction"))
                 && QuestOperations.activeCount(player) < settings.maxActive
-                && eligible(account, provider, definition, MilitaryEconomy.now(), quest.instance())
+                && eligible(account, provider, definition, now, quest.instance())
                 && QuestOperations.failure(player, data, false) == null;
     }
 
     private static Contract selectOffer(EntityPlayer player, Entity provider, MilitaryEconomy.Account account, long now) {
-        if (QuestOperations.activeCount(player) >= settings.maxActive || DEFINITIONS.isEmpty()) return null;
+        if (DEFINITIONS.isEmpty() || !offersAvailable(account, provider, now)
+                || QuestOperations.activeCount(player) >= settings.maxActive) return null;
         UUID key = issuer(provider);
         if (QuestOperations.hasIssuer(player, key)) return null;
         int cycle = (int)(now / (24000L * settings.offerRefreshDays));
@@ -263,6 +294,7 @@ final class MilitaryQuests {
 
         quest.provider = providerName(provider);
         quest.issuer = issuer(provider);
+        quest.offerIssuer = offerIssuer(provider);
         QuestOperations.identify(provider, quest);
         quest.retention = definition.retention;
         quest.amount = definition.amount;
@@ -443,6 +475,10 @@ final class MilitaryQuests {
         for (Map.Entry<String, Long> value : account.questCooldowns.entrySet()) cooldowns.setLong(value.getKey(), value.getValue());
         for (Map.Entry<UUID, String> value : account.discovered.entrySet()) sites.setString(value.getKey().toString(), value.getValue());
         tag.setTag("QuestCooldowns", cooldowns);
+        NBTTagCompound givers = new NBTTagCompound();
+        for (Map.Entry<UUID, Long> value : account.giverOfferCooldowns.entrySet())
+            givers.setLong(value.getKey().toString(), value.getValue());
+        tag.setTag("GiverOfferCooldowns", givers);
         tag.setTag("DiscoveredSites", sites);
         writeCounts(tag, "FinishedContracts", account.finishedQuests);
         writeCounts(tag, "DefeatedPersonnel", account.defeated);
@@ -461,6 +497,11 @@ final class MilitaryQuests {
         for (Object key : cooldowns.func_150296_c()) {
             String id = (String)key;
             if (id.length() <= 97 && account.questCooldowns.size() < 512) account.questCooldowns.put(id, cooldowns.getLong(id));
+        }
+        NBTTagCompound givers = tag.getCompoundTag("GiverOfferCooldowns");
+        for (Object key : givers.func_150296_c()) {
+            UUID giver = MilitaryEconomy.parseUuid((String)key);
+            if (giver != null) account.giverOfferCooldowns.put(giver, givers.getLong((String)key));
         }
         for (Object key : sites.func_150296_c()) {
             String id = (String)key;
@@ -495,7 +536,7 @@ final class MilitaryQuests {
         final UUID id;
         final Type type;
         final String definition, faction;
-        UUID site, issuer;
+        UUID site, issuer, offerIssuer;
         String provider = "", targetFaction = "", classification = "", targetType = "", item = "";
         String[] rewardItems = {};
         boolean providerRole;
@@ -557,6 +598,7 @@ final class MilitaryQuests {
         boolean enabled = true, notifications = true, tutorials = true, markers = true;
 
         int maxActive = 4, discoveryRadius = 28, searchRadius = 384, offerRefreshDays = 3, providerRecoveryTicks = 1200;
+        int giverOfferCooldownTicks = 24000;
         Integer providerPercent;
         Map<String, Integer> roleProviderPercent = new LinkedHashMap<>();
         Definition[] definitions = {};

@@ -1,5 +1,11 @@
 # Changelog
 
+2026-12-19 19:16 — Streamline GVCO training and operations
+
+- Prompt the training introduction on a player's first GVCO interaction and resume the original screen or NPC interaction after the choice.
+- Combine campaign milestones and achievements in one connected graph. Move achievement notification settings to HUD Settings.
+- Pause new assignments from the same quest giver after completion for one configurable Minecraft day by default.
+
 2026-11-25 15:21 — Restore GVC infantry builds and gameplay
 
 - Build and reobfuscate HMG, GVC and the optional Dungeon Generator Base separately on Java 8. Package HMG's vecmath fallback with Gradle's native JAR task and scope build numbering to HMG releases.

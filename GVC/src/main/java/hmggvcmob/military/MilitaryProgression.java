@@ -4,28 +4,21 @@ import com.glowingfederal.uqe.api.*;
 import java.util.*;
 
 final class MilitaryProgression {
-    private static final Set<String> GUIDE = new HashSet<>(Arrays.asList(
-            "first_soldier", "first_squad", "first_officer", "several_squads", "standing_force",
-            "trained_recruitment", "veteran_recruitment", "elite_recruitment", "highest_recruitment",
-            "first_trade", "equipment", "treasury", "revenue", "sustainable_force",
-            "positive_standing", "high_alignment", "pledge", "independent_holding", "faction_founder", "patron_capture",
-            "first_capture", "captured_base", "captured_hub", "regional_control", "regional_power", "territorial_power"));
-
     private MilitaryProgression() {}
 
-    static List<Progression.Node> nodes(QuestAPI.Player owner, boolean all) {
+    static List<Progression.Node> nodes(QuestAPI.Player owner) {
         MilitaryEconomy.Account account = MilitaryEconomy.get().findAccount(owner.id());
         List<Progression.Node> nodes = new ArrayList<>();
         for (CampaignAchievements.Definition definition : CampaignAchievements.all()) {
             boolean completed = account != null && account.campaign.complete(definition.id);
-            if (definition.hidden && !completed || !all && !GUIDE.contains(definition.id)) continue;
+            if (definition.hidden && !completed) continue;
             Progression.Node node = new Progression.Node();
             node.id = "gvco:" + definition.id;
             String key = "gvc.campaign.achievement." + definition.id;
             node.title = key + ".name";
-            node.category = "gvc.campaign.category." + (all ? definition.category : branch(definition));
+            node.category = "gvc.campaign.category." + category(definition);
             node.description = key + ".description";
-            if (definition.prerequisite != null && (all || GUIDE.contains(definition.prerequisite)))
+            if (definition.prerequisite != null)
                 node.prerequisites.add("gvco:" + definition.prerequisite);
             node.progress = account == null ? 0 : account.campaign.progress(definition);
             node.goal = definition.goal;
@@ -39,11 +32,10 @@ final class MilitaryProgression {
         return nodes;
     }
 
-    private static String branch(CampaignAchievements.Definition definition) {
+    private static String category(CampaignAchievements.Definition definition) {
         switch (definition.id) {
-            case "first_squad": case "first_officer": case "several_squads": case "standing_force": return "command";
-            case "faction_founder": case "independent_holding": case "regional_control": case "regional_power":
-            case "territorial_power": return "administration";
+            case "first_squad": case "first_officer": case "several_squads": case "standing_force":
+            case "large_force": case "first_crew": return "command";
             default: return definition.category;
         }
     }

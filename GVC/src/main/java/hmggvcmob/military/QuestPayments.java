@@ -51,6 +51,7 @@ final class QuestPayments implements QuestAPI.RetryableReward {
                 MilitaryQuests.increment(account.finishedQuests, data.get("contract"));
                 MilitaryReputation.adjust(account, data.get("faction"), number(data, "reputation"));
                 cooldown(account, data);
+                MilitaryQuests.completed(player, account, data);
                 account.questPayments.add(receipt);
                 economy.changed(account);
             }

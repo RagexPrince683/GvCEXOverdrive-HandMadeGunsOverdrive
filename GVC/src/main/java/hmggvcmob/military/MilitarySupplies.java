@@ -132,6 +132,7 @@ public final class MilitarySupplies {
             economy.changed(account);
             MilitaryNetwork.updateResources(player, false);
             player.addChatComponentMessage(new ChatComponentTranslation("gvc.currency.deposited", total, account.currency));
+            QuestTraining.prompt(player, null);
         }
     }
 

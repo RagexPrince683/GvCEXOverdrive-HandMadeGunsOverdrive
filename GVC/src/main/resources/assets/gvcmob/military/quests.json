@@ -8,6 +8,7 @@
   "discoveryRadius": 28,
   "searchRadius": 384,
   "offerRefreshDays": 3,
+  "giverOfferCooldownTicks": 24000,
   "roleProviderPercent": {},
   "definitions": [
     {

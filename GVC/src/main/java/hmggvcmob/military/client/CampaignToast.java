@@ -71,7 +71,6 @@ public final class CampaignToast {
         if (client.thePlayer == null || client.thePlayer.dimension != data.getInteger("Dimension")) return;
         CampaignAchievements.Definition definition = CampaignAchievements.get(data.getString("Id"));
         if (definition == null) return;
-        AchievementsScreen.earned(client);
         CampaignToast toast = INSTANCE;
         toast.switchWorld(client.theWorld);
         if (!toast.visible || definition == toast.current || toast.queue.contains(definition)) return;

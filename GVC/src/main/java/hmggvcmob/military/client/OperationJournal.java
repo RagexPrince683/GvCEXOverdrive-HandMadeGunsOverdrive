@@ -19,6 +19,7 @@ public final class OperationJournal {
     }
 
     public static void register() {
+        QuestPresentationAPI.registerProviderOpen("gvco:operations", OperationJournal::promptIntroduction);
         QuestPresentationAPI.registerPageAction("gvco:introduction", () -> hmggvcmob.military.MilitaryNetwork.request(
                 hmggvcmob.military.MilitaryNetwork.TRAINING_INTRO_WINDOW, hmggvcmob.military.MilitaryNetwork.TRAINING_INTRO, 0));
         QuestPresentationAPI.reserveHud("gvco:standing", MilitaryReputationHud::questReservations);
@@ -88,6 +89,11 @@ public final class OperationJournal {
                         0xFF000000 | (quest.tracked ? frame.style().accent : frame.style().success));
             }
         });
+    }
+
+    static void promptIntroduction() {
+        hmggvcmob.military.MilitaryNetwork.request(hmggvcmob.military.MilitaryNetwork.TRAINING_INTRO_WINDOW,
+                hmggvcmob.military.MilitaryNetwork.TRAINING_INTRO, 1);
     }
 
     static java.util.Collection<Bounds> weaponHud(int width, int height) {

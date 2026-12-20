@@ -6,13 +6,13 @@ import com.glowingfederal.uqe.api.QuestDefinition.Objective;
 import hmggvcmob.world.WorldSavedData_Flag;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.MathHelper;
 
 import java.util.*;
 
 final class QuestTraining {
     private static final String PATH = "gvco:training/campaign/";
+    private static final int STARTED = 2, SKIPPED = 3, PRESENTED = 4;
 
     private enum Chapter {
         ORIENTATION("atlas", "training_visit"),
@@ -38,13 +38,7 @@ final class QuestTraining {
         if (!enabled() || player == null) return;
         MilitaryEconomy economy = MilitaryEconomy.get();
         MilitaryEconomy.Account account = economy.account(owner.id());
-        if (account.trainingIntro == 0) {
-            account.trainingIntro = 1;
-            economy.changed(account);
-            player.addChatComponentMessage(new ChatComponentTranslation("gvc.training.prompt"));
-            QuestDialogueAPI.notice(player, "gvc.training.prompt_short#gvco:training_key");
-        }
-        if (account.trainingIntro != 2) return;
+        if (account.trainingIntro != STARTED) return;
         infer(player, account);
         List<QuestView> journal = api.journal(owner);
         for (Chapter chapter : Chapter.values()) {
@@ -97,8 +91,27 @@ final class QuestTraining {
     }
 
     static void introduction(EntityPlayerMP player) {
-        if (!enabled() || QuestOperations.api(player) == null) return;
+        introduction(player, false, null);
+    }
+
+    /** Returns true while the first interaction is deferred behind the introduction. */
+    static boolean prompt(EntityPlayerMP player, Runnable resume) {
+        return introduction(player, true, resume);
+    }
+
+    private static boolean introduction(EntityPlayerMP player, boolean automatic, Runnable resume) {
+        if (!enabled() || !player.isEntityAlive() || QuestOperations.api(player) == null) return false;
+        MilitaryEconomy economy = MilitaryEconomy.get();
+        MilitaryEconomy.Account account = economy.account(player.getUniqueID());
+        if (QuestDialogueAPI.isOpen(player, account.trainingScene)) return true;
+        // State 1 was the old HUD hint. Those players can still receive the first interaction prompt.
+        if (account.trainingIntro < STARTED) {
+            account.trainingIntro = PRESENTED;
+            economy.changed(account);
+        } else if (automatic) return false;
         QuestDialogueAPI.Scene scene = new QuestDialogueAPI.Scene();
+        scene.restoreScreen = true;
+        if (automatic) scene.dismissOption = 1;
         scene.title = "gvc.training.introduction";
         scene.subtitle = "gvc.training.campaign";
         scene.text = "gvc.training.welcome";
@@ -107,13 +120,15 @@ final class QuestTraining {
         scene.options.add("gvc.training.begin");
         scene.options.add("gvc.training.skip_intro");
         QuestDialogueAPI.open(player, scene, index -> {
-            MilitaryEconomy economy = MilitaryEconomy.get();
-            MilitaryEconomy.Account account = economy.account(player.getUniqueID());
-            if (index == 0 || account.trainingIntro != 2) account.trainingIntro = index == 0 ? 2 : 3;
+            account.trainingScene = null;
+            if (index == 0 || account.trainingIntro != STARTED) account.trainingIntro = index == 0 ? STARTED : SKIPPED;
             economy.changed(account);
             QuestDialogueAPI.dismiss(player);
             if (index == 0) QuestDialogueAPI.notice(player, "gvc.training.started");
+            if (resume != null) resume.run();
         });
+        account.trainingScene = scene.token;
+        return true;
     }
 
     static void npc(EntityPlayerMP player, Entity npc) {

@@ -6,9 +6,10 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.util.MathHelper;
 
 public final class HudSettingsScreen extends GvcoDestinationScreen {
-    private static final int TOP = 96, BOTTOM = 7;
+    private static final int TOP = 118, BOTTOM = 7;
     private final ResourceHud hud = ResourceHud.INSTANCE;
     private FieldMenuStyle.Button treasury, rations, visibility;
+    private FieldMenuStyle.Button toasts, toastSound;
     private int edit = ResourceHud.TREASURY;
     private int left, panelWidth;
     private int grabX, grabY;
@@ -33,6 +34,8 @@ public final class HudSettingsScreen extends GvcoDestinationScreen {
         button(7, middle - 26, 53, 20, "+");
         button(8, middle + 6, 53, 20, "-");
         button(9, left + panelWidth - 26, 53, 20, "+");
+        toasts = button(10, left + 6, 92, (panelWidth - 16) / 2, "gvc.campaign.toasts_on");
+        toastSound = button(11, middle + 2, 92, (panelWidth - 16) / 2, "gvc.campaign.sound_on");
         updateButtons();
     }
 
@@ -46,6 +49,9 @@ public final class HudSettingsScreen extends GvcoDestinationScreen {
         treasury.selected = edit == ResourceHud.TREASURY;
         rations.selected = edit == ResourceHud.RATIONS;
         visibility.displayString = I18n.format(hud.elements[edit].visible ? "gvc.hud.visible" : "gvc.hud.hidden");
+        toasts.displayString = I18n.format(CampaignToast.visible() ? "gvc.campaign.toasts_on" : "gvc.campaign.toasts_off");
+        toastSound.displayString = I18n.format(CampaignToast.sound() ? "gvc.campaign.sound_on" : "gvc.campaign.sound_off");
+        toastSound.enabled = CampaignToast.visible();
     }
 
     @Override protected void actionPerformed(GuiButton button) {
@@ -60,6 +66,8 @@ public final class HudSettingsScreen extends GvcoDestinationScreen {
             case 7: element.scale = MathHelper.clamp_float(element.scale + .1F, .65F, 2F); break;
             case 8: element.opacity = MathHelper.clamp_float(element.opacity - .1F, .2F, 1F); break;
             case 9: element.opacity = MathHelper.clamp_float(element.opacity + .1F, .2F, 1F); break;
+            case 10: CampaignToast.toggleVisible(); updateButtons(); return;
+            case 11: CampaignToast.toggleSound(); updateButtons(); return;
             default: super.actionPerformed(button); return;
         }
         updateButtons();
@@ -68,7 +76,7 @@ public final class HudSettingsScreen extends GvcoDestinationScreen {
 
     @Override public void drawScreen(int x, int y, float partialTicks) {
         drawDefaultBackground();
-        FieldMenuStyle.frame(mc, left, 5, panelWidth, 85, 23);
+        FieldMenuStyle.frame(mc, left, 5, panelWidth, 107, 23);
         int headingX = left + 59;
         String heading = I18n.format("gvc.hud.settings");
         fontRendererObj.drawStringWithShadow(fontRendererObj.trimStringToWidth(heading, panelWidth - 158),
