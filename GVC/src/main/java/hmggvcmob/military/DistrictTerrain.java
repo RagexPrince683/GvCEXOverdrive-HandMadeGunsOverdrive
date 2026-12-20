@@ -464,7 +464,12 @@ final class DistrictTerrain {
                     HELIPAD, 0, 0, 0, true, false));
         }
         int towerX = runway ? 13 : 10;
-        if (w >= 43) a.pieces.add(new Piece(Use.BUILDING, new Box(towerX, z + 2, 9, 9), CONTROL_TOWER, 0, 0, 0, false, false));
+        if (w >= 43) {
+            if (runway && plan.version >= DistrictPlan.REFINED_ARCHITECTURE) {
+                a.pieces.add(new Piece(Use.BUILDING, new Box(towerX, z + 16, 9, 11), CONTROL_TOWER, 3, 0, 0, false, false));
+                DistrictPlanner.addSurface(a, Use.TAXIWAY, 8, z + 19, towerX - 8, 5, false);
+            } else a.pieces.add(new Piece(Use.BUILDING, new Box(towerX, z + 2, 9, 9), CONTROL_TOWER, 0, 0, 0, false, false));
+        }
         return true;
     }
 
@@ -539,8 +544,10 @@ final class DistrictTerrain {
         int start = area.box.z;
         int bestCost = Integer.MAX_VALUE;
         Piece bestApproach = null, bestConnector = null, bestQuay = null, bestBerth = null;
+        int[] approaches = plan.version >= DistrictPlan.REFINED_ARCHITECTURE
+                ? new int[]{0, -4, 4, -8, 8, -12, 12, -16, 16} : new int[]{0, -4, 4, -8, 8};
         for (int v = start + 5; v + length + 3 < area.box.endZ(); v++) {
-            for (int u : new int[]{0, -4, 4, -8, 8}) {
+            for (int u : approaches) {
                 if (u - 6 < area.box.x || u + 8 >= area.box.endX()) continue;
                 int first = plan.terrain(u, v);
                 if (water(first) == 0) continue;
@@ -562,6 +569,7 @@ final class DistrictTerrain {
                 while (right < Math.min(area.box.endX() - 1, u + 19) && engineeredQuayEdge(plan, right + 1, v, deck)) right++;
                 if (right - left < 7) continue;
                 int score = 2 * cut + 3 * dredge + Math.abs(u) * 3 + v - start;
+                if (plan.version >= DistrictPlan.REFINED_ARCHITECTURE) score -= Math.min(20, right - left);
                 if (score >= bestCost) continue;
                 bestCost = score;
                 bestApproach = approach; bestConnector = connector;
@@ -583,12 +591,14 @@ final class DistrictTerrain {
         if (dredgeCost(plan, bestBerth.box, bestBerth.elevation, depth) > 0) area.reason = "carved berth and retained shore approach";
         else area.reason = "surveyed berth and retained shore approach";
         if (v - start >= 15 && bestQuay.box.x + 9 <= u - 2) {
-            Family facility = industrial ? WAREHOUSE : plan.requested == COASTAL_TOWN ? CAFE : WATERFRONT_MARKET;
+            Family facility = industrial ? WAREHOUSE : plan.corporate() ? QUARTERMASTER
+                    : plan.requested == COASTAL_TOWN ? CAFE : WATERFRONT_MARKET;
             area.pieces.add(new Piece(Use.BUILDING, new Box(bestQuay.box.x, v - 13, u - 2 - bestQuay.box.x, 11),
                     facility, 1, 0, 0, false, false));
         }
         if (v - start >= 19 && bestQuay.box.endX() - u >= 12) {
-            Family facility = plan.requested == COASTAL_CITY || plan.requested == COASTAL_TOWN ? COASTAL_HOTEL : BOATHOUSE;
+            Family facility = plan.corporate() ? TRANSPORT_DEPOT
+                    : plan.requested == COASTAL_CITY || plan.requested == COASTAL_TOWN ? COASTAL_HOTEL : BOATHOUSE;
             area.pieces.add(new Piece(Use.BUILDING, new Box(u + 3, v - 16, bestQuay.box.endX() - u - 3, 13),
                     facility, 3, 1, 1, false, false));
         }

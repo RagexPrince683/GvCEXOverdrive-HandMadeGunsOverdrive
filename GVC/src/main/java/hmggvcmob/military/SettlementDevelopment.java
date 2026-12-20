@@ -15,8 +15,9 @@ import static hmggvcmob.military.ModularBuildings.Family;
 final class SettlementDevelopment {
     enum Zone { FRONTIER, TRANSITION, INTERIOR, HEARTLAND }
     enum District { CIVIC, MARKET, ROWS, COURTS, GARDENS, CAMPUS, WORKS, FREIGHT, FARMS,
-        ADMIN, BARRACKS, MOTOR, AIR, WATER, COMMON, FORT }
-    enum Grammar { BRICK, BOARD, TIMBER, IMPERIAL, SHADE, GALLERY, REGIONAL, FRAME, BASTION }
+        ADMIN, BARRACKS, MOTOR, AIR, WATER, COMMON, FORT, BUSINESS, SUBURB, TRANSPORT }
+    enum Grammar { BRICK, BOARD, TIMBER, IMPERIAL, SHADE, GALLERY, REGIONAL, FRAME, BASTION,
+        AZHAR, QADIR, LIANSHENG, MAHARLIKA }
 
     static int scale = 100, extent = 288, exceptions = 8, detail = 2, furnishing = 2, landscape = 2, work = 2;
     static int earthworkWidth = 6, earthworkLimit = 12;
@@ -76,6 +77,17 @@ final class SettlementDevelopment {
         profile(config, section, "cinder_raiders", Grammar.BASTION, 105, 0, 155, 0, 0,
                 "FORT,WORKS,MOTOR,BARRACKS,ADMIN", "AIRFIELD=0,HELICOPTER_BASE=0,NAVAL_BASE=0,ENCAMPMENT=55,FORTIFIED_COMPLEX=250",
                 "BUNKER=180,ARMORY=160,FACTORY=180");
+        profile(config, section, "azhar", Grammar.AZHAR, 100, 100, 100, 70, 85,
+                "COURTS,MARKET,CIVIC,GARDENS,WORKS", "", "TOWNHOUSE=145,MARKET=150");
+        profile(config, section, "qadir", Grammar.QADIR, 100, 100, 100, 95, 75,
+                "MARKET,ROWS,CIVIC,ADMIN,WORKS", "", "STORE=140,INN=145,HEADQUARTERS=140");
+        profile(config, section, "meridian", Grammar.BRICK, 108, 120, 90, 165, 70,
+                "ROWS,BUSINESS,FREIGHT,WATER,WORKS", "INDUSTRIAL_PORT=180,COMMERCIAL_CITY=145",
+                "TOWNHOUSE=185,MIXED_USE=165,OFFICE_TOWER=130,WAREHOUSE=155");
+        profile(config, section, "liansheng", Grammar.LIANSHENG, 100, 110, 100, 100, 95,
+                "CAMPUS,COURTS,ROWS,WORKS,CIVIC", "", "COMMUNITY_HALL=145,SCHOOL=140,MARKET=145");
+        profile(config, section, "maharlika", Grammar.MAHARLIKA, 100, 100, 100, 130, 100,
+                "ROWS,GARDENS,MARKET,WATER,CIVIC", "", "FARMHOUSE=140,WATERFRONT_MARKET=145,OFFICE=125");
         for (String entry : config.getStringList("profileAliases", section, new String[0],
                 "Reuse a founding culture's development profile for a custom faction with custom_faction=founding_faction.")) {
             String[] pair = entry.trim().split("=", 2);

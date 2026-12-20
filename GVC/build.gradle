@@ -56,3 +56,18 @@ compileJava.doFirst {
         throw new GradleException("Build UQE ${uqeVersion} or set -PuqeDevJar to its development archive. Expected ${uqeDevJar}")
     }
 }
+
+def previewClasses = file("$buildDir/classes/architecturePreview")
+task compileArchitecturePreview(type: JavaCompile, dependsOn: classes) {
+    source rootProject.fileTree('tools/architecture-preview') { include '*.java' }
+    classpath = sourceSets.main.runtimeClasspath
+    destinationDir = previewClasses
+}
+
+task architecturePreview(type: JavaExec, dependsOn: compileArchitecturePreview) {
+    classpath = files(previewClasses) + sourceSets.main.runtimeClasspath
+    main = 'hmggvcmob.military.ArchitecturePreviewLauncher'
+    def previewOutput = project.hasProperty('architectureOutput') ? rootProject.file(project.property('architectureOutput'))
+            : file("$buildDir/architecturePreview")
+    args previewOutput.absolutePath
+}

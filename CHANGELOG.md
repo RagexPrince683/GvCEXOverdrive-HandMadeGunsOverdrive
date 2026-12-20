@@ -1,5 +1,11 @@
 # Changelog
 
+2026-12-20 01:20 — Refine regional architectural generation
+
+- Generate new district parcels with distinct founding profiles, varied building volumes and roofs, oriented furnishings, accessible stairs and coordinated service entrances. Keep earlier district plans on their recorded renderer.
+- Build Free Company headquarters, workshops, freight yards and staff quarters. Refine aviation access, berth selection, fortifications, terrain clearance and abandoned-site details.
+- Add a standalone architectural preview harness and a bounded natural-world acceptance runner.
+
 2026-12-19 19:16 — Streamline GVCO training and operations
 
 - Prompt the training introduction on a player's first GVCO interaction and resume the original screen or NPC interaction after the choice.

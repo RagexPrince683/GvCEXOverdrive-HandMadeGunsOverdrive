@@ -11,6 +11,8 @@ import java.util.Set;
 import static hmggvcmob.military.DistrictPlan.*;
 import static hmggvcmob.military.ModularBuildings.Family;
 import static hmggvcmob.military.ModularBuildings.Family.*;
+import static hmggvcmob.military.MilitarySiteLayout.rotateX;
+import static hmggvcmob.military.MilitarySiteLayout.rotateZ;
 import static hmggvcmob.military.SettlementArchetype.*;
 import static hmggvcmob.military.SettlementDevelopment.District;
 import static hmggvcmob.military.SettlementDevelopment.Grammar;
@@ -75,6 +77,20 @@ final class DistrictPlanner {
                 int score = terrain.siteCost(world, cx, cz, 23, false)
                         + terrain.siteCost(world, cx + DZ[d] * 41, cz + DX[d] * 41, 8, false)
                         + terrain.siteCost(world, cx - DZ[d] * 41, cz - DX[d] * 41, 8, false);
+                if (archetype == AIRFIELD) {
+                    // Reserve dry land for the required administration parcel as well as the strip.
+                    int adminX = x + rotateX(-13, -12, d + 2 & 3);
+                    int adminZ = z + rotateZ(-13, -12, d + 2 & 3);
+                    score += 3 * terrain.siteCost(world, adminX, adminZ, 8, false);
+                    int center = surface(terrain.column(world, x + DX[d] * 79, z + DZ[d] * 79));
+                    for (int longitudinal = -48; longitudinal <= 48; longitudinal += 16) {
+                        for (int shoulder = -12; shoulder <= 12; shoulder += 12) {
+                            int cell = terrain.column(world, x + DX[d] * (79 + shoulder) + DZ[d] * longitudinal,
+                                    z + DZ[d] * (79 + shoulder) - DX[d] * longitudinal);
+                            score += cell == 0 || water(cell) != 0 ? 24 : 2 * Math.abs(surface(cell) - center);
+                        }
+                    }
+                }
                 if (score < best) { best = score; rotation = d + 2 & 3; }
             }
         }
@@ -102,6 +118,10 @@ final class DistrictPlanner {
         boolean severe = "hills".equals(climate) || "swamp".equals(climate) || "jungle".equals(climate);
         int coastal = water ? MilitaryConfig.modularCoastalChance * profile.coastal / 100 : 0;
         int special = MilitaryConfig.modularSpecialChance;
+        if (profile.grammar == Grammar.FRAME && site.category() == SettlementCategory.CITY)
+            return profile.select(random, INDUSTRIAL_CITY, INDUSTRIAL_CITY, 86, INDUSTRIAL_PORT, coastal / 3);
+        if (profile.grammar == Grammar.FRAME && site.category() == SettlementCategory.TOWN)
+            return profile.select(random, LOGISTICS_DEPOT, LOGISTICS_DEPOT, 120, INDUSTRIAL_PORT, coastal / 4);
         switch (site.category()) {
             case CITY:
                 return profile.select(random, COMMERCIAL_CITY, COMMERCIAL_CITY, 48,
@@ -175,17 +195,18 @@ final class DistrictPlanner {
         if (plan.requested == SALVAGE_YARD || plan.requested == LOGISTICS_DEPOT) core = District.FREIGHT;
         if (plan.requested == FARM_TOWN) core = District.FARMS;
         if (plan.grammar == Grammar.BASTION) core = District.FORT;
+        if (plan.corporate() && plan.requested != SALVAGE_YARD) core = District.ADMIN;
 
         Map<Integer, Spec> blocks = new LinkedHashMap<>();
         blocks.put(0, new Spec(0, 0, core, -1));
         Set<District> districts = EnumSet.of(core);
         if (city) {
-            add(blocks, districts, -1, 0, District.MARKET, 0);
-            add(blocks, districts, 1, 0, plan.grammar == Grammar.BOARD || plan.grammar == Grammar.SHADE
+            add(blocks, districts, -1, 0, plan.corporate() ? District.FREIGHT : District.MARKET, 0);
+            add(blocks, districts, 1, 0, plan.corporate() ? District.BARRACKS : plan.grammar == Grammar.BOARD || plan.grammar == Grammar.SHADE
                     || plan.grammar == Grammar.IMPERIAL ? District.COURTS : District.ROWS, 0);
             add(blocks, districts, 0, -1, plan.requested == INDUSTRIAL_CITY || plan.requested == INDUSTRIAL_PORT
                     ? District.WORKS : plan.requested == GARRISON_CITY ? District.ADMIN : District.CAMPUS, 0);
-            if (!coast) add(blocks, districts, 0, 1, District.GARDENS, 0);
+            if (!coast) add(blocks, districts, 0, 1, plan.corporate() ? District.MOTOR : District.GARDENS, 0);
             int citySize = MilitaryConfig.modularCityMin + random.nextInt(1 + MilitaryConfig.modularCityMax - MilitaryConfig.modularCityMin);
             if (MilitaryConfig.modularDensity >= 60 && extent >= 156 && citySize >= 10) {
                 add(blocks, districts, -1, -1, optional(districts), 1);
@@ -196,7 +217,7 @@ final class DistrictPlanner {
             }
         } else if (!small) {
             District east = large && plan.grammar != Grammar.BASTION ? District.FORT
-                    : large || military ? District.BARRACKS : District.GARDENS;
+                    : large || military || plan.corporate() ? District.BARRACKS : District.GARDENS;
             if (plan.requested != HAMLET && plan.requested != FRONTIER_TOWN || plan.zone != Zone.FRONTIER) {
                 add(blocks, districts, 1, 0, east, 0);
             }
@@ -249,7 +270,7 @@ final class DistrictPlanner {
                 * SettlementDevelopment.scale * profile.scale / 10000));
         int extent = Math.min(SettlementDevelopment.networkExtent, city ? (plan.zone == Zone.HEARTLAND ? 1024 : 512)
                 : hamlet ? 96 : 256);
-        District main = plan.requested == FARM_TOWN ? District.FARMS : District.CIVIC;
+        District main = plan.corporate() ? District.ADMIN : plan.requested == FARM_TOWN ? District.FARMS : District.CIVIC;
         Area root = new Area(new Box(-half, -half, half * 2, half * 2), main, -1, 0);
         plan.districts.add(root);
         District homes = plan.grammar == Grammar.BOARD || plan.grammar == Grammar.SHADE || plan.grammar == Grammar.IMPERIAL
@@ -259,11 +280,15 @@ final class DistrictPlanner {
                 District.FARMS, District.WORKS, homes, District.MARKET, District.GARDENS}
                 : hamlet ? new District[]{District.GARDENS} : new District[]{District.GARDENS, District.MARKET,
                 plan.requested == FARM_TOWN ? District.FARMS : District.COMMON, District.ROWS};
+        if (plan.corporate()) program = city
+                ? new District[]{District.WORKS, District.BARRACKS, District.FREIGHT, District.MOTOR, District.ADMIN,
+                        District.WORKS, District.FREIGHT, District.BARRACKS, District.MOTOR, District.WORKS, District.FREIGHT}
+                : new District[]{District.FREIGHT, District.BARRACKS, District.MOTOR, District.WORKS};
         int target = city ? Math.min(program.length, 4 + (MilitaryConfig.modularCityMax + MilitaryConfig.modularCityMin) / 5)
                 : program.length;
         int firstDirection = random.nextInt(4);
         for (int n = 0; n < target; n++) {
-            if (!annex(world, program[n], half, extent, firstDirection, city, n)) break;
+            annex(world, program[n], half, extent, firstDirection, city, n);
         }
         for (Area area : plan.districts) neighborhood(area, city, false);
     }
@@ -421,7 +446,8 @@ final class DistrictPlanner {
             assign(area, nw, 2, HEADQUARTERS, true);
             assign(area, ne, 2, BARRACKS, true);
             assign(area, sw, 0, plan.grammar == Grammar.BASTION ? AMMUNITION_BUNKER : GARAGE, true);
-            assign(area, se, 0, plan.requested == ARMORED_BASE ? MAINTENANCE_SHELTER : MEDICAL_TENT, false);
+            assign(area, se, 0, plan.grammar == Grammar.BASTION && half >= 28 ? FACTORY
+                    : plan.requested == ARMORED_BASE ? MAINTENANCE_SHELTER : MEDICAL_TENT, false);
             if (plan.defenses && (plan.grammar == Grammar.BASTION || plan.grammar == Grammar.IMPERIAL))
                 defensiveFront(area, 0, 0, half);
         }
@@ -638,6 +664,12 @@ final class DistrictPlanner {
     }
 
     private void building(Area a, Family f, Box b, int face, int size, boolean required, boolean joined) {
+        if (plan.corporate()) {
+            if (f.residential()) f = BARRACKS;
+            else if (f == STORE || f == CAFE || f == MARKET || f == WATERFRONT_MARKET) f = QUARTERMASTER;
+            else if (f == TOWN_HALL || f == COMMUNITY_HALL || f == SCHOOL || f == LIBRARY) f = OFFICE;
+            else if (f == BARN || f == GREENHOUSE) f = WAREHOUSE;
+        }
         a.pieces.add(new Piece(Use.BUILDING, b, f, face, MilitaryConfig.modularVariation ? random.nextInt(256) : 0,
                 size, required, joined));
     }

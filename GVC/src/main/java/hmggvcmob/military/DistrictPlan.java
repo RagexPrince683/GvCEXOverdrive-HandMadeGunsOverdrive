@@ -20,17 +20,19 @@ import static hmggvcmob.military.SettlementDevelopment.Zone;
 
 /** The architecture plan records local topology and build decisions. Block geometry is reconstructed on demand. */
 final class DistrictPlan {
-    static final int VERSION = 5;
+    static final int REFINED_ARCHITECTURE = 6;
+    static final int URBAN_ARCHITECTURE = 7;
+    static final int VERSION = URBAN_ARCHITECTURE;
     static final int WAITING = 0, READY = 1, OMITTED = 2;
     enum Use { STREET, LOCAL, WALK, SERVICE, SQUARE, GREEN, FIELD, YARD, RUNWAY, TAXIWAY, AIR_ACCESS,
-        HELIPAD, BERTH, QUAY, PIER, WALL, TERRACE, BUILDING }
+        HELIPAD, BERTH, QUAY, PIER, WALL, TERRACE, BUILDING, PARKING, BOUNDARY, DRAIN }
 
     final int x, z, turn, gradeLimit, exterior, furnishing, landscaping, personnel, vehicles;
     final int version, earthworkWidth, earthworkLimit;
     final String type, homeland, climate;
     final Grammar grammar;
     final Zone zone;
-    final boolean preview, streets, defenses;
+    final boolean preview, streets, defenses, uabArchitecture;
     final SettlementArchetype requested;
     SettlementArchetype archetype;
     final List<Area> districts = new ArrayList<>();
@@ -54,6 +56,7 @@ final class DistrictPlan {
         furnishing = SettlementDevelopment.furnishing; landscaping = SettlementDevelopment.landscape;
         personnel = MilitaryConfig.modularPersonnel; vehicles = MilitaryConfig.modularVehicles;
         version = VERSION;
+        uabArchitecture = ArchitectureMaterials.uabConcrete() != null;
         earthworkWidth = SettlementDevelopment.earthworkWidth;
         earthworkLimit = SettlementDevelopment.earthworkLimit;
     }
@@ -63,6 +66,9 @@ final class DistrictPlan {
                 || requested == SettlementArchetype.NAVAL_BASE || requested == SettlementArchetype.TRADING_PORT
                 || requested == SettlementArchetype.INDUSTRIAL_PORT || requested == SettlementArchetype.COASTAL_TOWN;
     }
+
+    boolean corporate() { return version >= REFINED_ARCHITECTURE && grammar == Grammar.FRAME; }
+    boolean urbanArchitecture() { return version >= URBAN_ARCHITECTURE; }
 
     int wx(int u, int v) { return x + rotateX(u, v, turn); }
     int wz(int u, int v) { return z + rotateZ(u, v, turn); }
@@ -254,6 +260,7 @@ final class DistrictPlan {
     DistrictPlan(NBTTagCompound row) {
         version = row.getInteger("Version");
         if (version < 1 || version > VERSION) throw new IllegalArgumentException("unknown architectural generation version");
+        uabArchitecture = version >= REFINED_ARCHITECTURE && row.getBoolean("UabArchitecture");
         earthworkWidth = version == 1 ? 0 : Math.max(0, Math.min(12, row.getInteger("EarthworkWidth")));
         earthworkLimit = version == 1 ? 0 : Math.max(4, Math.min(20, row.getInteger("EarthworkLimit")));
         int[] a = row.getIntArray("Settings");
@@ -290,6 +297,7 @@ final class DistrictPlan {
     NBTTagCompound save() {
         NBTTagCompound row = new NBTTagCompound();
         row.setInteger("Version", version);
+        if (uabArchitecture) row.setBoolean("UabArchitecture", true);
         row.setInteger("EarthworkWidth", earthworkWidth);
         row.setInteger("EarthworkLimit", earthworkLimit);
         row.setIntArray("Settings", new int[]{x, z, turn, gradeLimit, exterior, furnishing, landscaping, personnel, vehicles, datum});

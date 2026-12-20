@@ -13,7 +13,7 @@ import static hmggvcmob.military.ModularBuildings.Family.*;
 import static hmggvcmob.military.SettlementDevelopment.Grammar;
 
 /** Parcel-local spatial programs. This class has no world or settlement placement dependency. */
-final class BuildingProgram {
+final class BuildingProgram implements ParcelDesign {
     private enum Form { BAR, L, T, U, H, COURT, STEP, CHAMFER }
     private enum Roof { FLAT, GABLE, HIP, SHED, CROSS, MONITOR, BARREL, TIERS }
     private enum RoomUse { LIVING, KITCHEN, BEDROOM, BATH, FLAT, RECEIPT, OFFICE, ARCHIVE, READING,
@@ -36,7 +36,7 @@ final class BuildingProgram {
             case SCHOOL: case HOSPITAL: sizes = new int[][]{{14, 15}, {20, 21}, {28, 29}}; break;
             case CLINIC: sizes = new int[][]{{11, 12}, {15, 17}, {20, 23}}; break;
             case TOWN_HALL: case HEADQUARTERS: sizes = new int[][]{{13, 13}, {19, 20}, {27, 28}}; break;
-            case OFFICE: case LIBRARY: case COMMUNITY_HALL: case MESS: case BARRACKS:
+            case OFFICE: case OFFICE_TOWER: case TERMINAL: case LIBRARY: case COMMUNITY_HALL: case MESS: case BARRACKS:
                 sizes = new int[][]{{12, 13}, {17, 19}, {23, 26}}; break;
             case FACTORY: case WAREHOUSE: sizes = new int[][]{{15, 17}, {22, 23}, {32, 35}}; break;
             case TRANSPORT_DEPOT: case GARAGE: case MAINTENANCE_SHELTER: case FIRE_STATION:
@@ -346,10 +346,10 @@ final class BuildingProgram {
         int back() { return z + d - 1; }
     }
 
-    int height() { return floors * stride + 8; }
-    int housing() { return family.residential() ? Math.max(1, floors * (family == APARTMENTS || family == TOWER_BLOCK ? 3 : 1)) : 0; }
+    @Override public int height() { return floors * stride + 8; }
+    @Override public int housing() { return family.residential() ? Math.max(1, floors * (family == APARTMENTS || family == TOWER_BLOCK ? 3 : 1)) : 0; }
 
-    void build(Box clip, boolean objective) {
+    @Override public void build(Box clip, boolean objective) {
         if (family == TRENCH || family == COVERED_TRENCH) {
             trench(clip);
             return;

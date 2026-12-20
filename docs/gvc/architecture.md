@@ -1,6 +1,6 @@
 # Settlement architecture and construction
 
-GVC Overdrive 1.6.0 generates new regional settlements as districts connected by streets and paths. A district can contain attached street fronts, apartment courts, institutions and public space, industrial bays, farmyards, military accommodation, or a waterfront or aviation facility. Districts share one settlement identity and occupation record.
+GVC Overdrive generates new regional settlements as districts connected by streets and paths. A district can contain attached street fronts, housing, institutions and public space, industrial bays, farmyards, military accommodation, or a waterfront or aviation facility. Districts share one settlement identity and occupation record.
 
 ## Geography and settlement programs
 
@@ -29,13 +29,15 @@ Surveyed cuts and fills extend into the immediate surroundings of developed parc
 | Boreal Directorate | Apartment courts and housing slabs, shared green space and stronger industrial and institutional development. |
 | Northline | Smaller town programs, pitched timber housing, planted parcels and lower tower weights. |
 | Orkhon Crown | Axial civic approaches, formal forecourts and tiered hall roofs alongside courtyard housing, steppe farms and contemporary buildings. |
-| Dunewatch | Compact courtyards, flat roofs, light masonry and denser market and housing frontages. |
+| Dunewatch | Low veranda houses, offset workshops and raised entries, with compact terraces and markets on tighter parcels. |
 | Crossroads | Commercial streets, galleries, warehouses and freight, with connected agricultural outskirts. |
 | Insurgency | Regional homes and infill, farm and workshop reuse, with more compact military facilities. |
-| Free Company | Concrete and framed structures, work yards, freight blocks and practical accommodation. |
+| Free Company | Offices and concessions linked to freight yards, framed works and staff quarters. Corporate city-tier development requires completed work facilities and quarters. |
 | Cinder Raiders | Nether-brick and obsidian fortifications, deep openings, bastion wings, works and barracks. No normal Cinder civilian or trade program. |
 
-Climate conditions affect terrain work, vegetation and selected roof treatments independently of the founding culture. Captured settlements keep their original plans and buildings.
+Climate conditions affect terrain work and vegetation independently of the founding culture. Captured settlements keep their original plans and buildings.
+
+The development profiles `azhar`, `qadir`, `liansheng`, and `maharlika` are available for configured factions through `Military.Settlements.Development.profileAliases`. They add architecture profiles without registering new political factions. Azhar uses inward courts and terraces. Qadir uses narrower approaches, setbacks and terraced halls. Liansheng includes tiled halls and institutional masonry blocks. Maharlika uses raised lightweight houses and masonry street fronts. The distinction between Azhar and Qadir is an authored design drawn from shared local precedents.
 See [architecture references](architecture-references.md) for the precedents that informed the original construction rules.
 
 ## Architecture creative tab
@@ -51,8 +53,9 @@ The tab contains seven construction entries and 28 furniture designs across dome
 
 New plans use a versioned record in `gvco_modular_settlements.dat`. It stores districts, roads, parcel programs, local levels, and terrain rules, plus terrain samples and completed chunk slices while needed. World generation and chunk reloads supply terrain without forcing neighboring chunks to load. Construction uses a server-tick budget and writes only in the loaded chunk slice. Construction can resume after restart or during later exploration as the remaining surveyed chunks become available.
 
-Unfinished legacy plans use their recorded component library. Existing occupation and capture data, services, vehicles, footprints and homeland remain in the existing settlement and faction systems. New plans protect registered settlements, authored exclusions and previously populated chunks encountered during surveying. Old buildings are left in place.
+District plan version 6 uses the refined parcel renderer. Earlier unfinished district plans use the renderer that built their existing slices. New plans protect registered settlements, authored exclusions and previously populated chunks encountered during surveying. The founding profile and the availability of optional UAB concrete are recorded when a new plan starts. The renderer uses Forge registry lookup for UAB and uses GVCO materials on installations without it.
 
 The ordinary paved runway reserves 27 × 104 blocks. The fixed-wing hangar opening provides 22 clear blocks across and nine high in the standard design. Those dimensions reflect the installed MCHeli J-11B bounding boxes. Ground bay dimensions and service-road widths account for the Stryker and HEMTT hull references. Actual movement depends on the vehicle and local terrain. Berths fit small boats first, with deeper water required for naval and industrial programs. Site deployment uses native vehicle collision checks.
 
 See the [generation settings and preview commands](military.md#generation-settings-and-diagnostics).
+Run the [standalone architectural preview harness](../../tools/architecture-preview/README.md) to compare exterior, roof and interior views without starting Minecraft.

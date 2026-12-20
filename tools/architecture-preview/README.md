@@ -1,0 +1,9 @@
+# Architectural previews and acceptance
+
+Run `:GVC:architecturePreview` with the repository's Java 8 Gradle wrapper. Set `-ParchitectureOutput` to a directory outside the repository for voxel captures. Run `render.py CAPTURES OUTPUT --refkit REF_KIT_ROOT` using RefKit's Python environment.
+
+The task runs each parcel through the production district renderer. It includes each founding grammar and the configured Azhar, Qadir, Liansheng and Maharlika profiles. It samples primary building programs, two design seeds, small towers, aircraft shelters, fieldworks, and other specialized buildings. Checks compare full and sliced builds, rotate directional metadata in all four directions, check bed pairs and stairs, and inspect the fixed-wing bay. The PNGs use RefKit's shape renderer and record the generated parcel geometry independently of terrain.
+
+For natural integration, run `natural.py` with a stopped Forge 1614 fixture containing HMG, UniMixins, Chunk Pregenerator, and its dependencies. Supply the production GVCO and UQE JARs, a Java 8 executable, and an empty output path. Pass `--sweep LABEL CX CZ RADIUS` for each bounded chunk-coordinate survey. The runner creates a disposable world, times pregeneration, records registered sites and completed parcels, then restarts once to compare settlement UUIDs. It uses a loopback listener and shuts the server down after each run.
+
+Run `native_views.py SURVEY OUTPUT --refkit REF_KIT_ROOT` after the server stops. The program reads native Anvil blocks, renders representative completed parcels and reports entry observations. Read the saved omission reasons alongside the completed parcels when interpreting missing aviation or waterfront development. Runtime texture presentation, gameplay navigation and MCHeli taxi behavior require separate in-game observation.

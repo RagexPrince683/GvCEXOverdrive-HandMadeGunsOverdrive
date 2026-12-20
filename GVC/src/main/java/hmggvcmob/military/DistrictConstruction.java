@@ -485,6 +485,7 @@ final class DistrictConstruction {
     }
 
     private boolean cityCoreComplete(DistrictPlan plan) {
+        if (plan.corporate()) return corporateCore(plan);
         if (plan.version >= 5) return distributedCityCore(plan);
         int supportedDistricts = 0;
         for (Area area : plan.districts) {
@@ -496,6 +497,34 @@ final class DistrictConstruction {
         if (supportedDistricts < 2) {
             plan.downgradedCity = true;
             plan.archetype = SettlementArchetype.MARKET_TOWN;
+            storage.markDirty();
+        }
+        return true;
+    }
+
+    private boolean corporateCore(DistrictPlan plan) {
+        boolean completedWork = false, completedQuarters = false;
+        boolean pendingWork = false, pendingQuarters = false;
+        for (Area area : plan.districts) {
+            if (area.status == OMITTED) continue;
+            boolean work = area.district == SettlementDevelopment.District.WORKS
+                    || area.district == SettlementDevelopment.District.FREIGHT;
+            boolean quarters = area.district == SettlementDevelopment.District.BARRACKS;
+            if (!work && !quarters) continue;
+            if (!area.complete()) {
+                pendingWork |= work;
+                pendingQuarters |= quarters;
+                continue;
+            }
+            if (work) completedWork |= area.pieces.stream().anyMatch(p -> !p.omitted
+                    && (p.family == Family.FACTORY || p.family == Family.WAREHOUSE));
+            if (quarters) completedQuarters |= area.pieces.stream().anyMatch(p -> !p.omitted
+                    && (p.family == Family.BARRACKS || p.family == Family.FIELD_BARRACKS));
+        }
+        if (!completedWork && pendingWork || !completedQuarters && pendingQuarters) return false;
+        if (!completedWork || !completedQuarters) {
+            plan.downgradedCity = true;
+            plan.archetype = SettlementArchetype.LOGISTICS_DEPOT;
             storage.markDirty();
         }
         return true;
