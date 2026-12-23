@@ -62,7 +62,7 @@ public final class TerritoryAtlasScreen extends GvcoDestinationScreen {
     private final AtlasLabels labels = new AtlasLabels();
     private final List<NBTTagCompound> markers = new ArrayList<>(), orderedLandmarks = new ArrayList<>();
     private int[] tiles, flags, control, localControl;
-    private NBTTagList regions, landmarks, factions, influenceFactions;
+    private NBTTagList regions, territories, landmarks, factions, influenceFactions;
     private final List<NBTTagCompound> locations = new ArrayList<>();
     private int locationOffset, locationSelection;
     private int tick, page, selection, legendOffset, detailOffset, zoom = 2, snapshotTick;
@@ -127,6 +127,7 @@ public final class TerritoryAtlasScreen extends GvcoDestinationScreen {
         control = update.getIntArray("Control");
         localControl = update.getIntArray("LocalControl");
         regions = update.getTagList("Regions", 10);
+        territories = update.getTagList("Territories", 10);
         landmarks = update.getTagList("Landmarks", 10);
         orderedLandmarks.clear();
         for (int index = 0; index < landmarks.tagCount(); index++) orderedLandmarks.add(landmarks.getCompoundTagAt(index));
@@ -421,17 +422,15 @@ public final class TerritoryAtlasScreen extends GvcoDestinationScreen {
             ChartScale level = chartScale();
             boolean history = VISIBLE.contains(AtlasLayers.Layer.HISTORY);
             boolean political = VISIBLE.contains(AtlasLayers.Layer.POLITICS);
-            AtlasLayers.Layer view = history ? AtlasLayers.Layer.HISTORY : AtlasLayers.Layer.POLITICS;
             if (VISIBLE.contains(AtlasLayers.Layer.TERRAIN)) drawSurface(AtlasLayers.Layer.TERRAIN);
-            if (history || political) drawSurface(view);
+            if (history || political) drawPoliticalFills(history);
             boolean footprints = political && level == ChartScale.LOCATION;
             if (footprints) drawSurface(AtlasLayers.Layer.LOCAL);
             if (VISIBLE.contains(AtlasLayers.Layer.STATUS)) drawSurface(AtlasLayers.Layer.STATUS);
             if (VISIBLE.contains(AtlasLayers.Layer.TERRAIN)) drawRoads();
-            boolean subdivisions = VISIBLE.contains(AtlasLayers.Layer.REGIONS) && level != ChartScale.OVERVIEW;
-            drawBorders(view, history || political, subdivisions, history ? 0xBBC7B58E : 0xD7D8DFC8);
+            if (history || political) drawPoliticalBorders();
             if (footprints) drawBorders(AtlasLayers.Layer.LOCAL, true, false, 0xD7E9CE89);
-            drawAnnotations(scale, level, view, history || political, subdivisions);
+            drawAnnotations(scale, level, history || political, history);
             drawQuestDestinations();
             drawPlayer();
         } finally {
@@ -457,7 +456,7 @@ public final class TerritoryAtlasScreen extends GvcoDestinationScreen {
         int row = Math.floorDiv(cursorZ - data.getInteger("OriginZ"), scale);
         int cell = col >= 0 && row >= 0 && col < TerritoryAtlas.SIDE && row < TerritoryAtlas.SIDE
                 ? row * TerritoryAtlas.SIDE + col : -1;
-        chartDetails(marker, cell);
+        chartDetails(marker, cell, cursorX, cursorZ);
         AtlasLayers.recordChart(started);
     }
 
@@ -484,6 +483,53 @@ public final class TerritoryAtlasScreen extends GvcoDestinationScreen {
         }
     }
 
+    private void drawPoliticalFills(boolean history) {
+        for (int index = 0; index < territories.tagCount(); index++) {
+            NBTTagCompound region = territories.getCompoundTagAt(index);
+            int[] rectangles = region.getIntArray("FillRectangles");
+            int color = region.getInteger(history ? "FoundingColor" : "Color");
+            if (history && region.getString("Civilization").isEmpty()) continue;
+            int alpha = history ? 52 : region.getString("Faction").isEmpty() ? 20 : 62;
+            color = alpha << 24 | color & 0xFFFFFF;
+            for (int i = 0; i + 3 < rectangles.length; i += 4) {
+                int x1 = worldScreenX(rectangles[i]), y1 = worldScreenY(rectangles[i + 1]);
+                int x2 = worldScreenX(rectangles[i] + rectangles[i + 2]);
+                int y2 = worldScreenY(rectangles[i + 1] + rectangles[i + 3]);
+                drawRect(Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2) + 1, Math.max(y1, y2) + 1, color);
+            }
+        }
+    }
+
+    private void drawPoliticalBorders() {
+        for (int index = 0; index < territories.tagCount(); index++) {
+            NBTTagCompound region = territories.getCompoundTagAt(index);
+            NBTTagList polygons = region.getTagList("Polygons", 10);
+            int color = region.getBoolean("ExternalBoundary") ? 0xD9F0E7D2 : 0x66535446;
+            int thickness = region.getBoolean("ExternalBoundary") ? 2 : 1;
+            for (int p = 0; p < polygons.tagCount(); p++) {
+                NBTTagList rings = polygons.getCompoundTagAt(p).getTagList("Rings", 11);
+                for (int r = 0; r < rings.tagCount(); r++) {
+                    int[] points = rings.func_150306_c(r);
+                    for (int i = 0; i + 3 < points.length; i += 2) {
+                        int next = (i + 2) % points.length;
+                        int x1 = worldScreenX(points[i]), y1 = worldScreenY(points[i + 1]);
+                        int x2 = worldScreenX(points[next]), y2 = worldScreenY(points[next + 1]);
+                        if (x1 == x2) drawRect(x1 - thickness / 2, Math.min(y1, y2), x1 + (thickness + 1) / 2, Math.max(y1, y2) + 1, color);
+                        else if (y1 == y2) drawRect(Math.min(x1, x2), y1 - thickness / 2, Math.max(x1, x2) + 1, y1 + (thickness + 1) / 2, color);
+                    }
+                }
+            }
+        }
+    }
+
+    private int worldScreenX(int x) {
+        return mapX + (int)Math.round(mapSize / 2.0 + (x - viewX) / blocksPerPixel());
+    }
+
+    private int worldScreenY(int z) {
+        return mapY + (int)Math.round(mapHeight / 2.0 + (z - viewZ) / blocksPerPixel());
+    }
+
     private void drawScale(int x, int z) {
         int blocks = 32;
         double ratio = blocksPerPixel();
@@ -504,7 +550,7 @@ public final class TerritoryAtlasScreen extends GvcoDestinationScreen {
         }
     }
 
-    private void drawAnnotations(int scale, ChartScale level, AtlasLayers.Layer view, boolean showPower, boolean subdivisions) {
+    private void drawAnnotations(int scale, ChartScale level, boolean showPower, boolean history) {
         markers.clear();
         NBTTagCompound selected = selectedDestination();
         labels.begin(fontRendererObj, mapX, mapY, mapX + mapSize, mapY + mapHeight);
@@ -523,11 +569,10 @@ public final class TerritoryAtlasScreen extends GvcoDestinationScreen {
             if (travelMark(site, level, selected)) labels.reserve(x + 4, y + 3, x + 12, y + 11);
         }
         if (selected != null && markers.contains(selected)) drawSiteLabel(selected, scale, level, true);
-        if (showPower && level != ChartScale.LOCATION) drawAreaLabels(view);
+        if (showPower) drawTerritoryLabels(history);
         for (NBTTagCompound site : markers) {
             if (site != selected && site.getBoolean("RegionalHub")) drawSiteLabel(site, scale, level, false);
         }
-        if (subdivisions) drawAreaLabels(AtlasLayers.Layer.REGIONS);
         if (level == ChartScale.LOCATION) for (NBTTagCompound site : markers) {
             if (site != selected && !site.getBoolean("RegionalHub")) drawSiteLabel(site, scale, level, false);
         }
@@ -563,19 +608,25 @@ public final class TerritoryAtlasScreen extends GvcoDestinationScreen {
         labels.site(site, SettlementNames.name(site), x, y, radius, site.getBoolean("RegionalHub") ? FieldMenuStyle.GOLD : FieldMenuStyle.INK);
     }
 
-    private void drawAreaLabels(AtlasLayers.Layer layer) {
-        boolean district = layer == AtlasLayers.Layer.REGIONS, history = layer == AtlasLayers.Layer.HISTORY;
-        java.util.Set<Integer> used = new java.util.HashSet<>();
-        for (PoliticalGeometry.Component area : mapLayers.areas(layer)) {
-            if (area.size < (district ? 2 : 3) || used.contains(area.value)) continue;
-            int x = chartX(area.anchorX + 0.5), y = chartY(area.anchorZ + 0.5);
+    private void drawTerritoryLabels(boolean history) {
+        for (int index = 0; index < territories.tagCount(); index++) {
+            NBTTagCompound region = territories.getCompoundTagAt(index);
+            int x = worldScreenX(region.getInteger("LabelX"));
+            int y = worldScreenY(region.getInteger("LabelZ"));
             if (!insideChart(x, y)) continue;
-            int rowIndex = history ? mapLayers.historyLabel(area.value) : area.value;
-            NBTTagCompound row = (district || history ? regions : influenceFactions).getCompoundTagAt(rowIndex - 1);
-            String name = district ? regionName(row) : row.getString(history ? "FoundingName" : "Name");
-            int color = district ? 0xFFD2D0BD : FieldMenuStyle.GOLD;
-            if (labels.area(name, x, y, chartX(area.minX), chartY(area.minZ), chartX(area.maxX + 1), chartY(area.maxZ + 1),
-                    color, district || history ? null : row)) used.add(area.value);
+            String name = history ? region.getString("FoundingName") : region.getString("Name");
+            if (name.isEmpty()) continue;
+            int[] rectangles = region.getIntArray("FillRectangles");
+            if (rectangles.length < 4) continue;
+            int minX = rectangles[0], minZ = rectangles[1], maxX = minX + rectangles[2], maxZ = minZ + rectangles[3];
+            for (int i = 4; i + 3 < rectangles.length; i += 4) {
+                minX = Math.min(minX, rectangles[i]);
+                minZ = Math.min(minZ, rectangles[i + 1]);
+                maxX = Math.max(maxX, rectangles[i] + rectangles[i + 2]);
+                maxZ = Math.max(maxZ, rectangles[i + 1] + rectangles[i + 3]);
+            }
+            labels.area(name, x, y, worldScreenX(minX), worldScreenY(minZ),
+                    worldScreenX(maxX), worldScreenY(maxZ), 0xFFD2D0BD, region);
         }
     }
 
@@ -689,7 +740,7 @@ public final class TerritoryAtlasScreen extends GvcoDestinationScreen {
     private int railEnd() { return bodyY + bodyH - 5; }
     private int railTop() { return bodyY + 27; }
 
-    private void chartDetails(NBTTagCompound marker, int cell) {
+    private void chartDetails(NBTTagCompound marker, int cell, int cursorX, int cursorZ) {
         int x = railX(), y = railTop(), w = bodyX + bodyW - x - 4, end = railEnd();
         if (showLayers) {
             for (int i = chartOffset; i < CHOICES.length && y + 12 <= end; i++, y += 13) {
@@ -740,7 +791,7 @@ public final class TerritoryAtlasScreen extends GvcoDestinationScreen {
                 else if (marker.getBoolean("TravelSite")) end -= 16;
             }
         } else if (cell >= 0) {
-            describeTile(detail, cell);
+            describeTile(detail, cursorX, cursorZ);
         }
         String notice = "";
         if (!confirmCapture.isEmpty() && marker != null && confirmCapture.equals(marker.getString("Id"))) notice = claimWarning(marker);
@@ -756,28 +807,33 @@ public final class TerritoryAtlasScreen extends GvcoDestinationScreen {
         chartOffset = drawDetail(detail, x, y, w, end, chartOffset);
     }
 
-    private void describeTile(List<String> detail, int cell) {
-        if (cell >= tiles.length || cell >= control.length || cell >= flags.length) return;
-        int region = tiles[cell], owner = control[cell], flag = flags[cell];
-        if ((flag & TerritoryAtlas.SURVEYED) == 0) {
-            detail.add(text("unsurveyed"));
+    private void describeTile(List<String> detail, int x, int z) {
+        NBTTagCompound region = territoryAt(x, z);
+        if (region == null) {
+            detail.add(text("neutral_ground"));
             return;
         }
-        NBTTagCompound regional = region == 0 ? null : regions.getCompoundTagAt(region - 1);
-        if (regional != null) detail.add("\u00a76" + regionName(regional));
-        if ((flag & TerritoryAtlas.NO_MANS_LAND) != 0) detail.add(text("no_mans_land"));
-        else if (owner == 0) detail.add(text("neutral_ground"));
-        else detail.add(text("regional_authority", influenceFactions.getCompoundTagAt(owner - 1).getString("Name")));
-        if (chartScale() == ChartScale.LOCATION && cell < localControl.length && localControl[cell] != 0) {
-            detail.add(text("local_controller", influenceFactions.getCompoundTagAt(localControl[cell] - 1).getString("Name")));
+        detail.add("\u00a76" + region.getString("Name"));
+        if (region.getString("Controller").isEmpty()) detail.add(text("neutral_ground"));
+        else detail.add(text("regional_authority", region.getString("Controller")));
+        if (region.getBoolean("Occupied")) detail.add(text("region_occupied"));
+        if (region.getBoolean("Contested")) detail.add(text("region_contested"));
+        if (!region.getString("FoundingName").isEmpty()) detail.add(text("origin", region.getString("FoundingName")));
+        if (!region.getString("HubName").isEmpty()) {
+            detail.add(text("regional_hub") + ": " + region.getString("HubName"));
         }
-        if ((flag & TerritoryAtlas.REGIONAL_OCCUPIED) != 0) detail.add(text("region_occupied"));
-        if ((flag & TerritoryAtlas.REGIONAL_CONTESTED) != 0) detail.add(text("region_contested"));
-        if ((flag & TerritoryAtlas.CONTESTED) != 0) detail.add(text("contested"));
-        if (regional != null) {
-            String founding = foundingName(regional);
-            if (!founding.isEmpty()) detail.add(text("origin", founding));
+    }
+
+    private NBTTagCompound territoryAt(int x, int z) {
+        for (int index = 0; index < territories.tagCount(); index++) {
+            NBTTagCompound region = territories.getCompoundTagAt(index);
+            int[] rectangles = region.getIntArray("FillRectangles");
+            for (int i = 0; i + 3 < rectangles.length; i += 4) {
+                if (x >= rectangles[i] && (long)x < (long)rectangles[i] + rectangles[i + 2]
+                        && z >= rectangles[i + 1] && (long)z < (long)rectangles[i + 1] + rectangles[i + 3]) return region;
+            }
         }
+        return null;
     }
 
     private List<String> travelDetails(NBTTagCompound row) {

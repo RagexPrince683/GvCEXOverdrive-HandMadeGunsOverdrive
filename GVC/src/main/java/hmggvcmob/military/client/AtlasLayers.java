@@ -6,17 +6,14 @@ import hmggvcmob.military.TerritoryAtlas;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
 import org.lwjgl.opengl.GL11;
 
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
-/** Retained chart surfaces. Panning and zooming transform the same textures until data changes. */
+/** Retained terrain and secondary chart layers; regional ownership is rendered from world-space records. */
 final class AtlasLayers {
     enum Layer {
         TERRAIN, POLITICS, HISTORY, REGIONS, STATUS, SETTLEMENTS, MILITARY, TRAVEL, LOCAL
@@ -27,19 +24,16 @@ final class AtlasLayers {
     private static final int OVERLAY_SUB = 8, OVERLAY_SIZE = GRID * OVERLAY_SUB;
     private static final int[] EMPTY = new int[0];
     static final int FRONTIER = 0xFFC3CAC9, OCCUPATION = 0xFFD4C6A6, CONFLICT = 0xFFE0AB67;
-    private static long terrainRebuilds, politicalRebuilds, rebuildNanos, chartSamples, chartNanos;
+    private static long terrainRebuilds, rebuildNanos, chartSamples, chartNanos;
     private final EnumMap<Layer, DynamicTexture> textures = new EnumMap<>(Layer.class);
     private NBTTagCompound previous;
-    private List<PoliticalGeometry.Component> powers = Collections.emptyList(), homelands = Collections.emptyList(),
-            regions = Collections.emptyList();
-    private List<PoliticalGeometry.Border> controlBorders = Collections.emptyList(), homeBorders = Collections.emptyList(),
-            localBorders = Collections.emptyList();
-    private int[] historyLabels = EMPTY;
+    private List<PoliticalGeometry.Border> localBorders = Collections.emptyList();
 
     void accept(NBTTagCompound update) {
         int[] surface = update.hasKey("Terrain") ? update.getIntArray("Terrain")
                 : previous == null ? EMPTY : previous.getIntArray("Terrain");
-        boolean surveyed = !textures.containsKey(Layer.TERRAIN) || previous == null || !Arrays.equals(previous.getIntArray("Terrain"), surface);
+        boolean surveyed = !textures.containsKey(Layer.TERRAIN) || previous == null
+                || !Arrays.equals(previous.getIntArray("Terrain"), surface);
         if (surveyed && surface.length == TERRAIN_SIZE * TERRAIN_SIZE) {
             long started = System.nanoTime();
             int[] pixels = pixels(Layer.TERRAIN);
@@ -53,9 +47,7 @@ final class AtlasLayers {
             terrainRebuilds++;
             rebuildNanos += System.nanoTime() - started;
         }
-        if (!textures.containsKey(Layer.POLITICS) || previous == null
-                || changed(previous, update, "OriginX", "OriginZ", "Scale", "Control", "LocalControl", "Tiles", "Flags",
-                "InfluenceFactions", "Regions")) redraw(update);
+        if (previous == null || changed(previous, update, "LocalControl", "Flags")) redraw(update);
         if (!update.hasKey("Terrain") && surface.length > 0) update.setIntArray("Terrain", surface);
         previous = update;
     }
@@ -66,65 +58,26 @@ final class AtlasLayers {
     }
 
     private void redraw(NBTTagCompound data) {
-        int[] tiles = data.getIntArray("Tiles"), control = data.getIntArray("Control"), local = data.getIntArray("LocalControl"),
-                flags = data.getIntArray("Flags");
-        if (tiles.length != GRID * GRID || control.length != tiles.length || flags.length != tiles.length) return;
+        int[] flags = data.getIntArray("Flags"), local = data.getIntArray("LocalControl");
+        if (flags.length != GRID * GRID) return;
         long started = System.nanoTime();
-        if (local.length != tiles.length) local = new int[tiles.length];
-        NBTTagList powerRows = data.getTagList("InfluenceFactions", 10), regionRows = data.getTagList("Regions", 10);
-        int[] colors = colors(powerRows), homeColors = colors(regionRows);
-        int[] home = historyTiles(tiles, flags, regionRows);
-        int[] outlined = tiles.clone(), known = tiles.clone();
-        for (int i = 0; i < outlined.length; i++) {
-            if ((flags[i] & TerritoryAtlas.NO_MANS_LAND) != 0) outlined[i] = 0;
+        if (local.length != flags.length) local = new int[flags.length];
+        int[] known = new int[flags.length];
+        for (int i = 0; i < known.length; i++) {
             known[i] = (flags[i] & TerritoryAtlas.SURVEYED) == 0 ? 0 : 1;
         }
-        powers = PoliticalGeometry.components(control, GRID);
-        regions = PoliticalGeometry.components(outlined, GRID);
-        homelands = PoliticalGeometry.components(home, GRID);
-        controlBorders = PoliticalGeometry.borders(tiles, control, GRID);
-        homeBorders = PoliticalGeometry.borders(tiles, home, GRID);
         localBorders = PoliticalGeometry.borders(known, local, GRID);
-        int[] politics = pixels(Layer.POLITICS), history = pixels(Layer.HISTORY), status = pixels(Layer.STATUS),
-                footprint = pixels(Layer.LOCAL);
-        for (int cell = 0; cell < tiles.length; cell++) {
-            int owner = control[cell], homeland = home[cell], post = local[cell];
-            politics[cell] = owner == 0 ? 0 : tint(colors[owner], 109);
-            history[cell] = homeland == 0 ? 0 : tint(homeColors[historyLabels[homeland]], 104);
-            footprint[cell] = post == 0 ? 0 : tint(colors[post], 166);
-        }
-        int scale = Math.max(1, data.getInteger("Scale"));
-        int patternX = Math.floorDiv(data.getInteger("OriginX"), scale) * OVERLAY_SUB;
-        int patternZ = Math.floorDiv(data.getInteger("OriginZ"), scale) * OVERLAY_SUB;
+        int[] status = pixels(Layer.STATUS), footprint = pixels(Layer.LOCAL);
+        for (int cell = 0; cell < flags.length; cell++) footprint[cell] = 0;
+        int patternX = Math.floorDiv(data.getInteger("OriginX"), Math.max(1, data.getInteger("Scale"))) * OVERLAY_SUB;
+        int patternZ = Math.floorDiv(data.getInteger("OriginZ"), Math.max(1, data.getInteger("Scale"))) * OVERLAY_SUB;
         for (int z = 0; z < OVERLAY_SIZE; z++) for (int x = 0; x < OVERLAY_SIZE; x++) {
             int i = x + z * OVERLAY_SIZE, cell = x / OVERLAY_SUB + z / OVERLAY_SUB * GRID;
             status[i] = status(flags[cell], patternX + x, patternZ + z);
         }
-        for (Layer layer : new Layer[]{Layer.POLITICS, Layer.HISTORY, Layer.STATUS, Layer.LOCAL}) textures.get(layer).updateDynamicTexture();
-        politicalRebuilds++;
+        textures.get(Layer.STATUS).updateDynamicTexture();
+        textures.get(Layer.LOCAL).updateDynamicTexture();
         rebuildNanos += System.nanoTime() - started;
-    }
-
-    private int[] historyTiles(int[] tiles, int[] flags, NBTTagList regionRows) {
-        Map<String, Integer> labels = new LinkedHashMap<>();
-        int[] historyIds = new int[regionRows.tagCount() + 1];
-        historyLabels = new int[historyIds.length];
-        for (int i = 1; i < historyIds.length; i++) {
-            NBTTagCompound row = regionRows.getCompoundTagAt(i - 1);
-            String civilization = row.getString("Civilization");
-            if (civilization.isEmpty()) continue;
-            int label = labels.computeIfAbsent(civilization, key -> labels.size() + 1);
-            historyIds[i] = label;
-            historyLabels[label] = i;
-        }
-        int[] result = new int[tiles.length];
-        for (int i = 0; i < tiles.length; i++) if ((flags[i] & TerritoryAtlas.NO_MANS_LAND) == 0) result[i] = historyIds[tiles[i]];
-        return result;
-    }
-
-    private static int tint(int original, int opacity) {
-        return opacity << 24 | (3 * (original >> 16 & 255) + 101) / 4 << 16
-                | (3 * (original >> 8 & 255) + 110) / 4 << 8 | (3 * (original & 255) + 105) / 4;
     }
 
     private static int status(int flags, int x, int z) {
@@ -136,32 +89,12 @@ final class AtlasLayers {
     }
 
     List<PoliticalGeometry.Border> borders(Layer layer) {
-        if (layer == Layer.HISTORY) return homeBorders;
-        if (layer == Layer.LOCAL) return localBorders;
-        return controlBorders;
+        return layer == Layer.LOCAL ? localBorders : Collections.emptyList();
     }
-
-    List<PoliticalGeometry.Component> areas(Layer layer) {
-        if (layer == Layer.HISTORY) return homelands;
-        if (layer == Layer.REGIONS) return regions;
-        return powers;
-    }
-
-    int historyLabel(int id) { return historyLabels[id]; }
 
     static void recordChart(long started) {
         chartSamples++;
         chartNanos += System.nanoTime() - started;
-    }
-
-    private static int[] colors(NBTTagList labels) {
-        int[] rgb = new int[labels.tagCount() + 1];
-        for (int i = 1; i < rgb.length; i++) rgb[i] = color(labels, i);
-        return rgb;
-    }
-
-    static int color(NBTTagList labels, int index) {
-        return index == 0 ? 0 : labels.getCompoundTagAt(index - 1).getInteger("Color") & 0xFFFFFF;
     }
 
     private static int terrainColor(int sample, int north, int west) {

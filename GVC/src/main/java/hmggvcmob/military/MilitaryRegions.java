@@ -8,6 +8,7 @@ import net.minecraft.world.World;
 import net.minecraft.world.WorldSavedData;
 
 import java.util.Collections;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,6 +23,8 @@ public final class MilitaryRegions extends WorldSavedData {
     // Real region X coordinates use fewer than 30 bits across the Minecraft world.
     private static final int NEW_GRID = 1 << 30;
     private static final int MAX_SURVEY_CACHE = 256;
+    private static final int TERRITORY_PARTITION_SIZE = 8192;
+    private static final long MAX_PARTITION_LOOKUPS = 4096;
     private static final long SPARSE_HUB_DELAY = 6000;
     private static final String[] NAME_STEMS = {"Alder", "Ash", "Birch", "Briar", "Cairn", "Cedar", "Crag", "Dove",
             "Elm", "Fern", "Fox", "Gold", "Hawthorn", "Iron", "Juniper", "Lark", "Oak", "Pine", "Reed", "Rowan",
@@ -30,6 +33,7 @@ public final class MilitaryRegions extends WorldSavedData {
             "mere", "mont", "pass", "reach", "ridge", "run", "shire", "stead", "vale", "ward", "watch", "wick"};
     private static final String[] NAME_DISTRICTS = {"District", "March", "Province", "Territory", "Country"};
     private final Map<Long, Region> regions = new LinkedHashMap<>();
+    private final Map<Long, Set<Long>> territoryPartitions = new LinkedHashMap<>();
     private final Map<Long, Region> surveys = new LinkedHashMap<Long, Region>(64, .75F, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<Long, Region> eldest) { return size() > MAX_SURVEY_CACHE; }
     };
@@ -135,6 +139,7 @@ public final class MilitaryRegions extends WorldSavedData {
         if (existing != null) return existing;
         Region region = original(world, key);
         regions.put(key, region);
+        indexTerritory(key);
         surveys.remove(key);
         markDirty();
         return region;
@@ -237,6 +242,108 @@ public final class MilitaryRegions extends WorldSavedData {
             if (authority != null && authority.opposes(power)) contested = true;
         }
         return new Sovereignty(key, original.name, original.civilization, hub, authority, contested, support);
+    }
+
+    List<MapRegion> mapRegions(World world, int minX, int minZ, int maxX, int maxZ, int offset, int limit) {
+        if (offset < 0 || limit <= 0) throw new IllegalArgumentException("Invalid territorial map page");
+        List<Long> matches = new ArrayList<>();
+        for (long key : territoryCandidates(minX, minZ, maxX, maxZ)) {
+            int regionWidth = width(key);
+            int margin = regionWidth * 5 / 8 + 16;
+            int cx = centerX(key), cz = centerZ(key);
+            if ((long)cx + margin < minX || (long)cx - margin > maxX
+                    || (long)cz + margin < minZ || (long)cz - margin > maxZ) continue;
+            matches.add(key);
+        }
+        Collections.sort(matches);
+        List<MapRegion> result = new ArrayList<>();
+        int end = Math.min(matches.size(), offset + limit);
+        for (int index = offset; index < end; index++) {
+            long key = matches.get(index);
+            Region identity = original(world, key);
+            Sovereignty control = sovereignty(world, key);
+            if (identity.territoryGeometry == null) identity.territoryGeometry = territoryGeometry(world, key);
+            WorldSpaceTerritoryGeometry.Geometry geometry = identity.territoryGeometry;
+            if (geometry.polygons.isEmpty()) continue;
+            result.add(new MapRegion(key, identity, control, geometry, externalBoundary(world, key, control)));
+        }
+        return result;
+    }
+
+    private Set<Long> territoryCandidates(int minX, int minZ, int maxX, int maxZ) {
+        int firstX = Math.floorDiv(minX, TERRITORY_PARTITION_SIZE);
+        int lastX = Math.floorDiv(maxX, TERRITORY_PARTITION_SIZE);
+        int firstZ = Math.floorDiv(minZ, TERRITORY_PARTITION_SIZE);
+        int lastZ = Math.floorDiv(maxZ, TERRITORY_PARTITION_SIZE);
+        long lookups = ((long)lastX - firstX + 1) * ((long)lastZ - firstZ + 1);
+        if (lookups <= 0 || lookups > MAX_PARTITION_LOOKUPS) return new HashSet<>(regions.keySet());
+        Set<Long> result = new HashSet<>();
+        for (int x = firstX; x <= lastX; x++) for (int z = firstZ; z <= lastZ; z++) {
+            Set<Long> partition = territoryPartitions.get(key(x, z));
+            if (partition != null) result.addAll(partition);
+        }
+        return result;
+    }
+
+    private void indexTerritory(long regionKey) {
+        int regionWidth = width(regionKey);
+        int margin = regionWidth * 5 / 8 + 16;
+        int centerX = centerX(regionKey), centerZ = centerZ(regionKey);
+        int firstX = Math.floorDiv(centerX - margin, TERRITORY_PARTITION_SIZE);
+        int lastX = Math.floorDiv(centerX + margin, TERRITORY_PARTITION_SIZE);
+        int firstZ = Math.floorDiv(centerZ - margin, TERRITORY_PARTITION_SIZE);
+        int lastZ = Math.floorDiv(centerZ + margin, TERRITORY_PARTITION_SIZE);
+        for (int x = firstX; x <= lastX; x++) for (int z = firstZ; z <= lastZ; z++) {
+            territoryPartitions.computeIfAbsent(key(x, z), ignored -> new HashSet<>()).add(regionKey);
+        }
+    }
+
+    private WorldSpaceTerritoryGeometry.Geometry territoryGeometry(World world, long key) {
+        final int cellSize = 16;
+        int regionWidth = width(key), cx = centerX(key), cz = centerZ(key);
+        int margin = regionWidth * 5 / 8 + cellSize;
+        int west = Math.floorDiv(cx - margin, cellSize) * cellSize;
+        int north = Math.floorDiv(cz - margin, cellSize) * cellSize;
+        int east = Math.floorDiv(cx + margin, cellSize) * cellSize + cellSize;
+        int south = Math.floorDiv(cz + margin, cellSize) * cellSize + cellSize;
+        int columns = (east - west) / cellSize, rows = (south - north) / cellSize;
+        int[] cells = new int[Math.multiplyExact(columns, rows)];
+        for (int z = 0; z < rows; z++) for (int x = 0; x < columns; x++) {
+            int sampleX = west + x * cellSize + cellSize / 2;
+            int sampleZ = north + z * cellSize + cellSize / 2;
+            if (key(world, sampleX, sampleZ) == key) cells[z * columns + x] = 1;
+        }
+        return WorldSpaceTerritoryGeometry.fromCells(cells, columns, west, north, cellSize);
+    }
+
+    private boolean externalBoundary(World world, long key, Sovereignty control) {
+        int regionWidth = width(key), cx = centerX(key), cz = centerZ(key);
+        int[][] neighbors = {{cx - regionWidth, cz}, {cx + regionWidth, cz},
+                {cx, cz - regionWidth}, {cx, cz + regionWidth}};
+        for (int[] point : neighbors) {
+            long neighborKey = key(world, point[0], point[1]);
+            if (neighborKey == key) continue;
+            TerritorialInfluence.Power other = sovereignty(world, neighborKey).authority;
+            if (!java.util.Objects.equals(control.authority, other)) return true;
+        }
+        return false;
+    }
+
+    static final class MapRegion {
+        final long key;
+        final Region identity;
+        final Sovereignty control;
+        final WorldSpaceTerritoryGeometry.Geometry geometry;
+        final boolean externalBoundary;
+
+        MapRegion(long key, Region identity, Sovereignty control,
+                  WorldSpaceTerritoryGeometry.Geometry geometry, boolean externalBoundary) {
+            this.key = key;
+            this.identity = identity;
+            this.control = control;
+            this.geometry = geometry;
+            this.externalBoundary = externalBoundary;
+        }
     }
 
     TerritorialInfluence.Power authority(World world, long key, Region original) {
@@ -466,6 +573,7 @@ public final class MilitaryRegions extends WorldSavedData {
         final String civilization, neighbour, biome;
         String name = "";
         final int[] supply = new int[Supply.values().length];
+        transient WorldSpaceTerritoryGeometry.Geometry territoryGeometry;
         long lastSupply = -1, nextPatrol, nextRaid, nextVehicle, nextCounterattack, firstHubCandidate = -1;
         UUID hub;
         NBTTagCompound lastSpawn;
@@ -482,6 +590,7 @@ public final class MilitaryRegions extends WorldSavedData {
         width = Math.max(192, Math.min(8192, root.getInteger("Width")));
         expansionWidth = root.hasKey("ExpansionWidth") ? Math.max(192, Math.min(8192, root.getInteger("ExpansionWidth"))) : 0;
         regions.clear();
+        territoryPartitions.clear();
         surveys.clear();
         regionalSites.clear();
         surveyedSites.clear();
@@ -512,6 +621,7 @@ public final class MilitaryRegions extends WorldSavedData {
             region.nextCounterattack = tag.getLong("NextCounterattack");
             regions.put(tag.getLong("Key"), region);
         }
+        for (long key : regions.keySet()) indexTerritory(key);
     }
 
     @Override public void writeToNBT(NBTTagCompound root) {

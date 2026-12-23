@@ -91,8 +91,17 @@ public final class MilitaryNetwork {
         return data;
     }
 
-    private static int atlasScale(String viewport) {
-        return JourneyMapViewport.scaleForPreset(viewport);
+    private static int[] atlasMapPage(String viewport) {
+        if (viewport == null || !viewport.startsWith("map:")) return null;
+        String[] values = viewport.substring(4).split(":", -1);
+        if (values.length != 2) return null;
+        try {
+            int span = Integer.parseInt(values[0]), page = Integer.parseInt(values[1]);
+            if (span < 512 || span > 60000000 || page < 0 || page > 100000) return null;
+            return new int[]{span, page};
+        } catch (NumberFormatException invalidPage) {
+            return null;
+        }
     }
 
     static void syncAllegiance(EntityPlayerMP player) {
@@ -201,9 +210,9 @@ public final class MilitaryNetwork {
                 String result = FactionOffice.requestRenounce(player);
                 if (!"faction_confirmation_open".equals(result)) TerritoryAtlas.send(player, -1, result);
             } else if (batch.atlas != null && batch.atlas.action == ATLAS_SYNC) {
-                boolean viewport = !batch.atlas.preset.isEmpty();
-                TerritoryAtlas.sendJourneyMap(player, viewport ? batch.atlas.value : null, viewport ? batch.atlas.transaction : null,
-                        atlasScale(batch.atlas.preset));
+                int[] mapPage = atlasMapPage(batch.atlas.preset);
+                if (mapPage == null) TerritoryAtlas.sendJourneyMap(player, null, null, 4096);
+                else TerritoryAtlas.sendJourneyMap(player, batch.atlas.value, batch.atlas.transaction, mapPage[0], mapPage[1]);
             } else if (batch.atlas != null) {
                 int page = batch.atlas.action == ATLAS_OPEN ? batch.atlas.value : -1;
                 if (batch.atlas.action == ATLAS_PAN) {
@@ -404,7 +413,8 @@ public final class MilitaryNetwork {
                     || request.action == ATLAS_PAN && (Math.abs((long)request.value) > 29998000
                         || Math.abs((long)request.transaction) > 29998000 || !request.preset.isEmpty() && !"center".equals(request.preset))
                     || request.action == ATLAS_SYNC && (Math.abs((long)request.value) > 29998000
-                        || Math.abs((long)request.transaction) > 29998000 || atlasScale(request.preset) == 0)
+                        || Math.abs((long)request.transaction) > 29998000
+                        || !request.preset.isEmpty() && atlasMapPage(request.preset) == null)
                     || request.action == CASUALTIES && (request.value < 0 || request.value > 2
                         || request.preset.length() != (request.value == 0 ? 36 : 0))
                     || request.action == DISMISS_PERSONNEL && (request.window <= 0 || request.value < 0 || request.value > 2

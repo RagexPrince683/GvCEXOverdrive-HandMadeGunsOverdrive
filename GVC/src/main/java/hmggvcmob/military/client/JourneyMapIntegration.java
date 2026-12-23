@@ -7,11 +7,8 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import hmggvcmob.GVCMobPlus;
 import hmggvcmob.military.EntityMilitaryUnit;
-import hmggvcmob.military.JourneyMapViewport;
 import hmggvcmob.military.MilitaryNetwork;
 import hmggvcmob.military.MilitaryRelations;
-import hmggvcmob.military.PoliticalGeometry;
-import hmggvcmob.military.TerritoryAtlas;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.client.multiplayer.WorldClient;
@@ -49,7 +46,7 @@ public final class JourneyMapIntegration {
     private WorldClient world;
     private int ticks, requestedAt = -60;
     private Viewport requestedViewport;
-    private NBTTagCompound lastGeography;
+    private int requestedPage;
     private String language = "";
     private final Map<String, Marker> activeMarkers = new HashMap<>();
     private final Map<String, Area> areas = new LinkedHashMap<>();
@@ -101,13 +98,22 @@ public final class JourneyMapIntegration {
     }
 
     private void requestMap() {
-        if (++ticks % 10 != 1 || ticks - requestedAt < 40) return;
+        if (++ticks % 10 != 1) return;
         Viewport viewport = bridge == null ? null : bridge.viewport(world.provider.dimensionId);
         if (viewport == null && !settlements) return;
-        if (ticks - requestedAt < 60 && Objects.equals(viewport, requestedViewport)) return;
-        if (viewport == null) MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_SYNC, 0);
-        else MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_SYNC, viewport.x, viewport.z,
-                viewport.step == TerritoryAtlas.STEP ? "viewport" : "viewport:" + viewport.step);
+        boolean moved = !Objects.equals(viewport, requestedViewport);
+        if (moved) {
+            requestedPage = 0;
+            requestedAt = ticks - 200;
+        }
+        int delay = requestedPage > 0 ? 4 : 200;
+        if (ticks - requestedAt < delay) return;
+        if (viewport == null) {
+            MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_SYNC, 0);
+        } else {
+            MilitaryNetwork.request(MilitaryNetwork.ATLAS_WINDOW, MilitaryNetwork.ATLAS_SYNC,
+                    viewport.x, viewport.z, "map:" + viewport.span + ":" + requestedPage);
+        }
         requestedViewport = viewport;
         requestedAt = ticks;
     }
@@ -162,11 +168,17 @@ public final class JourneyMapIntegration {
         String currentLanguage = Minecraft.getMinecraft().gameSettings.language;
         boolean languageChanged = !currentLanguage.equals(language);
         language = currentLanguage;
-        if (bridge != null && territories && (languageChanged || geographyChanged(update))) {
+        if (bridge != null && territories && update.hasKey("Territories")) {
             long started = System.nanoTime();
             try {
-                publishAreas(update, dim, x0, z0, step);
-                lastGeography = update;
+                publishTerritories(update, dim);
+                if (requestedViewport != null && requestedViewport.x == update.getInteger("MapCenterX")
+                        && requestedViewport.z == update.getInteger("MapCenterZ")
+                        && requestedViewport.span == update.getInteger("MapSpan")) {
+                    boolean more = update.getBoolean("TerritoriesMore");
+                    requestedPage = more ? update.getInteger("TerritoriesPage") + 1 : 0;
+                    requestedAt = more ? ticks - 6 : ticks;
+                }
             } catch (ReflectiveOperationException failure) {
                 FMLLog.warning("[GVC map] JourneyMap political overlays unavailable: %s", failure.toString());
                 discardAreas();
@@ -204,143 +216,56 @@ public final class JourneyMapIntegration {
         }
     }
 
-    private boolean geographyChanged(NBTTagCompound update) {
-        if (lastGeography == null) return true;
-        for (String field : new String[]{"Scale", "OriginX", "OriginZ", "Control", "Tiles", "Flags", "LocalControl",
-                "InfluenceFactions", "Regions"}) {
-            if (!Objects.equals(lastGeography.getTag(field), update.getTag(field))) return true;
-        }
-        return false;
-    }
-
-    private void publishAreas(NBTTagCompound update, int dim, int west, int north, int step) throws ReflectiveOperationException {
-        int[] control = update.getIntArray("Control"), flags = update.getIntArray("Flags");
-        int[] regions = update.getIntArray("Tiles"), local = update.getIntArray("LocalControl");
-        if (control.length != TerritoryAtlas.SIDE * TerritoryAtlas.SIDE || flags.length != control.length
-                || regions.length != control.length) return;
-        NBTTagList powers = update.getTagList("InfluenceFactions", 10);
-        Map<String, Area> desired = new LinkedHashMap<>();
-        Map<String, RegionLabel> desiredLabels = new LinkedHashMap<>();
-        areas(desired, control, west, north, step, powers, Layer.POLITICAL, opacity);
-        status(desired, flags, TerritoryAtlas.NO_MANS_LAND, Layer.FRONTIER, west, north, step);
-        status(desired, flags, TerritoryAtlas.REGIONAL_OCCUPIED, Layer.OCCUPATION, west, north, step);
-        status(desired, flags, TerritoryAtlas.REGIONAL_CONTESTED, Layer.CONTESTED, west, north, step);
-        if (local.length == control.length && step <= TerritoryAtlas.STEP) {
-            areas(desired, local, west, north, step, powers, Layer.LOCAL, .31F);
-            status(desired, flags, TerritoryAtlas.CONTESTED, Layer.LOCAL_FRONT, west, north, step);
-        }
-        borders(desired, regions, control, west, north, step);
-        regionLabels(desiredLabels, regions, update.getTagList("Regions", 10), west, north, step);
-        for (String id : new HashSet<>(areas.keySet())) {
-            Area previous = areas.get(id), next = desired.get(id);
-            if (next != null && next.same(previous)) desired.remove(id);
-            else {
-                bridge.remove.invoke(bridge.api, previous.handle);
-                areas.remove(id);
-                geographyRemoved++;
+    private void publishTerritories(NBTTagCompound update, int dim) throws ReflectiveOperationException {
+        NBTTagList entries = update.getTagList("Territories", 10);
+        for (int index = 0; index < entries.tagCount(); index++) {
+            NBTTagCompound row = entries.getCompoundTagAt(index);
+            String regionId = dim + "/" + row.getString("Key");
+            int color = row.getInteger("Color") & 0xFFFFFF;
+            float fillOpacity = row.getString("Faction").isEmpty() ? .05F : opacity;
+            boolean external = row.getBoolean("ExternalBoundary");
+            NBTTagList polygons = row.getTagList("Polygons", 10);
+            for (int polygon = 0; polygon < polygons.tagCount(); polygon++) {
+                NBTTagList source = polygons.getCompoundTagAt(polygon).getTagList("Rings", 11);
+                int[][] rings = new int[source.tagCount()][];
+                for (int ring = 0; ring < rings.length; ring++) rings[ring] = source.func_150306_c(ring).clone();
+                String id = regionId + "/" + polygon;
+                Area next = new Area(rings, color, external, fillOpacity);
+                Area previous = areas.get(id);
+                if (previous == null) {
+                    next.handle = bridge.polygon(dim, next);
+                    areas.put(id, next);
+                    geographyAdded++;
+                } else if (!next.same(previous)) {
+                    next.handle = previous.handle;
+                    bridge.updatePolygon(next.handle, next);
+                    areas.put(id, next);
+                    geographyRefreshes++;
+                }
             }
-        }
-        for (Map.Entry<String, Area> entry : desired.entrySet()) {
-            Area next = entry.getValue();
-            next.handle = bridge.polygon(dim, next);
-            areas.put(entry.getKey(), next);
-            geographyAdded++;
-        }
-        for (String id : new HashSet<>(labels.keySet())) {
-            RegionLabel previous = labels.get(id), next = desiredLabels.get(id);
-            if (next != null && next.same(previous)) desiredLabels.remove(id);
-            else {
-                bridge.remove.invoke(bridge.api, previous.handle);
-                labels.remove(id);
-                geographyRemoved++;
-            }
-        }
-        for (Map.Entry<String, RegionLabel> entry : desiredLabels.entrySet()) {
-            RegionLabel next = entry.getValue();
-            next.handle = bridge.label(dim, next);
-            labels.put(entry.getKey(), next);
-            geographyAdded++;
-        }
-    }
-
-    private static void areas(Map<String, Area> desired, int[] data, int west, int north, int step,
-                              NBTTagList powers, Layer layer, float opacity) {
-        for (PoliticalGeometry.Component component : PoliticalGeometry.components(data, TerritoryAtlas.SIDE)) {
-            NBTTagCompound row = powers.getCompoundTagAt(component.value - 1);
             String name = row.getString("Name");
-            String id = row.getString("Key");
-            if (id.isEmpty()) id = name + "/" + row.getString("Insignia") + "/" + row.getInteger("Color");
-            addArea(desired, component, west, north, step, id, AtlasLayers.color(powers, component.value), layer, opacity);
-        }
-    }
-
-    private static void status(Map<String, Area> desired, int[] flags, int flag, Layer layer, int west, int north, int step) {
-        int[] mask = new int[flags.length];
-        for (int i = 0; i < mask.length; i++) if ((flags[i] & flag) != 0) mask[i] = 1;
-        for (PoliticalGeometry.Component component : PoliticalGeometry.components(mask, TerritoryAtlas.SIDE)) {
-            addArea(desired, component, west, north, step, "", layer.tint, layer, layer.opacity);
-        }
-    }
-
-    private static void addArea(Map<String, Area> desired, PoliticalGeometry.Component component, int west, int north,
-                                int step, String group, int tint, Layer layer, float opacity) {
-        int[][] rings = new int[component.rings.size()][];
-        if (rings.length == 0) return;
-        for (int i = 0; i < rings.length; i++) {
-            rings[i] = component.rings.get(i).clone();
-            for (int k = 0; k < rings[i].length; k += 2) {
-                rings[i][k] = JourneyMapViewport.worldCoordinate(west, rings[i][k], step);
-                rings[i][k + 1] = JourneyMapViewport.worldCoordinate(north, rings[i][k + 1], step);
+            if (!name.isEmpty()) {
+                String tooltip = name;
+                String controller = row.getString("Controller");
+                if (!controller.isEmpty()) tooltip += "\n" + controller;
+                if (row.getBoolean("Occupied")) tooltip += "\n" + I18n.format("gvc.atlas.region_occupied");
+                if (row.getBoolean("Contested")) tooltip += "\n" + I18n.format("gvc.atlas.region_contested");
+                if (!row.getString("HubName").isEmpty()) {
+                    tooltip += "\n" + I18n.format("gvc.atlas.regional_hub") + ": " + row.getString("HubName");
+                }
+                RegionLabel next = new RegionLabel(name, tooltip, row.getInteger("LabelX"), row.getInteger("LabelZ"), 2);
+                RegionLabel previous = labels.get(regionId);
+                if (previous == null) {
+                    next.handle = bridge.label(dim, next);
+                    labels.put(regionId, next);
+                    geographyAdded++;
+                } else if (!next.same(previous)) {
+                    next.handle = previous.handle;
+                    bridge.updateLabel(next.handle, next);
+                    labels.put(regionId, next);
+                    geographyRefreshes++;
+                }
             }
-        }
-        int[] edge = rings[0];
-        desired.put(layer + "/" + group + "/" + edge[0] + "/" + edge[1] + "/" + (edge[2] == edge[0]),
-                new Area(rings, tint, layer, opacity));
-    }
-
-    private static void borders(Map<String, Area> desired, int[] regions, int[] control, int west, int north, int step) {
-        for (PoliticalGeometry.Border segment : PoliticalGeometry.borders(regions, control, TerritoryAtlas.SIDE)) {
-            int x1 = JourneyMapViewport.worldCoordinate(west, segment.x1, step);
-            int z1 = JourneyMapViewport.worldCoordinate(north, segment.z1, step);
-            int x2 = JourneyMapViewport.worldCoordinate(west, segment.x2, step);
-            int z2 = JourneyMapViewport.worldCoordinate(north, segment.z2, step);
-            if (x1 == x2) { x1--; x2++; }
-            if (z1 == z2) { z1--; z2++; }
-            int[] edge = {x1, z1, x2, z1, x2, z2, x1, z2};
-            Layer layer = segment.external ? Layer.BORDER : Layer.DISTRICT;
-            desired.put(layer + "/" + x1 + "/" + z1 + "/" + x2 + "/" + z2,
-                    new Area(new int[][]{edge}, layer.tint, layer, layer.opacity));
-        }
-    }
-
-    private static void regionLabels(Map<String, RegionLabel> desired, int[] cells, NBTTagList regions,
-                                     int west, int north, int step) {
-        Map<Integer, PoliticalGeometry.Component> largest = new LinkedHashMap<>();
-        for (PoliticalGeometry.Component component : PoliticalGeometry.components(cells, TerritoryAtlas.SIDE)) {
-            PoliticalGeometry.Component previous = largest.get(component.value);
-            if (previous == null || previous.size < component.size) largest.put(component.value, component);
-        }
-        for (PoliticalGeometry.Component patch : largest.values()) {
-            if (patch.value > regions.tagCount()) continue;
-            NBTTagCompound row = regions.getCompoundTagAt(patch.value - 1);
-            String name = row.getString("Name"), key = row.getString("Key");
-            if (name.isEmpty() || key.isEmpty()) continue;
-            String authority = row.getString("Authority"), founding = row.getString("FoundingName");
-            String tooltip = name;
-            if (!authority.isEmpty()) tooltip += "\n" + I18n.format("gvc.atlas.regional_authority", authority);
-            if (!founding.isEmpty() && !founding.equals(authority)) tooltip += "\n" + I18n.format("gvc.atlas.origin", founding);
-            if (row.getBoolean("OccupiedRegion")) tooltip += "\n" + I18n.format("gvc.atlas.region_occupied");
-            if (row.getBoolean("ContestedRegion")) tooltip += "\n" + I18n.format("gvc.atlas.region_contested");
-            int x = JourneyMapViewport.worldCoordinate(west, patch.anchorX, step) + step / 2;
-            int z = JourneyMapViewport.worldCoordinate(north, patch.anchorZ, step) + step / 2;
-            int width = TerritoryAtlas.SIDE, rowStart = patch.anchorZ * width;
-            int left = patch.anchorX, right = patch.anchorX;
-            while (left > 0 && cells[rowStart + left - 1] == patch.value) left--;
-            while (right < width - 1 && cells[rowStart + right + 1] == patch.value) right++;
-            int available = (2 * Math.min(patch.anchorX - left, right - patch.anchorX) + 1) * step;
-            int pixels = Math.max(34, Minecraft.getMinecraft().fontRenderer.getStringWidth(name) + 8);
-            int zoom = JourneyMapViewport.labelMinZoom(pixels, available);
-            desired.put(key, new RegionLabel(name, tooltip, x, z, zoom));
         }
     }
 
@@ -378,7 +303,7 @@ public final class JourneyMapIntegration {
         activeMarkers.clear();
         areas.clear();
         labels.clear();
-        lastGeography = null;
+        requestedPage = 0;
     }
 
     private void discardAreas() {
@@ -415,47 +340,22 @@ public final class JourneyMapIntegration {
         }
     }
 
-    private enum Layer {
-        POLITICAL("jm_territories", 0, 0, 0F, 0F, 10, 2),
-        DISTRICT("jm_territories", 0xD5D4BD, .10F, .27F, .8F, 14, 2),
-        BORDER("jm_territories", 0xF7EAD3, .27F, .58F, 1.3F, 15, 2),
-        OCCUPATION("jm_frontier", 0xF1D09B, .07F, .29F, 1.2F, 16, 2),
-        CONTESTED("jm_frontier", 0xE8A75B, .10F, .52F, 1.3F, 17, 2),
-        FRONTIER("jm_frontier", 0xDED2B7, .11F, .26F, .9F, 18, 2),
-        LOCAL("jm_territories", 0, 0, .55F, 1.2F, 22, 256),
-        LOCAL_FRONT("jm_frontier", 0xE9A66B, .14F, .58F, 1.3F, 23, 256);
-
-        final String group;
-        final int tint, order, minZoom;
-        final float opacity, stroke, width;
-
-        Layer(String group, int tint, float opacity, float stroke, float width, int order, int minZoom) {
-            this.group = group;
-            this.tint = tint;
-            this.opacity = opacity;
-            this.stroke = stroke;
-            this.width = width;
-            this.order = order;
-            this.minZoom = minZoom;
-        }
-    }
-
     private static final class Area {
         final int[][] rings;
         final int color;
-        final Layer layer;
+        final boolean external;
         final float opacity;
         Object handle;
 
-        Area(int[][] rings, int color, Layer layer, float opacity) {
+        Area(int[][] rings, int color, boolean external, float opacity) {
             this.rings = rings;
             this.color = color;
-            this.layer = layer;
+            this.external = external;
             this.opacity = opacity;
         }
 
         boolean same(Area other) {
-            return color == other.color && layer == other.layer && opacity == other.opacity
+            return color == other.color && external == other.external && opacity == other.opacity
                     && Arrays.deepEquals(rings, other.rings);
         }
     }
@@ -479,21 +379,21 @@ public final class JourneyMapIntegration {
     }
 
     private static final class Viewport {
-        final int x, z, step;
+        final int x, z, span;
 
-        Viewport(int x, int z, int step) {
+        Viewport(int x, int z, int span) {
             this.x = x;
             this.z = z;
-            this.step = step;
+            this.span = span;
         }
 
         @Override public boolean equals(Object other) {
             if (!(other instanceof Viewport)) return false;
             Viewport view = (Viewport)other;
-            return x == view.x && z == view.z && step == view.step;
+            return x == view.x && z == view.z && span == view.span;
         }
 
-        @Override public int hashCode() { return Objects.hash(x, z, step); }
+        @Override public int hashCode() { return Objects.hash(x, z, span); }
     }
 
     /** JourneyMap 5 has only a waypoint store. These markers remain in memory. */
@@ -541,6 +441,7 @@ public final class JourneyMapIntegration {
         final Object api;
         final Constructor<?> point, polygon, shape, regionOverlay, markerOverlay, mapImage, text;
         final Method show, remove, removeAll, dimension, title, group, activeUis, label, textProperties;
+        final Method getShapeProperties, setShapeProperties;
         final Method minZoom, order;
         final Method fill, stroke, fillOpacity, strokeOpacity, strokeWidth, imageWidth, imageHeight, centerAnchors, anchorX;
         final Method textColor, textBackground, textScale, textShadow, textMinZoom, textOffsetY;
@@ -556,11 +457,12 @@ public final class JourneyMapIntegration {
             Class<?> style = type("client.model.ShapeProperties"), image = type("client.model.MapImage");
             Class<?> overlay = type("client.display.Overlay"), ui = type("common.Context$UI");
             Class<?> textStyle = type("client.model.TextProperties");
+            Class<?> polygonType = type("client.display.PolygonOverlay");
             api = client.getField("INSTANCE").get(null);
             point = location.getConstructor(int.class, int.class, int.class);
             polygon = poly.getConstructor(List.class);
             shape = style.getConstructor();
-            regionOverlay = type("client.display.PolygonOverlay").getConstructor(String.class, int.class, style, poly, List.class);
+            regionOverlay = polygonType.getConstructor(String.class, int.class, style, poly, List.class);
             markerOverlay = type("client.display.MarkerOverlay").getConstructor(String.class, location, image);
             mapImage = image.getConstructor(BufferedImage.class);
             text = textStyle.getConstructor();
@@ -572,6 +474,8 @@ public final class JourneyMapIntegration {
             group = overlay.getMethod("setOverlayGroupName", String.class);
             label = overlay.getMethod("setLabel", String.class);
             textProperties = overlay.getMethod("setTextProperties", textStyle);
+            getShapeProperties = polygonType.getMethod("getShapeProperties");
+            setShapeProperties = polygonType.getMethod("setShapeProperties", style);
             minZoom = overlay.getMethod("setMinZoom", int.class);
             order = overlay.getMethod("setDisplayOrder", int.class);
             fullscreen = Array.newInstance(ui, 1);
@@ -627,10 +531,10 @@ public final class JourneyMapIntegration {
                 if (center == null) return null;
                 AxisAlignedBB bounds = (AxisAlignedBB)mapBounds.get(state);
                 double span = bounds == null ? 0 : Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ);
-                int step = JourneyMapViewport.stepForSpan(span);
-                int x = JourneyMapViewport.snap((Integer)pointX.invoke(center), step);
-                int z = JourneyMapViewport.snap((Integer)pointZ.invoke(center), step);
-                return new Viewport(x, z, step);
+                int range = (int)Math.max(512, Math.min(60000000, Math.ceil(span)));
+                int x = (Integer)pointX.invoke(center);
+                int z = (Integer)pointZ.invoke(center);
+                return new Viewport(x, z, range);
             } catch (ReflectiveOperationException unavailable) {
                 return null;
             }
@@ -649,18 +553,27 @@ public final class JourneyMapIntegration {
             for (int i = 1; i < area.rings.length; i++) holes.add(ring(area.rings[i]));
             Object style = shape.newInstance();
             fill.invoke(style, area.color);
-            stroke.invoke(style, area.color);
+            stroke.invoke(style, area.external ? 0xF0E7D2 : 0x77766D);
             fillOpacity.invoke(style, area.opacity);
-            strokeOpacity.invoke(style, area.layer.stroke);
-            strokeWidth.invoke(style, area.layer.width);
+            strokeOpacity.invoke(style, area.external ? .78F : .22F);
+            strokeWidth.invoke(style, area.external ? 1.35F : .65F);
             Object region = regionOverlay.newInstance(OWNER, dim, style, ring(area.rings[0]), holes);
-            // JourneyMap renders every polygon title under the cursor. Region markers own the hover text.
-            group.invoke(region, I18n.format("gvc.atlas." + area.layer.group));
+            group.invoke(region, I18n.format("gvc.atlas.jm_territories"));
             activeUis.invoke(region, fullscreen);
-            minZoom.invoke(region, area.layer.minZoom);
-            order.invoke(region, area.layer.order);
+            order.invoke(region, 10);
             show.invoke(api, region);
             return region;
+        }
+
+        void updatePolygon(Object region, Area area) throws ReflectiveOperationException {
+            Object style = getShapeProperties.invoke(region);
+            fill.invoke(style, area.color);
+            stroke.invoke(style, area.external ? 0xF0E7D2 : 0x77766D);
+            fillOpacity.invoke(style, area.opacity);
+            strokeOpacity.invoke(style, area.external ? .78F : .22F);
+            strokeWidth.invoke(style, area.external ? 1.35F : .65F);
+            setShapeProperties.invoke(region, style);
+            show.invoke(api, region);
         }
 
         Object label(int dim, RegionLabel region) throws ReflectiveOperationException {
@@ -670,13 +583,18 @@ public final class JourneyMapIntegration {
             title.invoke(marker, region.tooltip);
             group.invoke(marker, I18n.format("gvc.atlas.jm_territories"));
             activeUis.invoke(marker, fullscreen);
-            minZoom.invoke(marker, region.zoom);
             order.invoke(marker, 40);
             textProperties.invoke(marker, textStyle(region.zoom, 0, .91F, .52F));
             show.invoke(api, marker);
             return marker;
         }
 
+        void updateLabel(Object marker, RegionLabel region) throws ReflectiveOperationException {
+            label.invoke(marker, region.name);
+            title.invoke(marker, region.tooltip);
+            textProperties.invoke(marker, textStyle(region.zoom, 0, .91F, .52F));
+            show.invoke(api, marker);
+        }
         Object[] markers(int dim, int x, int y, int z, NBTTagCompound site) throws ReflectiveOperationException, java.io.IOException {
             AtlasSymbol symbol = AtlasSymbol.of(site);
             BufferedImage pixels = symbol.image(site);
