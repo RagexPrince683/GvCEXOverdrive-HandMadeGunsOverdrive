@@ -20,6 +20,9 @@ final class BuildingProgram implements ParcelDesign {
         CLASSROOM, TREATMENT, WARD, RETAIL, STORAGE, DINING, LODGING, DORM, WORK, ANIMALS, PLANTS, BRIEFING }
 
     interface Fabric {
+        default void architectureFoundation(int x, int y, int z, Block block, int meta, String mode) {
+            put(x, y, z, block, meta);
+        }
         void put(int x, int y, int z, Block block, int metadata);
         void foundation(int x, int z, int clearance, Block block, int meta);
         void stock(int x, int y, int z, MilitaryLoot.Role role);

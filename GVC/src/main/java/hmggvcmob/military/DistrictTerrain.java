@@ -18,6 +18,7 @@ final class DistrictTerrain {
     private DistrictTerrain() {}
 
     static void resolve(World world, DistrictPlan plan, Area area, int index) {
+        plan.buildCeiling = world.getActualHeight();
         if (plan.version >= 5) area.climate = MilitarySites.biome(world, plan.wx(area.box.midX(), area.box.midZ()),
                 plan.wz(area.box.midX(), area.box.midZ()));
         for (long key : area.chunks) {
@@ -173,6 +174,11 @@ final class DistrictTerrain {
             }
             Piece alternative = new Piece(Use.BUILDING, reduced, original.family, original.face, original.variant,
                     Math.min(original.size, 1), true, false);
+            if (!original.architecture.isEmpty()) {
+                ArchitectureLibrary.Asset asset = ArchitectureLibrary.get(original);
+                if (asset == null || !asset.fits(alternative)) continue;
+                asset.pin(alternative);
+            }
             if (fits(plan, area, alternative)) return alternative;
         }
         return null;
@@ -284,6 +290,11 @@ final class DistrictTerrain {
                 int z = hall.face == 2 ? hall.box.endZ() - d : hall.box.z;
                 Piece candidate = new Piece(Use.BUILDING, new Box(x, z, w, d), TOWN_HALL,
                         hall.face, hall.variant, 0, true, false);
+                if (!hall.architecture.isEmpty()) {
+                    ArchitectureLibrary.Asset asset = ArchitectureLibrary.get(hall);
+                    if (asset == null || !asset.fits(candidate)) continue;
+                    asset.pin(candidate);
+                }
                 if (!fits(plan, area, candidate)) continue;
                 int distance = roadApproach(plan, area, candidate);
                 Piece local = null;
@@ -364,6 +375,9 @@ final class DistrictTerrain {
             }
         }
         int elevation = level(plan, a, p, p.box.midX(), p.box.midZ());
+        ArchitectureLibrary.Asset asset = plan.version >= DistrictPlan.LIBRARY_ARCHITECTURE
+                ? ArchitectureLibrary.get(p) : null;
+        if (asset != null && (elevation + asset.low < 1 || elevation + asset.height > plan.buildCeiling)) return false;
         int work = 0;
         boolean countWork = plan.version >= 5 && plan.earthworkWidth > 0 && !air;
         if (countWork && !soil) {
@@ -373,8 +387,18 @@ final class DistrictTerrain {
         if (plan.version >= 3 && p.use == Use.BUILDING && (p.family == TRENCH || p.family == COVERED_TRENCH)
                 && elevation < 3) return false;
         for (int v = p.box.z; v < p.box.endZ(); v++) for (int u = p.box.x; u < p.box.endX(); u++) {
+            ArchitectureLibrary.Column column = asset == null ? null : asset.column(p, u, v);
+            if (asset != null && column == null) continue;
             int cell = plan.terrain(u, v);
             int y = lane || p.use == Use.AIR_ACCESS ? level(plan, a, p, u, v) : elevation;
+            if (column != null) {
+                if (!column.footing()) {
+                    if (cell == 0 || surface(cell) >= elevation + column.bottom(asset.low)) return false;
+                    continue;
+                }
+                y += column.foundation;
+                if (surface(cell) - y > asset.cut || y - ground(cell) > asset.fill) return false;
+            }
             if (cell == 0 || y < 1) return false;
             int water = water(cell);
             if (water > 0 && countWork && plan.parcelWater != null) {
@@ -386,7 +410,7 @@ final class DistrictTerrain {
             if (Math.abs(surface(cell) - y) > budget) return false;
             if (countWork) work += Math.abs(ground(cell) - y);
         }
-        return !countWork || work <= p.box.w * p.box.d * (a.box.w <= 28 ? 4 : 7);
+        return !countWork || work <= (asset == null ? p.box.w * p.box.d : asset.footprint) * (a.box.w <= 28 ? 4 : 7);
     }
 
     static boolean road(Use use) {

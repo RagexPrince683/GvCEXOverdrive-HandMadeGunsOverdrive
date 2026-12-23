@@ -28,6 +28,7 @@ public final class EntityMilitaryTrader extends EntityCreature {
         super(world);
         setSize(.6F, 1.8F);
         NpcPathNavigate.install(this);
+        NpcDialogueAttention.addTask(this, 0);
         tasks.addTask(1, new EntityAIWatchClosest(this, EntityPlayer.class, 8F));
         tasks.addTask(2, new EntityAILookIdle(this));
     }
@@ -209,7 +210,8 @@ public final class EntityMilitaryTrader extends EntityCreature {
             setWardrobe(post);
             double x = location.x + .5;
             double z = location.z + .5;
-            if (getDistanceSq(x, location.y, z) > .64 && getNavigator().noPath()) {
+            if (getDistanceSq(x, location.y, z) > .64 && getNavigator().noPath()
+                    && !NpcDialogueAttention.engaged(this)) {
                 getNavigator().tryMoveToXYZ(x, location.y, z, .8);
             }
         }

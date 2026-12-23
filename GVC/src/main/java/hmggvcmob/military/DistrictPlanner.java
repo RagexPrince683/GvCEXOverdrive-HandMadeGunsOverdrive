@@ -433,9 +433,11 @@ final class DistrictPlanner {
         } else if (camp) {
             assign(area, nw, 2, COMMAND_TENT, true);
             assign(area, ne, 2, PERSONNEL_TENT, true);
-            assign(area, sw, 0, MEDICAL_TENT, false);
+            int medicalWidth = (span + 1) / 2;
+            assign(area, new Box(sw.x, sw.z, sw.w, medicalWidth), 1, MEDICAL_TENT, false);
+            assign(area, new Box(sw.x, sw.z + medicalWidth, sw.w, span - medicalWidth), 1, MAINTENANCE_SHELTER, false);
+            addSurface(area, Use.WALK, sw.endX(), sw.z, -road - sw.endX(), span, false);
             assign(area, se, 0, SUPPLY_TENT, true);
-            assign(area, new Box(-half + 1, -2, span - 1, 6), 1, MAINTENANCE_SHELTER, false);
             if (plan.defenses) addSurface(area, Use.TERRACE, -half + 2, -half, span - 1, 1, false);
         } else if (plan.requested == LOGISTICS_DEPOT) {
             assign(area, nw, 2, QUARTERMASTER, true);
@@ -670,8 +672,10 @@ final class DistrictPlanner {
             else if (f == TOWN_HALL || f == COMMUNITY_HALL || f == SCHOOL || f == LIBRARY) f = OFFICE;
             else if (f == BARN || f == GREENHOUSE) f = WAREHOUSE;
         }
-        a.pieces.add(new Piece(Use.BUILDING, b, f, face, MilitaryConfig.modularVariation ? random.nextInt(256) : 0,
-                size, required, joined));
+        Piece piece = new Piece(Use.BUILDING, b, f, face, MilitaryConfig.modularVariation ? random.nextInt(256) : 0,
+                size, required, joined);
+        ArchitectureLibrary.select(plan, piece);
+        a.pieces.add(piece);
     }
 
     static void addSurface(Area a, Use use, int x, int z, int w, int d, boolean required) {

@@ -92,13 +92,7 @@ public final class MilitaryNetwork {
     }
 
     private static int atlasScale(String viewport) {
-        switch (viewport) {
-            case "": case "viewport": return TerritoryAtlas.STEP;
-            case "viewport:64": return 64;
-            case "viewport:128": return 128;
-            case "viewport:256": return 256;
-            default: return 0;
-        }
+        return JourneyMapViewport.scaleForPreset(viewport);
     }
 
     static void syncAllegiance(EntityPlayerMP player) {

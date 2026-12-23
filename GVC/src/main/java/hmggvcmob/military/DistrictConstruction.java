@@ -224,6 +224,7 @@ final class DistrictConstruction {
             pending.remove(plan);
             MilitarySites.Definition definition = MilitarySites.definition(plan.type);
             if (definition == null) continue;
+            if (!architectureAvailable(plan)) continue;
             collectResidentSurveys(world, plan);
             resolve(world, plan, definition);
             Area root = plan.districts.get(0);
@@ -255,6 +256,19 @@ final class DistrictConstruction {
             loaded(world, chunk);
         }
         pending.remove(plan);
+    }
+
+    private static boolean architectureAvailable(DistrictPlan plan) {
+        if (plan.version < DistrictPlan.LIBRARY_ARCHITECTURE) return true;
+        for (Area area : plan.districts) if (area.status != OMITTED) for (Piece p : area.pieces) {
+            if (p.omitted || p.architecture.isEmpty() || ArchitectureLibrary.get(p) != null) continue;
+            if (!plan.missingArchitectureLogged) FMLLog.warning(
+                    "[GVCO architecture] Paused plan at %d,%d. Restore unmodified %s@%d and restart.",
+                    plan.x, plan.z, p.architecture, p.revision);
+            plan.missingArchitectureLogged = true;
+            return false;
+        }
+        return true;
     }
 
     private void resolve(World world, DistrictPlan plan, MilitarySites.Definition definition) {
@@ -595,6 +609,9 @@ final class DistrictConstruction {
                 int entryY = p.elevation + 1;
                 int[] entry = p.point(plan, p.width() / 2, entryY, 0);
                 int[] station = p.point(plan, p.width() / 2, entryY, 2);
+                ArchitectureLibrary.Asset asset = plan.version >= DistrictPlan.LIBRARY_ARCHITECTURE
+                        ? ArchitectureLibrary.get(p) : null;
+                if (asset != null) station = asset.station(plan, p, "npc");
                 if (f == Family.TRENCH || f == Family.COVERED_TRENCH) station[1]--;
                 if (f.parking() && plan.vehicles > 0) post.modularParking = true;
                 if (f.guard() && post.initialDefensivePosts.size() < 32) post.initialDefensivePosts.add(station);
@@ -611,7 +628,7 @@ final class DistrictConstruction {
                 String key = main ? "main" : "district_" + i + "_" + n;
                 if (post.trader(key) != null) continue;
                 Occupation.TraderLocation location = new Occupation.TraderLocation(key, role);
-                location.position(station);
+                location.position(asset == null ? station : asset.station(plan, p, "trader"));
                 post.addTrader(location);
             }
         }
@@ -754,6 +771,26 @@ final class DistrictConstruction {
             return Collections.singletonList("This chunk is reserved for another plan.");
         pending.add(plan);
         return Collections.singletonList("District preview scheduled. Survey its chunks and use /militaryadmin structure plan to inspect progress.");
+    }
+
+    List<String> architecturePreview(World world, MilitarySites.Definition def, ArchitectureLibrary.Asset asset,
+                                     int x, int z, int turn) {
+        DistrictPlan plan = new DistrictPlan(x, z, turn, def, def.faction, MilitarySites.biome(world, x, z),
+                SettlementDevelopment.Zone.INTERIOR, true, SettlementArchetype.MARKET_TOWN,
+                SettlementDevelopment.profile(def.faction).grammar);
+        int left = -asset.width / 2;
+        Box plot = new Box(left, 0, asset.width, asset.depth);
+        Area area = new Area(new Box(left, -4, asset.width, asset.depth + 4), SettlementDevelopment.District.CIVIC, -1, 0);
+        Piece piece = new Piece(Use.BUILDING, plot, asset.family, 0, 0, 0, true, asset.joined);
+        asset.pin(piece);
+        DistrictPlanner.addSurface(area, Use.WALK, -1, -4, 3, 4, true);
+        area.pieces.add(piece);
+        plan.districts.add(area);
+        plan.index();
+        if (sites.containsKey(key(x >> 4, z >> 4)) || !reserve(world, plan))
+            return Collections.singletonList("Architecture preview overlaps a reserved or established settlement.");
+        pending.add(plan);
+        return Collections.singletonList("Architecture preview scheduled for " + asset.id + "@" + asset.revision + ".");
     }
 
     private void index(DistrictPlan plan) {

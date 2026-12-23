@@ -132,6 +132,7 @@ public final class MilitarySystem implements IGuiHandler {
         respawn.clear();
         RegionalForces.clear();
         NpcDialogue.clear();
+        NpcDialogueAttention.clear();
         MilitaryVehicles.stop();
         MilitaryReputation.stop();
         CampaignProgress.clear();
@@ -277,6 +278,7 @@ public final class MilitarySystem implements IGuiHandler {
     @SubscribeEvent
     public void worldTick(TickEvent.WorldTickEvent event) {
         if (event.phase == TickEvent.Phase.END && Thread.currentThread() == serverThread) {
+            if (event.world.perWorldStorage != null) AtlasTerrain.get(event.world).processPending(event.world, 8);
             ModularSettlements.tick(event.world);
             MilitaryRoads.tick(event.world);
             TerritoryCapture.tick(event.world);
@@ -289,6 +291,7 @@ public final class MilitarySystem implements IGuiHandler {
     @SubscribeEvent
     public void load(ChunkEvent.Load event) {
         if (event.world.isRemote || Thread.currentThread() != serverThread) return;
+        AtlasTerrain.chunkLoaded(event.world, event.getChunk());
         if (net.minecraftforge.common.DimensionManager.getWorld(0) != null) MilitaryEconomy.get().visitChunk(event.world, event.getChunk());
         ModularSettlements.chunkLoaded(event.world, event.getChunk());
         for (Object tile : event.getChunk().chunkTileEntityMap.values()) {
@@ -312,6 +315,12 @@ public final class MilitarySystem implements IGuiHandler {
         if (!event.world.isRemote && Thread.currentThread() == serverThread) {
             ModularSettlements.beforePopulation(event.world, event.chunkX, event.chunkZ);
         }
+    }
+
+    @SubscribeEvent
+    public void afterPopulation(PopulateChunkEvent.Post event) {
+        if (!event.world.isRemote && Thread.currentThread() == serverThread)
+            AtlasTerrain.chunkPopulated(event.world, event.chunkX, event.chunkZ);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -338,23 +347,29 @@ public final class MilitarySystem implements IGuiHandler {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void protectPlacement(BlockEvent.PlaceEvent event) {
-        if (onServerThread() && !event.world.isRemote && event.player != null) {
-            ModularSettlements.protectEdit(event.world, event.x, event.z);
+        if (onServerThread() && !event.world.isRemote) {
+            AtlasTerrain.blockChanged(event.world, event.x, event.z);
+            if (event.player != null) ModularSettlements.protectEdit(event.world, event.x, event.z);
             if (event instanceof BlockEvent.MultiPlaceEvent) for (net.minecraftforge.common.util.BlockSnapshot block
-                    : ((BlockEvent.MultiPlaceEvent) event).getReplacedBlockSnapshots())
-                ModularSettlements.protectEdit(event.world, block.x, block.z);
+                    : ((BlockEvent.MultiPlaceEvent) event).getReplacedBlockSnapshots()) {
+                AtlasTerrain.blockChanged(event.world, block.x, block.z);
+                if (event.player != null) ModularSettlements.protectEdit(event.world, block.x, block.z);
+            }
         }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void protectBreak(BlockEvent.BreakEvent event) {
-        if (onServerThread() && !event.world.isRemote && event.getPlayer() != null)
-            ModularSettlements.protectEdit(event.world, event.x, event.z);
+        if (onServerThread() && !event.world.isRemote) {
+            AtlasTerrain.blockChanged(event.world, event.x, event.z);
+            if (event.getPlayer() != null) ModularSettlements.protectEdit(event.world, event.x, event.z);
+        }
     }
 
     @SubscribeEvent
     public void unload(ChunkEvent.Unload event) {
         if (event.world.isRemote || Thread.currentThread() != serverThread) return;
+        AtlasTerrain.chunkUnloading(event.world, event.getChunk());
         for (List section : event.getChunk().entityLists) {
             for (Object entity : section) {
                 if (!(entity instanceof EntityMilitaryUnit)) continue;

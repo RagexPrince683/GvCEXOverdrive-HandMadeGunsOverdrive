@@ -87,7 +87,6 @@ public final class TerritoryAtlas extends Item {
             }
         }
         if (changed) economy.markDirty();
-        AtlasTerrain.get(world).visit(world, MathHelper.floor_double(player.posX), MathHelper.floor_double(player.posZ));
         if (regions != null) {
             long key = regions.key(world, MathHelper.floor_double(player.posX), MathHelper.floor_double(player.posZ));
             regions.establish(world, key);
@@ -211,20 +210,12 @@ public final class TerritoryAtlas extends Item {
     }
 
     static void sendJourneyMap(EntityPlayerMP player, Integer x, Integer z, int scale) {
+        if (!JourneyMapViewport.isSupportedScale(scale)) throw new IllegalArgumentException("Invalid JourneyMap scale");
         MilitaryEconomy.Account account = MilitaryEconomy.get().account(player.getUniqueID());
         long now = MilitaryEconomy.now();
         if (now < account.nextJourneyMapRefresh) return;
         account.nextJourneyMapRefresh = now + 40;
-        int politicalScale = scale;
-        if (MilitaryConfig.atlasDiscovery && scale > STEP) {
-            World world = player.worldObj;
-            int discoveryStep = MilitaryRegions.enabled(world) ? step(MilitaryRegions.get(world)) : 24;
-            // A coarse political cell must fit inside one discovery tile. Align both grids at world zero.
-            politicalScale = Math.min(scale, discoveryStep);
-            while (politicalScale >= 24 && discoveryStep % politicalScale != 0) politicalScale--;
-            if (politicalScale < 24) politicalScale = STEP;
-        }
-        NBTTagCompound snapshot = snapshot(player, account, false, x, z, politicalScale, scale);
+        NBTTagCompound snapshot = snapshot(player, account, false, x, z, scale, scale, false);
         snapshot.setInteger("OpenPage", -2);
         if (snapshot.equals(journeyCharts.get(account))) return;
         journeyCharts.put(account, snapshot);
@@ -399,6 +390,12 @@ public final class TerritoryAtlas extends Item {
 
     private static NBTTagCompound snapshot(EntityPlayerMP player, MilitaryEconomy.Account account,
                                           boolean chart, Integer chartX, Integer chartZ, int scale, int landmarkScale) {
+        return snapshot(player, account, chart, chartX, chartZ, scale, landmarkScale, true);
+    }
+
+    private static NBTTagCompound snapshot(EntityPlayerMP player, MilitaryEconomy.Account account,
+                                          boolean chart, Integer chartX, Integer chartZ, int scale, int landmarkScale,
+                                          boolean respectDiscovery) {
         long started = System.nanoTime();
         World world = player.worldObj;
         int dimension = world.provider.dimensionId;
@@ -426,10 +423,10 @@ public final class TerritoryAtlas extends Item {
         ChartPowers powers = new ChartPowers();
         for (int z = 0; !showcase && z < SIDE; z++) for (int x = 0; x < SIDE; x++) {
             int bx = originX + x * scale, bz = originZ + z * scale;
-            if (!charted(known, discoveryStep, bx, bz, scale)) continue;
+            int index = x + z * SIDE;
+            if ((chart || respectDiscovery) && !charted(known, discoveryStep, bx, bz, scale)) continue;
             bx += scale / 2;
             bz += scale / 2;
-            int index = x + z * SIDE;
             flags[index] = SURVEYED;
             long start = System.nanoTime();
             boolean physicalFrontier = terrain.noMansLand(bx, bz);

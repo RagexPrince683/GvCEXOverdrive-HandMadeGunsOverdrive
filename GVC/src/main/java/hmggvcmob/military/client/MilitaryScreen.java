@@ -1,6 +1,7 @@
 
 package hmggvcmob.military.client;
 
+import cpw.mods.fml.common.FMLLog;
 import hmggvcmob.military.EntityMilitaryUnit;
 import hmggvcmob.military.MilitaryContainer;
 import hmggvcmob.military.MilitaryNetwork;
@@ -1185,11 +1186,14 @@ public final class MilitaryScreen extends GuiContainer {
     }
 
     private void previewEntity(NBTTagCompound row, int mouseX, int mouseY) {
-        String key = row.getString("Id") + row.getString("Faction") + row.getCompoundTag("Weapon").toString();
+        NBTTagList equipment = row.getTagList("PreviewEquipment", 10);
+        String key = row.getString("Id") + row.getString("Faction") + row.getString("Classification")
+                + row.getInteger("PreviewRank") + row.getCompoundTag("Weapon") + equipment;
         if (!key.equals(portraitId)) {
             portraitId = key;
             portrait = new EntityMilitaryUnit(mc.theWorld);
-            portrait.configurePreview(row.getString("Faction"), ItemStack.loadItemStackFromNBT(row.getCompoundTag("Weapon")));
+            portrait.configurePreview(row.getString("Faction"), row.getString("Id"), row.getString("Classification"),
+                    row.getInteger("PreviewRank"), ItemStack.loadItemStackFromNBT(row.getCompoundTag("Weapon")), equipment);
         }
         if (portrait == null) {
             emblem(PERSONNEL, 168, 122);
@@ -1210,6 +1214,8 @@ public final class MilitaryScreen extends GuiContainer {
             GuiInventory.func_147046_a(177, 151, 20,
                     Math.max(-18, Math.min(18, 175 - mouseX)), Math.max(-10, Math.min(10, 125 - mouseY)), portrait);
         } catch (RuntimeException failedRender) {
+            FMLLog.warning("[GVC military] Unable to render recruiter preview for %s: %s",
+                    row.getString("Id"), failedRender);
             portrait = null;
         } finally {
             RenderManager.instance.playerViewY = previousYaw;

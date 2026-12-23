@@ -9,15 +9,16 @@ import hmggvcmob.entity.util.PlatoonOBJ;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
-import net.minecraft.entity.ai.EntityAIBase;
 import net.minecraft.entity.ai.attributes.AttributeModifier;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.DamageSource;
 import net.minecraft.world.World;
 
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
@@ -48,37 +49,13 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     private ItemStack stowedWeapon;
     private boolean holdingSecondary, shortSupply, checkRegistration = true;
     private boolean returningRecruit;
-    private EntityPlayer talkingWith;
 
     public EntityMilitaryUnit(World world) {
         super(world);
         canuseAlreadyPlacedGun = false;
         setCanPickUpLoot(false);
         for (int i = 0; i <= 4; i++) setEquipmentDropChance(i, 0);
-        tasks.addTask(0, new EntityAIBase() {
-            {
-                setMutexBits(3);
-            }
-
-            @Override public boolean shouldExecute() {
-                return talkingWith != null && getAttackTarget() == null
-                        && talkingWith.openContainer instanceof MilitaryContainer
-                        && ((MilitaryContainer)talkingWith.openContainer).isProvider(EntityMilitaryUnit.this)
-                        && MilitaryQuests.permits(talkingWith, EntityMilitaryUnit.this);
-            }
-
-            @Override public void startExecuting() {
-                getNavigator().clearPathEntity();
-            }
-
-            @Override public void updateTask() {
-                getLookHelper().setLookPositionWithEntity(talkingWith, 30F, 20F);
-            }
-
-            @Override public void resetTask() {
-                talkingWith = null;
-            }
-        });
+        NpcDialogueAttention.addTask(this, 0);
     }
 
     @Override
@@ -259,6 +236,29 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     public void configurePreview(String faction, ItemStack weapon) {
         dataWatcher.updateObject(FACTION, faction);
         setCurrentItemOrArmor(0, weapon);
+    }
+
+    @cpw.mods.fml.relauncher.SideOnly(cpw.mods.fml.relauncher.Side.CLIENT)
+    public void configurePreview(String faction, String id, String classification, int rank, ItemStack weapon, NBTTagList armor) {
+        configurePreview(faction, weapon);
+        presetId = id;
+        UUID identity = UUID.nameUUIDFromBytes(("gvco-preview:" + faction + ":" + id).getBytes(StandardCharsets.UTF_8));
+        int role = rank > 0 ? 1 : "rifleman".equals(classification) ? 0
+                : "elite".equals(classification) || "special_forces".equals(classification) ? 5
+                : "veteran".equals(classification) ? 6 : 2;
+        int cut = FactionUniforms.femaleAppearance(identity) ? 64 : 0;
+        dataWatcher.updateObject(APPEARANCE, (byte)(cut | role << 3 | Math.floorMod(identity.hashCode(), 8)));
+        dataWatcher.updateObject(PORTRAIT, FactionUniforms.appearanceDetails(identity) | rank << 16);
+        int color = MilitaryRelations.INDEPENDENT.equals(faction) ? TerritoryAtlas.powerColor(faction, null)
+                : MilitaryRelations.secondaryColor(faction);
+        dataWatcher.updateObject(UNIFORM, color << 8);
+        for (int slot = 1; slot <= 4; slot++) setCurrentItemOrArmor(slot, null);
+        for (int i = 0; i < armor.tagCount(); i++) {
+            NBTTagCompound item = armor.getCompoundTagAt(i);
+            int slot = item.getInteger("Slot");
+            if (slot >= 1 && slot <= 4)
+                setCurrentItemOrArmor(slot, ItemStack.loadItemStackFromNBT(item.getCompoundTag("Stack")));
+        }
     }
 
     @cpw.mods.fml.relauncher.SideOnly(cpw.mods.fml.relauncher.Side.CLIENT)
@@ -475,10 +475,6 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
 
     void assignDefensivePost(net.minecraft.util.ChunkCoordinates position) {
         defensivePost = new javax.vecmath.Vector3d(position.posX + .5, position.posY, position.posZ + .5);
-    }
-
-    void talkWith(EntityPlayer player) {
-        talkingWith = player;
     }
 
     void unloadRecruit() {

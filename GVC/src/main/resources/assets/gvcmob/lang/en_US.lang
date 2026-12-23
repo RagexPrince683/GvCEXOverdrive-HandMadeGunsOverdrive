@@ -2096,6 +2096,7 @@ gvc.operations.tab.progression=Progression
 gvc.operations.tab.achievements=Achievements
 gvc.operations.dialogue.greeting=What can I do for you?
 gvc.operations.dialogue.services=Show trade and recruitment services
+gvc.operations.dialogue.busy=This person is already speaking with someone else.
 gvc.operations.dialogue.standing=How does faction standing work?
 gvc.operations.dialogue.standing_explanation=Your actions change how factions treat you. Standing affects access to services and recruits. Allegiance is a separate commitment. The Faction Office lists the terms.
 gvc.operations.dialogue.accept=I'll take the assignment.

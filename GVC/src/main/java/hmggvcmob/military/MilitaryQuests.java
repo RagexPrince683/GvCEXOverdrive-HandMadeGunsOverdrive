@@ -160,8 +160,14 @@ final class MilitaryQuests {
         QuestOperations.contact(owner, provider);
         Contract offer = selectOffer(owner, provider, MilitaryEconomy.get().account(owner.getUniqueID()), MilitaryEconomy.now());
         if (offer != null) QuestOperations.offer(owner, offer);
+        if (QuestOperations.dialogue(owner, provider).isEmpty()) {
+            if (provider instanceof EntityMilitaryTrader) {
+                MilitaryRecruitment.open(owner, (EntityMilitaryTrader)provider);
+                return true;
+            }
+            return false;
+        }
         ContractDialogue.open(owner, provider, null);
-        if (provider instanceof EntityMilitaryUnit) ((EntityMilitaryUnit)provider).talkWith(player);
         return true;
     }
 

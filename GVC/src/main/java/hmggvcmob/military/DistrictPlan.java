@@ -22,7 +22,8 @@ import static hmggvcmob.military.SettlementDevelopment.Zone;
 final class DistrictPlan {
     static final int REFINED_ARCHITECTURE = 6;
     static final int URBAN_ARCHITECTURE = 7;
-    static final int VERSION = URBAN_ARCHITECTURE;
+    static final int LIBRARY_ARCHITECTURE = 8;
+    static final int VERSION = LIBRARY_ARCHITECTURE;
     static final int WAITING = 0, READY = 1, OMITTED = 2;
     enum Use { STREET, LOCAL, WALK, SERVICE, SQUARE, GREEN, FIELD, YARD, RUNWAY, TAXIWAY, AIR_ACCESS,
         HELIPAD, BERTH, QUAY, PIER, WALL, TERRACE, BUILDING, PARKING, BOUNDARY, DRAIN }
@@ -42,7 +43,8 @@ final class DistrictPlan {
     UUID settlement;
     MilitaryLoot.SiteStock stock;
     int datum, special = -1;
-    boolean staffed, downgradedCity;
+    int buildCeiling = 256;
+    boolean staffed, downgradedCity, missingArchitectureLogged;
     String reservationRejection = "";
     int change;
     ParcelWater parcelWater;
@@ -138,6 +140,8 @@ final class DistrictPlan {
         boolean omitted;
         int elevation;
         int gradeAxis = -1;
+        String architecture = "", architectureDigest = "";
+        int revision;
 
         Piece(Use use, Box box, Family family, int face, int variant, int size, boolean required, boolean joined) {
             this.use = use; this.box = box; this.family = family; this.face = face; this.variant = variant;
@@ -173,6 +177,11 @@ final class DistrictPlan {
             row.setIntArray("Design", new int[]{face, variant, size, elevation});
             row.setBoolean("Required", required); row.setBoolean("Joined", joined); row.setBoolean("Omitted", omitted);
             if (gradeAxis >= 0) row.setInteger("GradeAxis", gradeAxis);
+            if (!architecture.isEmpty()) {
+                row.setString("Architecture", architecture);
+                row.setInteger("ArchitectureRevision", revision);
+                row.setString("ArchitectureDigest", architectureDigest);
+            }
             return row;
         }
         static Piece load(NBTTagCompound row) {
@@ -183,6 +192,9 @@ final class DistrictPlan {
                     a[0], a[1], a[2], row.getBoolean("Required"), row.getBoolean("Joined"));
             p.elevation = a[3]; p.omitted = row.getBoolean("Omitted");
             if (row.hasKey("GradeAxis")) p.gradeAxis = Math.max(0, Math.min(1, row.getInteger("GradeAxis")));
+            p.architecture = row.getString("Architecture");
+            p.revision = row.getInteger("ArchitectureRevision");
+            p.architectureDigest = row.getString("ArchitectureDigest");
             return p;
         }
     }

@@ -381,6 +381,7 @@ public final class MilitaryContainer extends Container {
                 row.setLong("Price", MilitaryRecruitment.price(owner.getUniqueID(), preset));
                 row.setString("Lock", MilitaryRecruitment.lock(owner, preset));
                 writePreset(row, preset, preset.previewWeapon());
+                writeRecruitmentPreview(row, preset);
             } else {
                 row.setString("Id", vehicle.key);
                 row.setString("CrewPreset", preset.name);
@@ -532,6 +533,24 @@ public final class MilitaryContainer extends Container {
         row.setInteger("Range", preset.range);
         row.setInteger("Capacity", preset.capacity);
         if (weapon != null) row.setTag("Weapon", weapon.writeToNBT(new NBTTagCompound()));
+    }
+
+    private static void writeRecruitmentPreview(NBTTagCompound row, UnitPresets.Preset preset) {
+        row.setInteger("PreviewRank", preset.rank);
+        NBTTagList armor = new NBTTagList();
+        boolean[] occupied = new boolean[5];
+        if (preset.equipment != null) for (String id : preset.equipment) {
+            ItemStack stack = UnitPresets.Preset.item(id);
+            if (stack == null || !(stack.getItem() instanceof net.minecraft.item.ItemArmor)) continue;
+            int slot = 4 - ((net.minecraft.item.ItemArmor)stack.getItem()).armorType;
+            if (slot < 1 || slot > 4 || occupied[slot]) continue;
+            occupied[slot] = true;
+            NBTTagCompound item = new NBTTagCompound();
+            item.setInteger("Slot", slot);
+            item.setTag("Stack", stack.writeToNBT(new NBTTagCompound()));
+            armor.appendTag(item);
+        }
+        row.setTag("PreviewEquipment", armor);
     }
 
     private static final class RosterEntry {

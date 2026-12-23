@@ -7,6 +7,7 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import hmggvcmob.GVCMobPlus;
 import hmggvcmob.military.EntityMilitaryUnit;
+import hmggvcmob.military.JourneyMapViewport;
 import hmggvcmob.military.MilitaryNetwork;
 import hmggvcmob.military.MilitaryRelations;
 import hmggvcmob.military.PoliticalGeometry;
@@ -288,8 +289,8 @@ public final class JourneyMapIntegration {
         for (int i = 0; i < rings.length; i++) {
             rings[i] = component.rings.get(i).clone();
             for (int k = 0; k < rings[i].length; k += 2) {
-                rings[i][k] = west + rings[i][k] * step;
-                rings[i][k + 1] = north + rings[i][k + 1] * step;
+                rings[i][k] = JourneyMapViewport.worldCoordinate(west, rings[i][k], step);
+                rings[i][k + 1] = JourneyMapViewport.worldCoordinate(north, rings[i][k + 1], step);
             }
         }
         int[] edge = rings[0];
@@ -299,8 +300,10 @@ public final class JourneyMapIntegration {
 
     private static void borders(Map<String, Area> desired, int[] regions, int[] control, int west, int north, int step) {
         for (PoliticalGeometry.Border segment : PoliticalGeometry.borders(regions, control, TerritoryAtlas.SIDE)) {
-            int x1 = west + segment.x1 * step, z1 = north + segment.z1 * step;
-            int x2 = west + segment.x2 * step, z2 = north + segment.z2 * step;
+            int x1 = JourneyMapViewport.worldCoordinate(west, segment.x1, step);
+            int z1 = JourneyMapViewport.worldCoordinate(north, segment.z1, step);
+            int x2 = JourneyMapViewport.worldCoordinate(west, segment.x2, step);
+            int z2 = JourneyMapViewport.worldCoordinate(north, segment.z2, step);
             if (x1 == x2) { x1--; x2++; }
             if (z1 == z2) { z1--; z2++; }
             int[] edge = {x1, z1, x2, z1, x2, z2, x1, z2};
@@ -328,14 +331,15 @@ public final class JourneyMapIntegration {
             if (!founding.isEmpty() && !founding.equals(authority)) tooltip += "\n" + I18n.format("gvc.atlas.origin", founding);
             if (row.getBoolean("OccupiedRegion")) tooltip += "\n" + I18n.format("gvc.atlas.region_occupied");
             if (row.getBoolean("ContestedRegion")) tooltip += "\n" + I18n.format("gvc.atlas.region_contested");
-            int x = west + patch.anchorX * step + step / 2, z = north + patch.anchorZ * step + step / 2;
+            int x = JourneyMapViewport.worldCoordinate(west, patch.anchorX, step) + step / 2;
+            int z = JourneyMapViewport.worldCoordinate(north, patch.anchorZ, step) + step / 2;
             int width = TerritoryAtlas.SIDE, rowStart = patch.anchorZ * width;
             int left = patch.anchorX, right = patch.anchorX;
             while (left > 0 && cells[rowStart + left - 1] == patch.value) left--;
             while (right < width - 1 && cells[rowStart + right + 1] == patch.value) right++;
             int available = (2 * Math.min(patch.anchorX - left, right - patch.anchorX) + 1) * step;
             int pixels = Math.max(34, Minecraft.getMinecraft().fontRenderer.getStringWidth(name) + 8);
-            int zoom = Math.max(48, (pixels * 512 + available - 1) / available);
+            int zoom = JourneyMapViewport.labelMinZoom(pixels, available);
             desired.put(key, new RegionLabel(name, tooltip, x, z, zoom));
         }
     }
@@ -413,7 +417,7 @@ public final class JourneyMapIntegration {
 
     private enum Layer {
         POLITICAL("jm_territories", 0, 0, 0F, 0F, 10, 2),
-        DISTRICT("jm_territories", 0xD5D4BD, .10F, .27F, .8F, 14, 48),
+        DISTRICT("jm_territories", 0xD5D4BD, .10F, .27F, .8F, 14, 2),
         BORDER("jm_territories", 0xF7EAD3, .27F, .58F, 1.3F, 15, 2),
         OCCUPATION("jm_frontier", 0xF1D09B, .07F, .29F, 1.2F, 16, 2),
         CONTESTED("jm_frontier", 0xE8A75B, .10F, .52F, 1.3F, 17, 2),
@@ -623,20 +627,13 @@ public final class JourneyMapIntegration {
                 if (center == null) return null;
                 AxisAlignedBB bounds = (AxisAlignedBB)mapBounds.get(state);
                 double span = bounds == null ? 0 : Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ);
-                int step = TerritoryAtlas.STEP;
-                while (step < 256 && span > (TerritoryAtlas.SIDE - 8) * step) step *= 2;
-                int granularity = step * 4;
-                int x = snap((Integer)pointX.invoke(center), granularity);
-                int z = snap((Integer)pointZ.invoke(center), granularity);
+                int step = JourneyMapViewport.stepForSpan(span);
+                int x = JourneyMapViewport.snap((Integer)pointX.invoke(center), step);
+                int z = JourneyMapViewport.snap((Integer)pointZ.invoke(center), step);
                 return new Viewport(x, z, step);
             } catch (ReflectiveOperationException unavailable) {
                 return null;
             }
-        }
-
-        private static int snap(int coordinate, int interval) {
-            long snapped = Math.floorDiv((long)coordinate + interval / 2, interval) * interval;
-            return (int)Math.max(-29998000, Math.min(29998000, snapped));
         }
 
         private Object ring(int[] coordinates) throws ReflectiveOperationException {

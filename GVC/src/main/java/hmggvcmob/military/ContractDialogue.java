@@ -3,6 +3,7 @@ package hmggvcmob.military;
 import com.glowingfederal.uqe.api.*;
 import com.glowingfederal.uqe.api.QuestDialogueAPI.Scene;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.util.IChatComponent;
 
@@ -21,13 +22,13 @@ final class ContractDialogue {
             else scene.chat = IChatComponent.Serializer.func_150696_a(greeting);
         }
         List<Runnable> options = new ArrayList<>();
-        for (QuestView quest : QuestOperations.dialogue(player, npc))
-            add(scene, options, quest.title, () -> briefing(player, npc, quest, false));
         if (npc instanceof EntityMilitaryTrader) {
             EntityMilitaryTrader trader = (EntityMilitaryTrader)npc;
             if (MilitaryRecruitment.permitted(player, trader, trader.post()))
                 add(scene, options, "gvc.operations.dialogue.services", () -> MilitaryRecruitment.open(player, trader));
         }
+        for (QuestView quest : QuestOperations.dialogue(player, npc))
+            add(scene, options, quest.title, () -> briefing(player, npc, quest, false));
         add(scene, options, "gvc.operations.dialogue.standing", () -> {
             QuestTraining.event(player, "standing");
             open(player, npc, "gvc.operations.dialogue.standing_explanation");
@@ -91,10 +92,15 @@ final class ContractDialogue {
     }
 
     private static void show(EntityPlayerMP player, Entity npc, Scene scene, List<Runnable> options) {
+        if (!(npc instanceof EntityLiving) || !NpcDialogueAttention.acquire(player, (EntityLiving)npc)) {
+            QuestDialogueAPI.notice(player, "gvc.operations.dialogue.busy");
+            return;
+        }
         QuestDialogueAPI.open(player, scene, choice -> {
             if (player.openContainer != player.inventoryContainer || !MilitaryQuests.permits(player, npc))
                 QuestDialogueAPI.dismiss(player);
             else options.get(choice).run();
         });
+        NpcDialogueAttention.bind(player, (EntityLiving)npc, scene.token);
     }
 }

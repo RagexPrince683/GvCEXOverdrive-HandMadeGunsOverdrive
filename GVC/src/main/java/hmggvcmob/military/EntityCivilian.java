@@ -33,6 +33,7 @@ public final class EntityCivilian extends EntityCreature {
         super(world);
         setSize(.58F, 1.78F);
         NpcPathNavigate.install(this);
+        NpcDialogueAttention.addTask(this, 0);
         tasks.addTask(1, new EntityAIWatchClosest(this, EntityPlayer.class, 5F));
     }
 
@@ -176,7 +177,7 @@ public final class EntityCivilian extends EntityCreature {
             }
             if (wardrobeContext() == 0) dataWatcher.updateObject(27, NpcAppearance.atHome(worldObj, post, getUniqueID()));
             if (!hasHome()) setHome(post);
-            if (worldObj.getClosestPlayer(posX, posY, posZ, 64) != null) moveAround(post);
+            if (worldObj.getClosestPlayer(posX, posY, posZ, 64) != null && !NpcDialogueAttention.engaged(this)) moveAround(post);
         }
         super.onLivingUpdate();
     }

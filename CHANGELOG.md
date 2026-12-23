@@ -1,5 +1,23 @@
 # Changelog
 
+2026-12-22 18:59 — Expand Atlas terrain and restore NPC interactions
+
+- Track populated Atlas chunks incrementally, persist mapped terrain across unloads, refresh changed samples, and remove the former radius and cache limits without force-loading chunks.
+- Keep JourneyMap territorial overlays and regional labels visible across fullscreen zoom levels by scaling snapshots to the map viewport and preserving distant-scale borders.
+- Restore the trader hiring route when no quest is available, prioritize recruitment services in mixed quest dialogue, and configure previews with each preset's faction, appearance, weapon, and armor.
+- Add shared NPC attention for active quest dialogue, including movement pauses, player-facing orientation, invalidation cleanup, and combat priority.
+- Add offline Atlas terrain and JourneyMap regression coverage for negative coordinates, large retained maps, queued updates, and fullscreen zoom transitions.
+
+2026-12-20 20:00 — Add Architecture v1 pilot imports
+
+- Select installed StructureKit revisions by building family, faction and plot fit for new district plans. Use GVCO surveying, foundation work and resident-chunk placement for the imported block states and required clearance.
+- Record asset identity, revision and content digest in the plan. Keep saved district versions on their original renderers and separate the medical and maintenance frontages in new encampments.
+- Add authored, preview and saved-world parity tools for the five pilot building functions.
+
+2026-12-20 19:25 — Add controlled architecture replays
+
+- Capture fixed-envelope design variants and replay completed saved parcels through the originating renderer for Anvil comparisons.
+
 2026-12-20 01:20 — Refine regional architectural generation
 
 - Generate new district parcels with distinct founding profiles, varied building volumes and roofs, oriented furnishings, accessible stairs and coordinated service entrances. Keep earlier district plans on their recorded renderer.

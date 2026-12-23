@@ -43,6 +43,16 @@ tasks.withType(JavaCompile) {
     options.encoding = 'UTF-8'
 }
 
+task journeyMapRegressionTest(type: JavaExec, dependsOn: testClasses) {
+    main = 'hmggvcmob.military.JourneyMapRegressionTests'
+    classpath = sourceSets.test.runtimeClasspath
+}
+
+task atlasTerrainRegressionTest(type: JavaExec, dependsOn: testClasses) {
+    main = 'hmggvcmob.military.AtlasTerrainRegressionTests'
+    classpath = sourceSets.test.runtimeClasspath
+}
+
 // The UQE dev archive provides MCP names to ForgeGradle. Install the separate remapped JAR at runtime.
 def uqeVersion = '1.0.1.1'
 def uqeDevName = "uqe-${uqeVersion}+mc1.7.10-forge-dev.jar"

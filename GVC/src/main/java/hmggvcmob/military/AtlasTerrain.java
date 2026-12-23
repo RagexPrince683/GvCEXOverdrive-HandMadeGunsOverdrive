@@ -8,19 +8,20 @@ import net.minecraft.world.World;
 import net.minecraft.world.WorldSavedData;
 import net.minecraft.world.chunk.Chunk;
 
+import java.util.Arrays;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 
 /** Small surface samples from loaded chunks, available to the chart after they unload. */
 public final class AtlasTerrain extends WorldSavedData {
     private static final String ID = "gvcoAtlasTerrain";
-    private static final int LIMIT = 65536;
     public static final int SUBDIVISIONS = 4;
-    private static final int RADIUS = 8, VISIT_BUDGET = 32;
     private long revision;
-    private final Map<Long, int[]> samples = new LinkedHashMap<Long, int[]>() {
-        @Override protected boolean removeEldestEntry(Map.Entry<Long, int[]> eldest) { return size() > LIMIT; }
-    };
+    private final Map<Long, int[]> samples = new LinkedHashMap<>();
+    private final Set<Long> pending = new LinkedHashSet<>();
 
     public AtlasTerrain(String name) { super(name); }
 
@@ -33,28 +34,65 @@ public final class AtlasTerrain extends WorldSavedData {
         return terrain;
     }
 
-    void visit(World world, int x, int z) {
-        int remaining = VISIT_BUDGET;
-        int centerX = x >> 4, centerZ = z >> 4;
-        for (int ring = 0; ring <= RADIUS && remaining > 0; ring++) {
-            for (int dx = -ring; dx <= ring && remaining > 0; dx++) {
-                for (int dz = -ring; dz <= ring && remaining > 0; dz++) {
-                    if (Math.max(Math.abs(dx), Math.abs(dz)) == ring && sampleChunk(world, centerX + dx, centerZ + dz)) remaining--;
-                }
-            }
-        }
-        if (remaining != VISIT_BUDGET) {
-            revision++;
-            markDirty();
-        }
+    static void chunkLoaded(World world, Chunk chunk) {
+        if (world.isRemote || world.perWorldStorage == null || chunk == null) return;
+        AtlasTerrain terrain = get(world);
+        int[] previous = terrain.samples.get(ChunkCoordIntPair.chunkXZ2Int(chunk.xPosition, chunk.zPosition));
+        if (!chunk.isTerrainPopulated || previous == null || previous.length != 5)
+            terrain.enqueue(ChunkCoordIntPair.chunkXZ2Int(chunk.xPosition, chunk.zPosition));
     }
 
-    private boolean sampleChunk(World world, int cx, int cz) {
-        long key = ChunkCoordIntPair.chunkXZ2Int(cx, cz);
-        int[] previous = samples.get(key);
-        if (previous != null && previous.length == 5) return false;
-        Chunk chunk = MilitarySites.loadedChunk(world, cx, cz);
-        if (chunk == null || !chunk.isTerrainPopulated) return false;
+    static void chunkPopulated(World world, int cx, int cz) {
+        if (world.isRemote || world.perWorldStorage == null) return;
+        get(world).enqueue(ChunkCoordIntPair.chunkXZ2Int(cx, cz));
+    }
+
+    static void blockChanged(World world, int x, int z) {
+        if (world.isRemote || world.perWorldStorage == null || !isSampleColumn(x, z)) return;
+        get(world).enqueue(ChunkCoordIntPair.chunkXZ2Int(x >> 4, z >> 4));
+    }
+
+    static boolean isSampleColumn(int x, int z) {
+        return (x & 7) == 4 && (z & 7) == 4;
+    }
+
+    static void chunkUnloading(World world, Chunk chunk) {
+        if (world.isRemote || world.perWorldStorage == null || chunk == null) return;
+        AtlasTerrain terrain = get(world);
+        long key = ChunkCoordIntPair.chunkXZ2Int(chunk.xPosition, chunk.zPosition);
+        if (terrain.pending.remove(key)) terrain.markDirty();
+        if (chunk.isTerrainPopulated) terrain.sampleChunk(world, chunk);
+    }
+
+    void processPending(World world, int budget) {
+        if (budget <= 0 || pending.isEmpty()) return;
+        Iterator<Long> chunks = pending.iterator();
+        int attempted = 0;
+        java.util.List<Long> retry = new java.util.ArrayList<>();
+        while (chunks.hasNext() && attempted < budget) {
+            long key = chunks.next();
+            int cx = (int)key, cz = (int)(key >> 32);
+            Chunk chunk = MilitarySites.loadedChunk(world, cx, cz);
+            if (chunk == null || !chunk.isTerrainPopulated) {
+                chunks.remove();
+                retry.add(key);
+            } else {
+                chunks.remove();
+                markDirty();
+                sampleChunk(world, chunk);
+            }
+            attempted++;
+        }
+        pending.addAll(retry);
+    }
+
+    private void enqueue(long key) {
+        if (pending.add(key)) markDirty();
+    }
+
+    private void sampleChunk(World world, Chunk chunk) {
+        long key = ChunkCoordIntPair.chunkXZ2Int(chunk.xPosition, chunk.zPosition);
+        int cx = chunk.xPosition, cz = chunk.zPosition;
         int[] surface = new int[5];
         for (int i = 0; i < 4; i++) {
             int lx = 4 + 8 * (i & 1), lz = 4 + 8 * (i >> 1);
@@ -63,8 +101,10 @@ public final class AtlasTerrain extends WorldSavedData {
             surface[i] = Math.min(255, y + 1) << 24 | block.getMapColor(chunk.getBlockMetadata(lx, y, lz)).colorValue;
             if (NoMansLand.contestedAt(world, cx * 16 + lx, cz * 16 + lz)) surface[4] |= 1 << i;
         }
+        if (Arrays.equals(samples.get(key), surface)) return;
         samples.put(key, surface);
-        return true;
+        revision++;
+        markDirty();
     }
 
     long revision() { return revision; }
@@ -83,12 +123,15 @@ public final class AtlasTerrain extends WorldSavedData {
 
     @Override public void readFromNBT(NBTTagCompound tag) {
         samples.clear();
+        pending.clear();
         NBTTagList rows = tag.getTagList("Chunks", 10);
         for (int i = 0; i < rows.tagCount(); i++) {
             NBTTagCompound row = rows.getCompoundTagAt(i);
             int[] colors = row.getIntArray("Surface");
             if (colors.length == 4 || colors.length == 5) samples.put(row.getLong("Chunk"), colors);
         }
+        rows = tag.getTagList("Pending", 10);
+        for (int i = 0; i < rows.tagCount(); i++) pending.add(rows.getCompoundTagAt(i).getLong("Chunk"));
     }
 
     @Override public void writeToNBT(NBTTagCompound tag) {
@@ -100,5 +143,12 @@ public final class AtlasTerrain extends WorldSavedData {
             rows.appendTag(row);
         }
         tag.setTag("Chunks", rows);
+        NBTTagList queued = new NBTTagList();
+        for (long key : pending) {
+            NBTTagCompound row = new NBTTagCompound();
+            row.setLong("Chunk", key);
+            queued.appendTag(row);
+        }
+        tag.setTag("Pending", queued);
     }
 }
