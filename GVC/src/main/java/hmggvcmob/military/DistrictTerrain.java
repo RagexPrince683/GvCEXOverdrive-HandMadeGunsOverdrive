@@ -18,7 +18,6 @@ final class DistrictTerrain {
     private DistrictTerrain() {}
 
     static void resolve(World world, DistrictPlan plan, Area area, int index) {
-        plan.buildCeiling = world.getActualHeight();
         if (plan.version >= 5) area.climate = MilitarySites.biome(world, plan.wx(area.box.midX(), area.box.midZ()),
                 plan.wz(area.box.midX(), area.box.midZ()));
         for (long key : area.chunks) {
@@ -174,11 +173,6 @@ final class DistrictTerrain {
             }
             Piece alternative = new Piece(Use.BUILDING, reduced, original.family, original.face, original.variant,
                     Math.min(original.size, 1), true, false);
-            if (!original.architecture.isEmpty()) {
-                ArchitectureLibrary.Asset asset = ArchitectureLibrary.get(original);
-                if (asset == null || !asset.fits(alternative)) continue;
-                asset.pin(alternative);
-            }
             if (fits(plan, area, alternative)) return alternative;
         }
         return null;
@@ -290,11 +284,6 @@ final class DistrictTerrain {
                 int z = hall.face == 2 ? hall.box.endZ() - d : hall.box.z;
                 Piece candidate = new Piece(Use.BUILDING, new Box(x, z, w, d), TOWN_HALL,
                         hall.face, hall.variant, 0, true, false);
-                if (!hall.architecture.isEmpty()) {
-                    ArchitectureLibrary.Asset asset = ArchitectureLibrary.get(hall);
-                    if (asset == null || !asset.fits(candidate)) continue;
-                    asset.pin(candidate);
-                }
                 if (!fits(plan, area, candidate)) continue;
                 int distance = roadApproach(plan, area, candidate);
                 Piece local = null;
@@ -375,9 +364,6 @@ final class DistrictTerrain {
             }
         }
         int elevation = level(plan, a, p, p.box.midX(), p.box.midZ());
-        ArchitectureLibrary.Asset asset = plan.version >= DistrictPlan.LIBRARY_ARCHITECTURE
-                ? ArchitectureLibrary.get(p) : null;
-        if (asset != null && (elevation + asset.low < 1 || elevation + asset.height > plan.buildCeiling)) return false;
         int work = 0;
         boolean countWork = plan.version >= 5 && plan.earthworkWidth > 0 && !air;
         if (countWork && !soil) {
@@ -387,18 +373,8 @@ final class DistrictTerrain {
         if (plan.version >= 3 && p.use == Use.BUILDING && (p.family == TRENCH || p.family == COVERED_TRENCH)
                 && elevation < 3) return false;
         for (int v = p.box.z; v < p.box.endZ(); v++) for (int u = p.box.x; u < p.box.endX(); u++) {
-            ArchitectureLibrary.Column column = asset == null ? null : asset.column(p, u, v);
-            if (asset != null && column == null) continue;
             int cell = plan.terrain(u, v);
             int y = lane || p.use == Use.AIR_ACCESS ? level(plan, a, p, u, v) : elevation;
-            if (column != null) {
-                if (!column.footing()) {
-                    if (cell == 0 || surface(cell) >= elevation + column.bottom(asset.low)) return false;
-                    continue;
-                }
-                y += column.foundation;
-                if (surface(cell) - y > asset.cut || y - ground(cell) > asset.fill) return false;
-            }
             if (cell == 0 || y < 1) return false;
             int water = water(cell);
             if (water > 0 && countWork && plan.parcelWater != null) {
@@ -410,7 +386,7 @@ final class DistrictTerrain {
             if (Math.abs(surface(cell) - y) > budget) return false;
             if (countWork) work += Math.abs(ground(cell) - y);
         }
-        return !countWork || work <= (asset == null ? p.box.w * p.box.d : asset.footprint) * (a.box.w <= 28 ? 4 : 7);
+        return !countWork || work <= p.box.w * p.box.d * (a.box.w <= 28 ? 4 : 7);
     }
 
     static boolean road(Use use) {
@@ -488,12 +464,7 @@ final class DistrictTerrain {
                     HELIPAD, 0, 0, 0, true, false));
         }
         int towerX = runway ? 13 : 10;
-        if (w >= 43) {
-            if (runway && plan.version >= DistrictPlan.REFINED_ARCHITECTURE) {
-                a.pieces.add(new Piece(Use.BUILDING, new Box(towerX, z + 16, 9, 11), CONTROL_TOWER, 3, 0, 0, false, false));
-                DistrictPlanner.addSurface(a, Use.TAXIWAY, 8, z + 19, towerX - 8, 5, false);
-            } else a.pieces.add(new Piece(Use.BUILDING, new Box(towerX, z + 2, 9, 9), CONTROL_TOWER, 0, 0, 0, false, false));
-        }
+        if (w >= 43) a.pieces.add(new Piece(Use.BUILDING, new Box(towerX, z + 2, 9, 9), CONTROL_TOWER, 0, 0, 0, false, false));
         return true;
     }
 
@@ -568,10 +539,8 @@ final class DistrictTerrain {
         int start = area.box.z;
         int bestCost = Integer.MAX_VALUE;
         Piece bestApproach = null, bestConnector = null, bestQuay = null, bestBerth = null;
-        int[] approaches = plan.version >= DistrictPlan.REFINED_ARCHITECTURE
-                ? new int[]{0, -4, 4, -8, 8, -12, 12, -16, 16} : new int[]{0, -4, 4, -8, 8};
         for (int v = start + 5; v + length + 3 < area.box.endZ(); v++) {
-            for (int u : approaches) {
+            for (int u : new int[]{0, -4, 4, -8, 8}) {
                 if (u - 6 < area.box.x || u + 8 >= area.box.endX()) continue;
                 int first = plan.terrain(u, v);
                 if (water(first) == 0) continue;
@@ -593,7 +562,6 @@ final class DistrictTerrain {
                 while (right < Math.min(area.box.endX() - 1, u + 19) && engineeredQuayEdge(plan, right + 1, v, deck)) right++;
                 if (right - left < 7) continue;
                 int score = 2 * cut + 3 * dredge + Math.abs(u) * 3 + v - start;
-                if (plan.version >= DistrictPlan.REFINED_ARCHITECTURE) score -= Math.min(20, right - left);
                 if (score >= bestCost) continue;
                 bestCost = score;
                 bestApproach = approach; bestConnector = connector;
@@ -615,14 +583,12 @@ final class DistrictTerrain {
         if (dredgeCost(plan, bestBerth.box, bestBerth.elevation, depth) > 0) area.reason = "carved berth and retained shore approach";
         else area.reason = "surveyed berth and retained shore approach";
         if (v - start >= 15 && bestQuay.box.x + 9 <= u - 2) {
-            Family facility = industrial ? WAREHOUSE : plan.corporate() ? QUARTERMASTER
-                    : plan.requested == COASTAL_TOWN ? CAFE : WATERFRONT_MARKET;
+            Family facility = industrial ? WAREHOUSE : plan.requested == COASTAL_TOWN ? CAFE : WATERFRONT_MARKET;
             area.pieces.add(new Piece(Use.BUILDING, new Box(bestQuay.box.x, v - 13, u - 2 - bestQuay.box.x, 11),
                     facility, 1, 0, 0, false, false));
         }
         if (v - start >= 19 && bestQuay.box.endX() - u >= 12) {
-            Family facility = plan.corporate() ? TRANSPORT_DEPOT
-                    : plan.requested == COASTAL_CITY || plan.requested == COASTAL_TOWN ? COASTAL_HOTEL : BOATHOUSE;
+            Family facility = plan.requested == COASTAL_CITY || plan.requested == COASTAL_TOWN ? COASTAL_HOTEL : BOATHOUSE;
             area.pieces.add(new Piece(Use.BUILDING, new Box(u + 3, v - 16, bestQuay.box.endX() - u - 3, 13),
                     facility, 3, 1, 1, false, false));
         }

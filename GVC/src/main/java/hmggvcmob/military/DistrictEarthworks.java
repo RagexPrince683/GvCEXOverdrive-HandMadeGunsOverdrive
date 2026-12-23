@@ -74,8 +74,6 @@ final class DistrictEarthworks {
         int change = Math.max(-plan.earthworkLimit, Math.min(plan.earthworkLimit, level - original));
         boolean clear = nearest <= 9 && (reference.use == Use.RUNWAY || reference.use == Use.HELIPAD
                 || reference.use == Use.AIR_ACCESS || reference.use == Use.TAXIWAY);
-        if (plan.version >= DistrictPlan.REFINED_ARCHITECTURE && nearest == 1 && reference.use == Use.BUILDING
-                && reference.family.aircraft()) clear = true;
         if (change == 0 && !clear) return;
         boolean retaining = nearest <= 2 && Math.abs(difference) > extent + 2 && !clear;
         blocks.earthworkColumn(u, v, original + change, retaining, clear);

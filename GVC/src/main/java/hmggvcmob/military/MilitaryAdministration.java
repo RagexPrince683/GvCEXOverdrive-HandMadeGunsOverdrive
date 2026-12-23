@@ -32,7 +32,7 @@ final class MilitaryAdministration {
     private static final String[][] ACTIONS = {
             {}, {"list", "info", "create", "rename", "delete", "relation", "policy", "member"},
             {"info", "alignment", "pledge", "unpledge"},
-            {"list", "locate", "info", "debug", "owner", "teleport", "showcase", "preview", "live", "plan", "modularpreview", "architecturepreview"},
+            {"list", "locate", "info", "debug", "owner", "teleport", "showcase", "preview", "live", "plan", "modularpreview"},
             {"info", "inspect", "start", "cancel", "reserves", "recover", "dispatch"},
             {"list", "spawn"}, {"list", "info"}
     };
@@ -295,17 +295,6 @@ final class MilitaryAdministration {
     private static void settlements(ICommandSender sender, String[] args) {
         String action = args[1];
         World world = sender.getEntityWorld();
-        if ("architecturepreview".equals(action)) {
-            need(args.length == 9 && "confirm".equals(args[8]), args);
-            if (!MilitarySites.isShowcase(world)) throw new CommandException("Architecture previews require gvcoShowcase.");
-            int revision = parseIntBounded(sender, args[4], 1, Integer.MAX_VALUE);
-            int x = parseIntBounded(sender, args[5], -29999872, 29999872);
-            int z = parseIntBounded(sender, args[6], -29999872, 29999872);
-            int turn = parseIntBounded(sender, args[7], 0, 3);
-            ModularSettlements.architecturePreview(world, args[2], args[3], revision, x, z, turn)
-                    .forEach(line -> say(sender, line));
-            return;
-        }
         if ("modularpreview".equals(action)) {
             need(args.length == 7 && "confirm".equals(args[6]), args);
             if (!MilitarySites.isShowcase(world)) throw new CommandException("Modular previews require a development world with gvcoShowcase enabled.");

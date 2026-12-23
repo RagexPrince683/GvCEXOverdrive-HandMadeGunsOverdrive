@@ -16,9 +16,6 @@ import net.minecraft.util.IIcon;
 
 
 final class ArchitectureMaterials {
-    static Block uabConcrete() {
-        return cpw.mods.fml.common.registry.GameRegistry.findBlock("etfuturum", "concrete");
-    }
     static final CreativeTabs TAB = new CreativeTabs("gvcArchitecture") {
         @Override @SideOnly(Side.CLIENT) public Item getTabIconItem() { return Item.getItemFromBlock(HOME); }
     };

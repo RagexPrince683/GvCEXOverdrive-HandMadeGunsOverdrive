@@ -28,8 +28,7 @@ final class ModularBuildings {
         GUARDHOUSE(6, 7, 1), CHECKPOINT(8, 8, 1), GUARD_TOWER(6, 6, 2), BUNKER(8, 9, 1),
         TRENCH(10, 10, 1), COVERED_TRENCH(10, 10, 1), SIGNAL_STATION(8, 7, 2), TRAINING_YARD(10, 9, 1),
         SALVAGE(8, 8, 1), MIXED_USE(10, 10, 4), LIBRARY(9, 9, 2), COMMUNITY_HALL(9, 9, 1),
-        SECURITY_OFFICE(9, 8, 2), FIRE_STATION(10, 10, 2), TAXIWAY(10, 11, 1),
-        OFFICE_TOWER(10, 10, 8), TERMINAL(12, 11, 2);
+        SECURITY_OFFICE(9, 8, 2), FIRE_STATION(10, 10, 2), TAXIWAY(10, 11, 1);
 
         final int width, depth, floors;
         Family(int width, int depth, int floors) { this.width = width; this.depth = depth; this.floors = floors; }

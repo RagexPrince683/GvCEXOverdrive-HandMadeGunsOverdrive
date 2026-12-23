@@ -462,14 +462,6 @@ public final class ModularSettlements extends WorldSavedData {
         return plans.districts.preview(world, definition, archetype, x, z);
     }
 
-    static List<String> architecturePreview(World world, String type, String id, int revision, int x, int z, int turn) {
-        MilitarySites.Definition definition = MilitarySites.definition(type);
-        if (definition == null) return java.util.Collections.singletonList("Unknown settlement definition " + type);
-        ArchitectureLibrary.Asset asset = ArchitectureLibrary.revision(id, revision);
-        if (asset == null) return java.util.Collections.singletonList("Architecture revision unavailable: " + id + "@" + revision);
-        return get(world).districts.architecturePreview(world, definition, asset, x, z, turn);
-    }
-
     private void indexSite(Site site) {
         sites.put(key(site.cx, site.cz), site);
         for (Plot plot : site.plots) byChunk.put(key(plot.cx, plot.cz), site);

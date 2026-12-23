@@ -43,16 +43,6 @@ tasks.withType(JavaCompile) {
     options.encoding = 'UTF-8'
 }
 
-task journeyMapRegressionTest(type: JavaExec, dependsOn: testClasses) {
-    main = 'hmggvcmob.military.JourneyMapRegressionTests'
-    classpath = sourceSets.test.runtimeClasspath
-}
-
-task atlasTerrainRegressionTest(type: JavaExec, dependsOn: testClasses) {
-    main = 'hmggvcmob.military.AtlasTerrainRegressionTests'
-    classpath = sourceSets.test.runtimeClasspath
-}
-
 // The UQE dev archive provides MCP names to ForgeGradle. Install the separate remapped JAR at runtime.
 def uqeVersion = '1.0.1.1'
 def uqeDevName = "uqe-${uqeVersion}+mc1.7.10-forge-dev.jar"
@@ -65,19 +55,4 @@ compileJava.doFirst {
     if (!uqeDevJar.isFile()) {
         throw new GradleException("Build UQE ${uqeVersion} or set -PuqeDevJar to its development archive. Expected ${uqeDevJar}")
     }
-}
-
-def previewClasses = file("$buildDir/classes/architecturePreview")
-task compileArchitecturePreview(type: JavaCompile, dependsOn: classes) {
-    source rootProject.fileTree('tools/architecture-preview') { include '*.java' }
-    classpath = sourceSets.main.runtimeClasspath
-    destinationDir = previewClasses
-}
-
-task architecturePreview(type: JavaExec, dependsOn: compileArchitecturePreview) {
-    classpath = files(previewClasses) + sourceSets.main.runtimeClasspath
-    main = 'hmggvcmob.military.ArchitecturePreviewLauncher'
-    def previewOutput = project.hasProperty('architectureOutput') ? rootProject.file(project.property('architectureOutput'))
-            : file("$buildDir/architecturePreview")
-    args previewOutput.absolutePath
 }

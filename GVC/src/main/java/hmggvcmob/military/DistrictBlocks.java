@@ -49,12 +49,6 @@ final class DistrictBlocks {
                 grade(p.u(x, z), p.v(x, z), p.elevation, clearance, block, meta, false);
             }
 
-            @Override public void architectureFoundation(int x, int y, int z, Block block, int meta, String mode) {
-                int u = p.u(x, z), v = p.v(x, z), grade = p.elevation + y;
-                grade(u, v, grade, 0, block, meta, false,
-                        "cut_fill".equals(mode) ? Blocks.cobblestone : Blocks.stonebrick);
-            }
-
             @Override public void stock(int x, int y, int z, MilitaryLoot.Role role) {
                 if (!stock.enabled()) return;
                 int u = p.u(x, z), v = p.v(x, z), height = p.elevation + y;
@@ -69,17 +63,7 @@ final class DistrictBlocks {
         }).build(buildingClip, objective);
     }
 
-    static ParcelDesign design(DistrictPlan plan, Area area, Piece p, BuildingProgram.Fabric sink) {
-        if (plan.version >= DistrictPlan.LIBRARY_ARCHITECTURE && !p.architecture.isEmpty()) {
-            ArchitectureLibrary.Asset asset = ArchitectureLibrary.get(p);
-            if (asset == null) throw new IllegalStateException("Unavailable architecture " + p.architecture + "@" + p.revision);
-            return asset.design(p, (plan.turn + p.face) & 3, sink);
-        }
-        if (plan.version >= DistrictPlan.REFINED_ARCHITECTURE)
-            return new ParcelArchitecture(p.family, p.width(), p.depth(), (plan.turn + p.face) & 3, p.variant, p.joined,
-                    plan.grammar, plan.exterior, plan.furnishing, plan.uabArchitecture,
-                    plan.archetype == SettlementArchetype.SALVAGE_YARD,
-                    plan.urbanArchitecture() ? new UrbanForm(plan, area, p) : null, sink);
+    static BuildingProgram design(DistrictPlan plan, Area area, Piece p, BuildingProgram.Fabric sink) {
         return new BuildingProgram(p.family, p.width(), p.depth(), (plan.turn + p.face) & 3, p.variant, p.joined,
                 plan.grammar, area.climate.isEmpty() ? plan.climate : area.climate, plan.exterior, plan.furnishing, sink);
     }
@@ -98,18 +82,6 @@ final class DistrictBlocks {
                         break;
                     case RUNWAY: case TAXIWAY: case AIR_ACCESS: case HELIPAD: case YARD:
                         hardstand(p, u, y, v);
-                        break;
-                    case PARKING:
-                        grade(u, v, y, 6, ArchitectureMaterials.ASPHALT,
-                                offset % 3 == 0 && (roadAlongX ? u : v) % 9 < 5 ? 2 : 0, false);
-                        break;
-                    case BOUNDARY:
-                        grade(u, v, y, 3, Blocks.grass, 0, false);
-                        if ((u + v) % 5 != 0) set(u, y + 1, v, plan.grammar == SettlementDevelopment.Grammar.SHADE
-                                ? Blocks.fence : Blocks.cobblestone_wall, 0);
-                        break;
-                    case DRAIN:
-                        grade(u, v, y - 1, 2, Blocks.gravel, 0, false);
                         break;
                     case BERTH:
                         berth(p, u, v);
@@ -318,20 +290,13 @@ final class DistrictBlocks {
     }
 
     private void grade(int u, int v, int y, int clearance, Block block, int meta, boolean preserveTree) {
-        Block footing = block == Blocks.grass || block == Blocks.farmland || block == Blocks.water ? Blocks.dirt : Blocks.stonebrick;
-        grade(u, v, y, clearance, block, meta, preserveTree, footing);
-    }
-
-    private void grade(int u, int v, int y, int clearance, Block block, int meta, boolean preserveTree, Block footing) {
         if (!clip.contains(u, v)) return;
         int cell = plan.terrain(u, v);
         if (cell == 0) return;
         int old = ground(cell);
         int tx = plan.wx(u, v) & 15, tz = plan.wz(u, v) & 15;
-        int top = Math.max(y + clearance, chunk.getHeightValue(tx, tz));
-        if (plan.version >= DistrictPlan.REFINED_ARCHITECTURE && !preserveTree)
-            top = Math.max(top, DistrictPlan.surface(cell) + clearance);
-        top = Math.min(world.getActualHeight() - 1, top);
+        int top = Math.min(world.getActualHeight() - 1, Math.max(y + clearance, chunk.getHeightValue(tx, tz)));
+        Block footing = block == Blocks.grass || block == Blocks.farmland || block == Blocks.water ? Blocks.dirt : Blocks.stonebrick;
         for (int i = Math.max(1, old + 1); i < y; i++) set(u, i, v, footing, 0);
         for (int i = y + 1; i <= old; i++) set(u, i, v, Blocks.air, 0);
         for (int i = y + 1; i <= top; i++) {

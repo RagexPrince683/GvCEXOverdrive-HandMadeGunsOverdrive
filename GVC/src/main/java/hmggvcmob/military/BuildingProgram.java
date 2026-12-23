@@ -13,16 +13,13 @@ import static hmggvcmob.military.ModularBuildings.Family.*;
 import static hmggvcmob.military.SettlementDevelopment.Grammar;
 
 /** Parcel-local spatial programs. This class has no world or settlement placement dependency. */
-final class BuildingProgram implements ParcelDesign {
+final class BuildingProgram {
     private enum Form { BAR, L, T, U, H, COURT, STEP, CHAMFER }
     private enum Roof { FLAT, GABLE, HIP, SHED, CROSS, MONITOR, BARREL, TIERS }
     private enum RoomUse { LIVING, KITCHEN, BEDROOM, BATH, FLAT, RECEIPT, OFFICE, ARCHIVE, READING,
         CLASSROOM, TREATMENT, WARD, RETAIL, STORAGE, DINING, LODGING, DORM, WORK, ANIMALS, PLANTS, BRIEFING }
 
     interface Fabric {
-        default void architectureFoundation(int x, int y, int z, Block block, int meta, String mode) {
-            put(x, y, z, block, meta);
-        }
         void put(int x, int y, int z, Block block, int metadata);
         void foundation(int x, int z, int clearance, Block block, int meta);
         void stock(int x, int y, int z, MilitaryLoot.Role role);
@@ -39,7 +36,7 @@ final class BuildingProgram implements ParcelDesign {
             case SCHOOL: case HOSPITAL: sizes = new int[][]{{14, 15}, {20, 21}, {28, 29}}; break;
             case CLINIC: sizes = new int[][]{{11, 12}, {15, 17}, {20, 23}}; break;
             case TOWN_HALL: case HEADQUARTERS: sizes = new int[][]{{13, 13}, {19, 20}, {27, 28}}; break;
-            case OFFICE: case OFFICE_TOWER: case TERMINAL: case LIBRARY: case COMMUNITY_HALL: case MESS: case BARRACKS:
+            case OFFICE: case LIBRARY: case COMMUNITY_HALL: case MESS: case BARRACKS:
                 sizes = new int[][]{{12, 13}, {17, 19}, {23, 26}}; break;
             case FACTORY: case WAREHOUSE: sizes = new int[][]{{15, 17}, {22, 23}, {32, 35}}; break;
             case TRANSPORT_DEPOT: case GARAGE: case MAINTENANCE_SHELTER: case FIRE_STATION:
@@ -349,10 +346,10 @@ final class BuildingProgram implements ParcelDesign {
         int back() { return z + d - 1; }
     }
 
-    @Override public int height() { return floors * stride + 8; }
-    @Override public int housing() { return family.residential() ? Math.max(1, floors * (family == APARTMENTS || family == TOWER_BLOCK ? 3 : 1)) : 0; }
+    int height() { return floors * stride + 8; }
+    int housing() { return family.residential() ? Math.max(1, floors * (family == APARTMENTS || family == TOWER_BLOCK ? 3 : 1)) : 0; }
 
-    @Override public void build(Box clip, boolean objective) {
+    void build(Box clip, boolean objective) {
         if (family == TRENCH || family == COVERED_TRENCH) {
             trench(clip);
             return;
