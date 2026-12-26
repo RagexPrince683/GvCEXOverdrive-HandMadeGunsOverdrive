@@ -1,6 +1,14 @@
 # Settlement architecture and construction
 
+The [landmark frame handoff](landmark-frames.md) defines coverage for thin supports, shutters, head plates and complex openings in district programs.
+
+Use the [procedural architecture standard and staged implementation plan](architecture-adaptation.md) when adapting reference geometry, glazing, roof edges or district reservations.
+
 GVC Overdrive 1.6.0 generates new regional settlements as districts connected by streets and paths. A district can contain attached street fronts, apartment courts, institutions and public space, industrial bays, farmyards, military accommodation, or a waterfront or aviation facility. Districts share one settlement identity and occupation record.
+
+[Native parts, measured street sections and offline inspection](../../tools/architecture-preview/README.md)
+cover the version 6 district generator. New plans use a shared architectural finish catalog, recessed glazing,
+roof components and measured infill sections. Existing plan records keep their generation version.
 
 ## Geography and settlement programs
 

@@ -65,7 +65,8 @@ final class DistrictBlocks {
 
     static BuildingProgram design(DistrictPlan plan, Area area, Piece p, BuildingProgram.Fabric sink) {
         return new BuildingProgram(p.family, p.width(), p.depth(), (plan.turn + p.face) & 3, p.variant, p.joined,
-                plan.grammar, area.climate.isEmpty() ? plan.climate : area.climate, plan.exterior, plan.furnishing, sink);
+                plan.grammar, area.climate.isEmpty() ? plan.climate : area.climate, plan.exterior, plan.furnishing, sink,
+                plan.version >= 6 ? plan.homeland : null, plan.x * 31 + plan.z + area.box.x * 17 + area.box.z, plan.excludedFinishes);
     }
 
     private void surface(Piece p) {
@@ -169,6 +170,10 @@ final class DistrictBlocks {
         int meta = 0;
         if (p.use == Use.RUNWAY && (v == b.z || v == b.endZ() - 1
                 || (u == b.x + 5 || u == b.endX() - 6) && (v - b.z) % 3 == 1)) meta = 2;
+        if (plan.version >= 6 && p.use == Use.RUNWAY && v == b.midZ()
+                && Math.abs(u - b.midX()) < b.w / 2 - 8 && Math.floorMod(u, 8) < 4) meta = 2;
+        if (plan.version >= 6 && p.use == Use.TAXIWAY && b.w >= 24 && v == b.midZ()
+                && u > b.x && u < b.endX() - 1) meta = 1;
         if (p.use == Use.HELIPAD && (Math.abs(u - b.midX()) == 2 && Math.abs(v - b.midZ()) < 4
                 || v == b.midZ() && Math.abs(u - b.midX()) < 3)) meta = 2;
         if (p.use == Use.YARD && (u == b.x + 1 || u == b.endX() - 2) && Math.floorMod(v, 4) == 0) meta = 2;

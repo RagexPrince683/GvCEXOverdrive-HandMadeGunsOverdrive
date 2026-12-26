@@ -445,7 +445,7 @@ final class DistrictTerrain {
     private static boolean airside(DistrictPlan plan, Area a) {
         int z = a.box.z, w = a.box.w;
         boolean runway = plan.requested == AIRFIELD;
-        if (runway && (w < DistrictPlanner.RUNWAY_LENGTH || a.box.d < 63)) return false;
+        if (runway && (w < DistrictPlanner.RUNWAY_LENGTH || a.box.d < (plan.version >= 6 ? 65 : 63))) return false;
         if (!runway && (w < 32 || a.box.d < 30)) return false;
         DistrictPlanner.addSurface(a, plan.earthworkWidth > 0 ? Use.AIR_ACCESS : Use.TAXIWAY, -7, z, 15, 32, true);
         int hangarWidth = runway ? 26 : 16;
@@ -462,6 +462,12 @@ final class DistrictTerrain {
         } else {
             a.pieces.add(new Piece(Use.HELIPAD, new Box(Math.min(3, a.box.endX() - 18), z + 12, 18, 18),
                     HELIPAD, 0, 0, 0, true, false));
+        }
+        if (runway && plan.version >= 6) {
+            // The passenger hall faces the access spine. Its apron stops before the runway.
+            a.pieces.add(new Piece(Use.BUILDING, new Box(12, z + 14, 20, 12), COMMUNITY_HALL, 3, 1, 1, false, false));
+            DistrictPlanner.addSurface(a, Use.TAXIWAY, 7, apronZ, 26, 12, true);
+            DistrictPlanner.addSurface(a, Use.TAXIWAY, 8, z + 14, 4, 12, true);
         }
         int towerX = runway ? 13 : 10;
         if (w >= 43) a.pieces.add(new Piece(Use.BUILDING, new Box(towerX, z + 2, 9, 9), CONTROL_TOWER, 0, 0, 0, false, false));
@@ -580,6 +586,10 @@ final class DistrictTerrain {
         Piece pier = new Piece(Use.PIER, new Box(u - 2, v + 1, 5, length), industrial ? NAVAL_DOCK : PIER, 0, 0, 0, true, false);
         pier.elevation = bestQuay.elevation;
         area.pieces.add(pier);
+        if (plan.version >= 6 && v - start >= 19 && bestQuay.box.endX() - u >= 12) {
+            // Continue the cross-quay paving along the freight frontage.
+            DistrictPlanner.addSurface(area, Use.YARD, u + 3, v - 3, bestQuay.box.endX() - u - 3, 2, false);
+        }
         if (dredgeCost(plan, bestBerth.box, bestBerth.elevation, depth) > 0) area.reason = "carved berth and retained shore approach";
         else area.reason = "surveyed berth and retained shore approach";
         if (v - start >= 15 && bestQuay.box.x + 9 <= u - 2) {

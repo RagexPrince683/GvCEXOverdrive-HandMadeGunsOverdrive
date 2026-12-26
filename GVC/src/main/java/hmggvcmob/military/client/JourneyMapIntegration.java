@@ -52,6 +52,7 @@ public final class JourneyMapIntegration {
     private final Map<String, Area> areas = new LinkedHashMap<>();
     private final Map<String, RegionLabel> labels = new LinkedHashMap<>();
     private boolean attempted, territories, settlements, radar;
+    private boolean loggedFullscreenViewport, loggedTerritoryPage;
     private float opacity;
     private long geographyRefreshes, geographyNanos, geographyAdded, geographyRemoved;
 
@@ -88,9 +89,11 @@ public final class JourneyMapIntegration {
                 bridge = null;
                 try {
                     legacy = new LegacyMarkers();
-                    FMLLog.info("[GVC map] JourneyMap 5 supports settlement waypoints, with native overlays and faction radar icons available on JourneyMap 6.");
+                    FMLLog.info("[GVC map] JourneyMap native overlays unavailable; using waypoint-only fallback: %s",
+                            unsupported.toString());
                 } catch (ReflectiveOperationException | LinkageError absent) {
-                    FMLLog.info("[GVC map] JourneyMap overlay API unavailable: %s", unsupported.toString());
+                    FMLLog.warning("[GVC map] JourneyMap overlay and waypoint APIs unavailable: %s; %s",
+                            unsupported.toString(), absent.toString());
                 }
             }
         }
@@ -100,6 +103,11 @@ public final class JourneyMapIntegration {
     private void requestMap() {
         if (++ticks % 10 != 1) return;
         Viewport viewport = bridge == null ? null : bridge.viewport(world.provider.dimensionId);
+        if (viewport != null && !loggedFullscreenViewport) {
+            FMLLog.info("[GVC map] Fullscreen viewport detected in dimension %d, span %d",
+                    world.provider.dimensionId, viewport.span);
+            loggedFullscreenViewport = true;
+        }
         if (viewport == null && !settlements) return;
         boolean moved = !Objects.equals(viewport, requestedViewport);
         if (moved) {
@@ -172,6 +180,11 @@ public final class JourneyMapIntegration {
             long started = System.nanoTime();
             try {
                 publishTerritories(update, dim);
+                if (!loggedTerritoryPage) {
+                    FMLLog.info("[GVC map] Received territory page %d with %d regional records",
+                            update.getInteger("TerritoriesPage"), update.getTagList("Territories", 10).tagCount());
+                    loggedTerritoryPage = true;
+                }
                 if (requestedViewport != null && requestedViewport.x == update.getInteger("MapCenterX")
                         && requestedViewport.z == update.getInteger("MapCenterZ")
                         && requestedViewport.span == update.getInteger("MapSpan")) {
@@ -291,19 +304,34 @@ public final class JourneyMapIntegration {
     }
 
     private void clear() {
-        try {
-            if (bridge != null) {
-                bridge.removeAll.invoke(bridge.api, OWNER);
-                geographyRemoved += areas.size() + labels.size();
+        if (bridge != null) {
+            for (Area area : areas.values()) removeOwnedOverlay(area.handle);
+            for (RegionLabel label : labels.values()) removeOwnedOverlay(label.handle);
+            for (Marker marker : activeMarkers.values()) {
+                for (Object handle : marker.handles) removeOwnedOverlay(handle);
             }
-            else if (legacy != null) for (String id : new ArrayList<>(activeMarkers.keySet())) removeMarker(id);
-        } catch (ReflectiveOperationException failure) {
-            FMLLog.warning("[GVC map] Could not remove JourneyMap overlays: %s", failure.toString());
+            geographyRemoved += areas.size() + labels.size();
+        } else if (legacy != null) {
+            for (String id : new ArrayList<>(activeMarkers.keySet())) {
+                try {
+                    removeMarker(id);
+                } catch (ReflectiveOperationException failure) {
+                    FMLLog.warning("[GVC map] Could not remove JourneyMap settlement marker: %s", failure.toString());
+                }
+            }
         }
         activeMarkers.clear();
         areas.clear();
         labels.clear();
         requestedPage = 0;
+    }
+
+    private void removeOwnedOverlay(Object handle) {
+        try {
+            bridge.remove.invoke(bridge.api, handle);
+        } catch (ReflectiveOperationException failure) {
+            FMLLog.warning("[GVC map] Could not remove tracked JourneyMap overlay: %s", failure.toString());
+        }
     }
 
     private void discardAreas() {
@@ -440,7 +468,7 @@ public final class JourneyMapIntegration {
     private static final class Bridge {
         final Object api;
         final Constructor<?> point, polygon, shape, regionOverlay, markerOverlay, mapImage, text;
-        final Method show, remove, removeAll, dimension, title, group, activeUis, label, textProperties;
+        final Method show, remove, dimension, title, group, activeUis, label, textProperties;
         final Method getShapeProperties, setShapeProperties;
         final Method minZoom, order;
         final Method fill, stroke, fillOpacity, strokeOpacity, strokeWidth, imageWidth, imageHeight, centerAnchors, anchorX;
@@ -450,6 +478,7 @@ public final class JourneyMapIntegration {
         final java.lang.reflect.Field mapActive, mapCenter, mapDimension, mapBounds;
         final Class<?> eventRegistry, eventClass;
         final Object fullscreen, minimap, blankImage;
+        private boolean viewportWarningLogged;
 
         Bridge() throws ReflectiveOperationException {
             Class<?> client = Class.forName("journeymap.api.client.impl.ClientAPI");
@@ -468,7 +497,6 @@ public final class JourneyMapIntegration {
             text = textStyle.getConstructor();
             show = client.getMethod("show", type("client.display.Displayable"));
             remove = client.getMethod("remove", type("client.display.Displayable"));
-            removeAll = client.getMethod("removeAll", String.class);
             dimension = overlay.getMethod("setDimension", int.class);
             title = overlay.getMethod("setTitle", String.class);
             group = overlay.getMethod("setOverlayGroupName", String.class);
@@ -536,6 +564,10 @@ public final class JourneyMapIntegration {
                 int z = (Integer)pointZ.invoke(center);
                 return new Viewport(x, z, range);
             } catch (ReflectiveOperationException unavailable) {
+                if (!viewportWarningLogged) {
+                    FMLLog.warning("[GVC map] Could not read JourneyMap fullscreen viewport: %s", unavailable.toString());
+                    viewportWarningLogged = true;
+                }
                 return null;
             }
         }

@@ -102,6 +102,7 @@ final class ArchitectureMaterials {
     }
 
     static void register() {
+        ArchitecturePart.register();
         GameRegistry.registerBlock(ASPHALT, "settlement_asphalt");
         GameRegistry.registerBlock(PLASTER, "building_plaster");
         GameRegistry.registerBlock(TILE, "ceramic_floor");

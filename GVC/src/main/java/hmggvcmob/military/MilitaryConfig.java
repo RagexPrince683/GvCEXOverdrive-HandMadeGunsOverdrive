@@ -57,6 +57,8 @@ public final class MilitaryConfig {
     static int minorSiteClearance;
     static int modularSpacing, modularCityMin, modularCityMax, modularDensity, modularGrade, modularPersonnel,
             modularVehicles, modularSpecialChance, modularCoastalChance;
+    static long excludedFinishes;
+    static boolean nativeArchitecture;
     static boolean modularVariation, modularRoads, modularDefenses;
     static final int[] modularCategoryWeights = new int[SettlementCategory.values().length];
     static java.util.Set<String> modularDisabledFamilies = java.util.Collections.emptySet();
@@ -234,6 +236,10 @@ public final class MilitaryConfig {
         modularVehicles = config.getInt("groundDeploymentSlots", generation, 1, 0, 4, "Maximum ground vehicles deployed in constructed motor facilities at a settlement.");
         modularSpecialChance = config.getInt("specialInstallationPercent", generation, 12, 0, 100, "Chance of a specialized air or naval program at an eligible installation.");
         modularCoastalChance = config.getInt("waterfrontPercent", generation, 65, 0, 100, "Chance of a waterfront program near verified coast or river geography.");
+        nativeArchitecture = config.getBoolean("nativeArchitecture", generation, true,
+                "Use the component catalog for new plans. Registered IDs and existing plans remain available.");
+        excludedFinishes = ArchitectureCatalog.INSTANCE.excluding(config.getStringList("excludedArchitectureFinishes",
+                generation, new String[0], "Catalog material IDs hidden from new construction, recipes and the creative tab."));
         modularVariation = config.getBoolean("architecturalVariation", generation, true, "Allow alternate layouts, orientations, building families and heights within a district program.");
         modularRoads = config.getBoolean("streets", generation, true, "Build surfaced streets with shoulders. Turning this off keeps narrow access paths.");
         modularDefenses = config.getBoolean("defensiveBarriers", generation, true, "Generate barriers along defensible plots and fences in applicable civilian facilities.");

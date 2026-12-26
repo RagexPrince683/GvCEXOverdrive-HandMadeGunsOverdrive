@@ -20,12 +20,13 @@ import static hmggvcmob.military.SettlementDevelopment.Zone;
 
 /** The architecture plan records local topology and build decisions. Block geometry is reconstructed on demand. */
 final class DistrictPlan {
-    static final int VERSION = 5;
+    static final int VERSION = 6;
     static final int WAITING = 0, READY = 1, OMITTED = 2;
     enum Use { STREET, LOCAL, WALK, SERVICE, SQUARE, GREEN, FIELD, YARD, RUNWAY, TAXIWAY, AIR_ACCESS,
         HELIPAD, BERTH, QUAY, PIER, WALL, TERRACE, BUILDING }
 
     final int x, z, turn, gradeLimit, exterior, furnishing, landscaping, personnel, vehicles;
+    final long excludedFinishes;
     final int version, earthworkWidth, earthworkLimit;
     final String type, homeland, climate;
     final Grammar grammar;
@@ -54,6 +55,7 @@ final class DistrictPlan {
         furnishing = SettlementDevelopment.furnishing; landscaping = SettlementDevelopment.landscape;
         personnel = MilitaryConfig.modularPersonnel; vehicles = MilitaryConfig.modularVehicles;
         version = VERSION;
+        excludedFinishes = MilitaryConfig.nativeArchitecture ? MilitaryConfig.excludedFinishes : -1L;
         earthworkWidth = SettlementDevelopment.earthworkWidth;
         earthworkLimit = SettlementDevelopment.earthworkLimit;
     }
@@ -253,6 +255,7 @@ final class DistrictPlan {
 
     DistrictPlan(NBTTagCompound row) {
         version = row.getInteger("Version");
+        excludedFinishes = version >= 6 ? row.getLong("ExcludedFinishes") : -1L;
         if (version < 1 || version > VERSION) throw new IllegalArgumentException("unknown architectural generation version");
         earthworkWidth = version == 1 ? 0 : Math.max(0, Math.min(12, row.getInteger("EarthworkWidth")));
         earthworkLimit = version == 1 ? 0 : Math.max(4, Math.min(20, row.getInteger("EarthworkLimit")));
@@ -290,6 +293,7 @@ final class DistrictPlan {
     NBTTagCompound save() {
         NBTTagCompound row = new NBTTagCompound();
         row.setInteger("Version", version);
+        if (version >= 6) row.setLong("ExcludedFinishes", excludedFinishes);
         row.setInteger("EarthworkWidth", earthworkWidth);
         row.setInteger("EarthworkLimit", earthworkLimit);
         row.setIntArray("Settings", new int[]{x, z, turn, gradeLimit, exterior, furnishing, landscaping, personnel, vehicles, datum});

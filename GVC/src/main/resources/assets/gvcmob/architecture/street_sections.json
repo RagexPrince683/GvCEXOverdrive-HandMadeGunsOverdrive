@@ -1,0 +1,702 @@
+{
+  "profiles": {
+    "azhar": {
+      "form": {
+        "core": "inward-facing courtyard ring made from unequal rectangular wings",
+        "frontage_bay_width": [
+          3,
+          5
+        ],
+        "stories": [
+          1,
+          3
+        ],
+        "upper_setback": [
+          1,
+          3
+        ]
+      },
+      "roof": {
+        "eave_projection": [
+          0,
+          1
+        ],
+        "families": [
+          "flat terrace",
+          "raised stair tower",
+          "short stepped vault"
+        ],
+        "parapet_height": [
+          1,
+          2
+        ]
+      }
+    },
+    "boreal": {
+      "form": {
+        "core": "repeated narrow housing bars with recessed circulation cores and offset end volumes",
+        "frontage_bay_width": [
+          3,
+          5
+        ],
+        "stories": [
+          2,
+          9
+        ],
+        "upper_setback": [
+          0,
+          2
+        ]
+      },
+      "roof": {
+        "eave_projection": [
+          0,
+          2
+        ],
+        "families": [
+          "flat slab and raised service headhouse",
+          "dual-pitch rural",
+          "wide-span factory monitor"
+        ],
+        "parapet_height": [
+          1,
+          1
+        ]
+      }
+    },
+    "cinder": {
+      "form": {
+        "core": "heavy split-level mass with buttressed flank volumes and irregular voids",
+        "frontage_bay_width": [
+          4,
+          7
+        ],
+        "stories": [
+          1,
+          4
+        ],
+        "upper_setback": [
+          1,
+          4
+        ]
+      },
+      "roof": {
+        "eave_projection": [
+          0,
+          1
+        ],
+        "families": [
+          "setback slab bastion",
+          "broken stepped cap",
+          "low patched foundry shed"
+        ],
+        "parapet_height": [
+          1,
+          3
+        ]
+      }
+    },
+    "dunewatch": {
+      "form": {
+        "core": "single low rectangle or L with covered perimeter porch on exposed side",
+        "frontage_bay_width": [
+          3,
+          6
+        ],
+        "stories": [
+          1,
+          2
+        ],
+        "upper_setback": [
+          0,
+          2
+        ]
+      },
+      "roof": {
+        "eave_projection": [
+          1,
+          3
+        ],
+        "families": [
+          "deep-eaved hip",
+          "veranda lean-to",
+          "flat compact oasis court"
+        ],
+        "parapet_height": [
+          0,
+          2
+        ]
+      }
+    },
+    "free_company": {
+      "form": {
+        "core": "rectilinear framed work hall with narrower attached service or office wing",
+        "frontage_bay_width": [
+          4,
+          9
+        ],
+        "stories": [
+          1,
+          3
+        ],
+        "upper_setback": [
+          0,
+          2
+        ]
+      },
+      "roof": {
+        "eave_projection": [
+          0,
+          2
+        ],
+        "families": [
+          "low pitch steel bay",
+          "monitor or sawtooth",
+          "flat office deck"
+        ],
+        "parapet_height": [
+          0,
+          2
+        ]
+      }
+    },
+    "liansheng": {
+      "form": {
+        "core": "narrow repeating attached frontage or multiple pavilions linked by covered passages",
+        "frontage_bay_width": [
+          3,
+          6
+        ],
+        "stories": [
+          1,
+          3
+        ],
+        "upper_setback": [
+          0,
+          2
+        ]
+      },
+      "roof": {
+        "eave_projection": [
+          1,
+          3
+        ],
+        "families": [
+          "stepped tile gable",
+          "hip with raised corner course",
+          "secondary lean-to"
+        ],
+        "parapet_height": [
+          0,
+          1
+        ]
+      }
+    },
+    "maharlika": {
+      "form": {
+        "core": "raised light house with broad overhanging roof and side access, or narrow urban masonry frontage",
+        "frontage_bay_width": [
+          3,
+          6
+        ],
+        "stories": [
+          1,
+          3
+        ],
+        "upper_setback": [
+          0,
+          2
+        ]
+      },
+      "roof": {
+        "eave_projection": [
+          1,
+          3
+        ],
+        "families": [
+          "steep overhanging hip",
+          "wide gable",
+          "flat urban service wing"
+        ],
+        "parapet_height": [
+          0,
+          1
+        ]
+      }
+    },
+    "meridian": {
+      "form": {
+        "core": "narrow attached address with rear wing and stepped party-wall heights",
+        "frontage_bay_width": [
+          2,
+          4
+        ],
+        "stories": [
+          2,
+          5
+        ],
+        "upper_setback": [
+          0,
+          2
+        ]
+      },
+      "roof": {
+        "eave_projection": [
+          0,
+          2
+        ],
+        "families": [
+          "party-wall gable",
+          "hipped terrace-end",
+          "mansard with dormers",
+          "flat service wing"
+        ],
+        "parapet_height": [
+          0,
+          2
+        ]
+      }
+    },
+    "northline": {
+      "form": {
+        "core": "compact steep-roofed rectangular house with lower side addition and grade changes",
+        "frontage_bay_width": [
+          3,
+          5
+        ],
+        "stories": [
+          1,
+          3
+        ],
+        "upper_setback": [
+          0,
+          2
+        ]
+      },
+      "roof": {
+        "eave_projection": [
+          1,
+          2
+        ],
+        "families": [
+          "steep gable",
+          "cross gable",
+          "low rear shed"
+        ],
+        "parapet_height": [
+          0,
+          0
+        ]
+      }
+    },
+    "orkhon": {
+      "form": {
+        "core": "either radial low yurt or axial tiered hall with lower perpendicular wings",
+        "frontage_bay_width": [
+          3,
+          7
+        ],
+        "stories": [
+          1,
+          4
+        ],
+        "upper_setback": [
+          1,
+          3
+        ]
+      },
+      "roof": {
+        "eave_projection": [
+          1,
+          3
+        ],
+        "families": [
+          "radial stepped cap",
+          "tiered axial gable or hip",
+          "shallow work shed"
+        ],
+        "parapet_height": [
+          0,
+          1
+        ]
+      }
+    },
+    "qadir": {
+      "form": {
+        "core": "stacked rectilinear volumes with partial upper floor, side steps and narrow shared edges",
+        "frontage_bay_width": [
+          2,
+          5
+        ],
+        "stories": [
+          1,
+          4
+        ],
+        "upper_setback": [
+          1,
+          3
+        ]
+      },
+      "roof": {
+        "eave_projection": [
+          0,
+          1
+        ],
+        "families": [
+          "flat stepped terrace",
+          "screened roof stair",
+          "small awning canopy"
+        ],
+        "parapet_height": [
+          1,
+          2
+        ]
+      }
+    }
+  },
+  "sections": [
+    {
+      "firstSill": 6,
+      "id": "brick-gable-house",
+      "openingCount": 34,
+      "shopRecess": 0,
+      "size": [
+        16,
+        26,
+        26
+      ],
+      "source_sha256": "0e9d770ce7c3e74d98c64ec645043d56cce5da35201b6698c55fda4adbed971a",
+      "storey": 5,
+      "threshold": [
+        8,
+        1,
+        3
+      ],
+      "town": "berlin",
+      "wall": [
+        0,
+        16
+      ],
+      "windows": [
+        [
+          3,
+          5
+        ],
+        [
+          7,
+          9
+        ],
+        [
+          11,
+          13
+        ]
+      ]
+    },
+    {
+      "firstSill": 6,
+      "id": "friedrichstadt-artisan-house",
+      "openingCount": 29,
+      "shopRecess": 0,
+      "size": [
+        14,
+        28,
+        24
+      ],
+      "source_sha256": "f0a49c44980efea8ab932cb5cf7a63188b9f53b002208c9f53b983fae9ea8af2",
+      "storey": 5,
+      "threshold": [
+        7,
+        1,
+        3
+      ],
+      "town": "berlin",
+      "wall": [
+        0,
+        14
+      ],
+      "windows": [
+        [
+          3,
+          5
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          10,
+          11
+        ]
+      ]
+    },
+    {
+      "firstSill": 6,
+      "id": "lindenstrasse-townhouse",
+      "openingCount": 38,
+      "shopRecess": 0,
+      "size": [
+        16,
+        27,
+        27
+      ],
+      "source_sha256": "0025f56d474de185c239f9e398cbee4ddf2ee1c125a67ad0fd151cd936868d0c",
+      "storey": 6,
+      "threshold": [
+        8,
+        1,
+        3
+      ],
+      "town": "berlin",
+      "wall": [
+        0,
+        16
+      ],
+      "windows": [
+        [
+          3,
+          5
+        ],
+        [
+          7,
+          9
+        ],
+        [
+          11,
+          13
+        ]
+      ]
+    },
+    {
+      "firstSill": 9,
+      "id": "baltzgasse-block-sample-house",
+      "openingCount": 11,
+      "shopRecess": 1,
+      "size": [
+        14,
+        25,
+        18
+      ],
+      "source_sha256": "0f20f016bc17ac853ca508b05ea5731e31e668dc1c4e0336e93bb4f3c9eeaf77",
+      "storey": 6,
+      "threshold": [
+        5,
+        1,
+        2
+      ],
+      "town": "koblenz",
+      "wall": [
+        4,
+        9
+      ],
+      "windows": [
+        [
+          6,
+          7
+        ],
+        [
+          9,
+          11
+        ]
+      ]
+    },
+    {
+      "firstSill": 9,
+      "id": "fahrufer-block-sample-house",
+      "openingCount": 11,
+      "shopRecess": 1,
+      "size": [
+        13,
+        25,
+        16
+      ],
+      "source_sha256": "de8836929b847d17ae92f9f0d9a8d87ab7671e663a643e54091334b14f977d21",
+      "storey": 6,
+      "threshold": [
+        5,
+        1,
+        2
+      ],
+      "town": "koblenz",
+      "wall": [
+        4,
+        9
+      ],
+      "windows": [
+        [
+          6,
+          7
+        ],
+        [
+          9,
+          11
+        ]
+      ]
+    },
+    {
+      "firstSill": 9,
+      "id": "hangstrasse-block-sample-house",
+      "openingCount": 8,
+      "shopRecess": 1,
+      "size": [
+        13,
+        25,
+        17
+      ],
+      "source_sha256": "15841d5e2770f98e4ed917a1325c0b80a0f7b275792925bfac9b244dd787666e",
+      "storey": 6,
+      "threshold": [
+        5,
+        1,
+        2
+      ],
+      "town": "koblenz",
+      "wall": [
+        3,
+        10
+      ],
+      "windows": [
+        [
+          5,
+          6
+        ],
+        [
+          9,
+          10
+        ]
+      ]
+    },
+    {
+      "firstSill": 9,
+      "id": "hochstadt-block-sample-house",
+      "openingCount": 9,
+      "shopRecess": 1,
+      "size": [
+        13,
+        25,
+        15
+      ],
+      "source_sha256": "8c9a8d4ee103cdc77a7940ab3eb1c016350677a8fc3f0736b959eec47e5109da",
+      "storey": 6,
+      "threshold": [
+        5,
+        1,
+        2
+      ],
+      "town": "koblenz",
+      "wall": [
+        3,
+        9
+      ],
+      "windows": [
+        [
+          5,
+          6
+        ],
+        [
+          8,
+          10
+        ]
+      ]
+    },
+    {
+      "firstSill": 9,
+      "id": "marktgasse-block-sample-house",
+      "openingCount": 8,
+      "shopRecess": 1,
+      "size": [
+        14,
+        25,
+        16
+      ],
+      "source_sha256": "b775d1f34690e1a0b03383e9ea1ced0b974cda67dceeed2d220cbe774b8cbdc8",
+      "storey": 6,
+      "threshold": [
+        5,
+        1,
+        2
+      ],
+      "town": "koblenz",
+      "wall": [
+        3,
+        10
+      ],
+      "windows": [
+        [
+          5,
+          6
+        ],
+        [
+          9,
+          10
+        ]
+      ]
+    },
+    {
+      "firstSill": 9,
+      "id": "weber-garten-block-sample-house",
+      "openingCount": 8,
+      "shopRecess": 1,
+      "size": [
+        14,
+        27,
+        16
+      ],
+      "source_sha256": "1bf181d9efd8910223cda3bb3349d820ec95d64141ea0fc1c2bd8932d10a58ce",
+      "storey": 6,
+      "threshold": [
+        5,
+        1,
+        2
+      ],
+      "town": "koblenz",
+      "wall": [
+        4,
+        10
+      ],
+      "windows": [
+        [
+          6,
+          7
+        ],
+        [
+          10,
+          11
+        ]
+      ]
+    },
+    {
+      "firstSill": 9,
+      "id": "zollgasse-block-sample-house",
+      "openingCount": 9,
+      "shopRecess": 1,
+      "size": [
+        12,
+        25,
+        16
+      ],
+      "source_sha256": "523a6e03aa0fe56dc19442d367fe53ce0051f48b63c3a15d7b237f06e18dce2f",
+      "storey": 6,
+      "threshold": [
+        5,
+        1,
+        2
+      ],
+      "town": "koblenz",
+      "wall": [
+        3,
+        9
+      ],
+      "windows": [
+        [
+          5,
+          6
+        ],
+        [
+          8,
+          10
+        ]
+      ]
+    }
+  ],
+  "version": 1
+}

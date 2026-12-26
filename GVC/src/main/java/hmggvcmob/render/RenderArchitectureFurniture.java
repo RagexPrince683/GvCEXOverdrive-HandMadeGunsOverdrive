@@ -3,6 +3,8 @@ package hmggvcmob.render;
 import cpw.mods.fml.client.registry.ISimpleBlockRenderingHandler;
 import cpw.mods.fml.client.registry.RenderingRegistry;
 import hmggvcmob.military.ArchitectureFurniture;
+import hmggvcmob.military.ArchitecturePart;
+import hmggvcmob.military.ArchitecturalMesh;
 import net.minecraft.block.Block;
 import net.minecraft.client.renderer.RenderBlocks;
 import net.minecraft.client.renderer.Tessellator;
@@ -16,17 +18,18 @@ public final class RenderArchitectureFurniture implements ISimpleBlockRenderingH
     public static void register() {
         RenderArchitectureFurniture renderer = new RenderArchitectureFurniture();
         ArchitectureFurniture.setRenderId(renderer.id);
+        ArchitecturePart.setRenderId(renderer.id);
         RenderingRegistry.registerBlockHandler(renderer);
     }
 
     @Override public boolean renderWorldBlock(IBlockAccess world, int x, int y, int z, Block block, int model, RenderBlocks renderer) {
-        ArchitectureFurniture furniture = (ArchitectureFurniture) block;
+        ArchitecturalMesh furniture = (ArchitecturalMesh) block;
         int metadata = world.getBlockMetadata(x, y, z);
         boolean heldOverride = renderer.hasOverrideBlockTexture();
         boolean all = renderer.renderAllFaces;
         renderer.renderAllFaces = true;
         try {
-            for (float[] part : furniture.boxes(metadata)) {
+            for (float[] part : furniture.boxes(world, x, y, z, metadata)) {
                 bounds(renderer, part);
                 if (!heldOverride) renderer.setOverrideBlockTexture(furniture.icon(metadata, (int) part[6]));
                 renderer.renderStandardBlock(block, x, y, z);
@@ -40,10 +43,10 @@ public final class RenderArchitectureFurniture implements ISimpleBlockRenderingH
     }
 
     @Override public void renderInventoryBlock(Block block, int metadata, int model, RenderBlocks renderer) {
-        ArchitectureFurniture furniture = (ArchitectureFurniture) block;
+        ArchitecturalMesh furniture = (ArchitecturalMesh) block;
         Tessellator mesh = Tessellator.instance;
         mesh.startDrawingQuads();
-        for (float[] part : furniture.boxes(metadata)) {
+        for (float[] part : furniture.boxes(null, 0, 0, 0, metadata)) {
             bounds(renderer, part);
             IIcon icon = furniture.icon(metadata, (int) part[6]);
             mesh.setNormal(0, -1, 0);

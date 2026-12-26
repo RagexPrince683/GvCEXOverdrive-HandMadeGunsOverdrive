@@ -20,7 +20,7 @@ import net.minecraft.world.World;
 import java.util.List;
 
 /** Four furniture forms share a block ID. Their oriented parts are also the physical collision geometry. */
-public final class ArchitectureFurniture extends Block {
+public final class ArchitectureFurniture extends Block implements ArchitecturalMesh {
     private static int renderId = -1;
     private final Form[] forms;
     private final IIcon[][] icons = new IIcon[4][2];
@@ -63,6 +63,10 @@ public final class ArchitectureFurniture extends Block {
             super.addCollisionBoxesToList(world, x, y, z, mask, output, entity);
         }
         setBlockBoundsBasedOnState(world, x, y, z);
+    }
+
+    @Override public float[][] boxes(IBlockAccess world, int x, int y, int z, int meta) {
+        return boxes(meta);
     }
 
     public float[][] boxes(int meta) { return form(meta).parts[meta & 3]; }

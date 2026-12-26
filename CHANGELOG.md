@@ -1,9 +1,17 @@
 # Changelog
 
+2026-12-26 17:26 — Native architectural parts and compact street buildings
+
+- Register 65 architectural block IDs with shared finish slots, rotated models, chunk rendering, operative leaves and material recovery.
+- Generate district plan version 6 with role palettes, measured Berlin and Koblenz sections, commercial display recesses and row-house stair landings. Preserve earlier plan dispatch.
+- Add offline parcel capture, native component sheets, clearance checks and reference-section compilation. Add runway-side apron space and quay frontage paving within the existing site planner.
+
 2026-12-22 22:06 — Replace zoom-dependent territorial map sampling
 
 - Build cached, fixed world-space regional boundaries from persistent regional records, merging adjacent cells and removing internal grid edges.
 - Share regional ownership, names, faction colors, and hub details between the Field Atlas and JourneyMap. Retain JourneyMap overlays across panning and update them from paged region data.
+- Remove only tracked GVCO JourneyMap overlays during world changes, avoiding broad removal of other plugins' map overlays.
+- Report fullscreen viewport/API failures and the first territory page to aid JourneyMap compatibility diagnosis.
 - Remove surveyed-cell ownership sampling from territorial rendering; keep Atlas terrain and secondary map layers separate from political geometry.
 - Add offline geometry regression checks for stable coordinates, merged boundaries, and negative and large world coordinates.
 

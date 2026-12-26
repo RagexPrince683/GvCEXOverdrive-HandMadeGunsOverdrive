@@ -57,6 +57,35 @@ final class BuildingProgram {
 
     private final Family family;
     private final Grammar culture;
+    private final Tradition tradition;
+    private final StreetHouse street;
+    private final ArchitectureCatalog.Kit kit;
+    private final int scheme;
+
+    // The stored homeland owns the design even after capture. A null selector
+    // reproduces the old envelope for unfinished slices of version 1-5 plans.
+    enum Tradition {
+        LEGACY, MERIDIAN, BOREAL, NORTHLINE, ORKHON, AZHAR, LIANSHENG, QADIR, FREE_COMPANY, CINDER,
+        DUNEWATCH, MAHARLIKA;
+
+        static Tradition select(Grammar grammar, String origin, boolean wet, int districtKey) {
+            if (origin == null) return LEGACY;
+            for (Tradition style : values()) {
+                if (style != LEGACY && style.name().equalsIgnoreCase(origin)) return style;
+            }
+            switch (grammar) {
+                case BOARD: return BOREAL;
+                case TIMBER: return NORTHLINE;
+                case IMPERIAL: return ORKHON;
+                case SHADE: return wet || (districtKey & 8) != 0 ? DUNEWATCH : AZHAR;
+                case GALLERY: return wet || (districtKey & 8) != 0 ? MAHARLIKA : LIANSHENG;
+                case REGIONAL: return QADIR;
+                case FRAME: return FREE_COMPANY;
+                case BASTION: return CINDER;
+                default: return MERIDIAN;
+            }
+        }
+    }
     private final int w, d, mid, variant, turn, detail, furnishing;
     private final boolean attached, wet, cold, military, civic, commerce, bay, dwelling;
     private final Form form;
@@ -69,7 +98,7 @@ final class BuildingProgram {
     private final List<Level> levels = new ArrayList<>();
 
     BuildingProgram(Family family, int width, int depth, int turn, int variant, boolean attached,
-                    Grammar culture, String climate, int detail, int furnishing, Fabric sink) {
+                    Grammar culture, String climate, int detail, int furnishing, Fabric sink, String origin, int districtKey, long excluded) {
         this.family = family; this.culture = culture; this.w = width; this.d = depth; this.mid = width / 2;
         this.turn = turn; this.variant = variant; this.attached = attached; this.detail = detail; this.furnishing = furnishing; this.sink = sink;
         cold = "snow".equals(climate) || "taiga".equals(climate);
@@ -82,14 +111,31 @@ final class BuildingProgram {
                 || family == WAREHOUSE || family == BARN || family == WORKSHOP || family == BOATHOUSE || family == FIRE_STATION;
         dwelling = family == COTTAGE || family == HOUSE || family == FARMHOUSE || family == TOWNHOUSE;
 
+        tradition = Tradition.select(culture, origin, wet, districtKey);
+        scheme = Math.floorMod(variant, 3);
+        kit = designed() && excluded != -1L ? new ArchitectureCatalog.Kit(
+                tradition.name().toLowerCase(java.util.Locale.ROOT), excluded) : null;
+        boolean localStreet = tradition == Tradition.NORTHLINE || tradition == Tradition.MERIDIAN;
+        boolean infill = family == TOWNHOUSE || family == MIXED_USE || family == STORE || family == CAFE
+                || localStreet && (family == HOUSE || family == INN);
+        StreetSections.Section section = designed() && w >= 7 && w <= 18 && d >= 10 && infill
+                && (attached || localStreet) ? StreetSections.INSTANCE.select(w, d, variant, commerce) : null;
         form = form();
         roof = roof();
-        floors = floors();
-        stride = family == HANGAR || family == HARDENED_SHELTER ? 10 : family == FACTORY || family == WAREHOUSE
+        floors = section == null ? floors() : family == STORE || family == CAFE ? 1
+                : family == TOWNHOUSE || family == MIXED_USE || family == INN ? 3 : 2;
+        stride = section != null ? Math.max(4, Math.min(section.storey, d - 7)) : family == HANGAR || family == HARDENED_SHELTER ? 10 : family == FACTORY || family == WAREHOUSE
                 || family == GARAGE || family == BARN ? 7 : bay ? 6 : 4;
+        street = section == null ? null : new StreetHouse(section);
         frontLeft = bay ? Math.max(2, family.aircraft() ? (w - 21) / 2 : w / 4) : mid - 1;
         frontRight = bay ? w - 1 - frontLeft : mid + 1;
-        switch (culture) {
+        if (tradition == Tradition.DUNEWATCH || tradition == Tradition.MAHARLIKA) {
+            shell = dwelling ? Blocks.planks : ArchitectureMaterials.PLASTER;
+            shellMeta = dwelling ? 0 : 1;
+            trim = dwelling ? Blocks.log : Blocks.stonebrick;
+            trimMeta = dwelling ? 1 : 0;
+            shade = Blocks.jungle_stairs;
+        } else switch (culture) {
             case BRICK:
                 shell = Blocks.brick_block; shellMeta = 0; trim = Blocks.stonebrick; trimMeta = 0; shade = Blocks.dark_oak_stairs; break;
             case BOARD:
@@ -118,7 +164,61 @@ final class BuildingProgram {
         stair = culture == Grammar.BASTION ? Blocks.nether_brick_stairs : dwelling ? shade : Blocks.stone_brick_stairs;
     }
 
+    private boolean designed() {
+        return tradition != Tradition.LEGACY && !family.name().endsWith("_TENT") && family != GREENHOUSE
+                && (w >= 8 || attached && w >= 7) && d >= 9;
+    }
+
     private Form form() {
+        if (designed() && !attached && w >= 11 && d >= 11) {
+            if (family == HANGAR || family == HARDENED_SHELTER) return Form.BAR;
+            // A street shop, a shop with a rear service wing and a corner shop
+            // have different sales floors. Hotels reserve a continuous stair core.
+            if (family == STORE) return scheme == 0 ? Form.BAR : scheme == 1 ? Form.L : Form.T;
+            if (family == TOWN_HALL) return scheme == 0 ? Form.T : scheme == 1 ? Form.U : Form.CHAMFER;
+            if (family == COASTAL_HOTEL) return scheme == 0 ? Form.L : scheme == 1 ? Form.STEP : Form.U;
+            if (family == HOUSE && scheme == 2
+                    && (tradition == Tradition.AZHAR || tradition == Tradition.LIANSHENG)) return Form.T;
+            if (family == HOUSE && scheme == 2
+                    && (tradition == Tradition.DUNEWATCH || tradition == Tradition.MAHARLIKA)) return Form.BAR;
+            if (family == HOSPITAL && w >= 20 && d >= 18) return scheme == 0 ? Form.H : scheme == 1 ? Form.U : Form.L;
+            if (family == SCHOOL) return scheme == 0 ? Form.U : scheme == 1 ? Form.T : Form.BAR;
+            if (family == APARTMENTS && w >= 19 && d >= 19) {
+                switch (tradition) {
+                    case BOREAL: return scheme == 0 ? Form.BAR : scheme == 1 ? Form.L : Form.U;
+                    case AZHAR: case LIANSHENG: return scheme == 0 ? Form.COURT : scheme == 1 ? Form.U : Form.L;
+                    case MERIDIAN: case NORTHLINE: return scheme == 0 ? Form.L : scheme == 1 ? Form.BAR : Form.T;
+                    case QADIR: case MAHARLIKA: return scheme == 0 ? Form.STEP : scheme == 1 ? Form.CHAMFER : Form.L;
+                    default: return scheme == 0 ? Form.U : scheme == 1 ? Form.STEP : Form.H;
+                }
+            }
+            if (bay) {
+                if (family == FACTORY) return scheme == 0 ? Form.BAR : scheme == 1 ? Form.L : Form.CHAMFER;
+                return scheme == 0 ? Form.CHAMFER : scheme == 1 ? Form.BAR : Form.L;
+            }
+            if (family == TOWER_BLOCK || family == OFFICE)
+                return scheme == 0 ? Form.BAR : scheme == 1 ? Form.STEP : Form.CHAMFER;
+            if (family == HOSPITAL) return scheme == 0 ? Form.U : Form.L;
+            if (military) {
+                if (scheme == 0) return Form.CHAMFER;
+                if (scheme == 1) return w >= 17 ? Form.H : Form.T;
+                return family == BARRACKS ? Form.L : Form.U;
+            }
+            switch (tradition) {
+                case BOREAL: return dwelling ? (scheme == 0 ? Form.L : Form.BAR) : scheme == 1 ? Form.U : Form.BAR;
+                case DUNEWATCH: return scheme == 0 ? Form.L : Form.CHAMFER;
+                case LIANSHENG: return w >= 19 && d >= 19 && scheme != 1 ? Form.COURT : scheme == 1 ? Form.L : Form.U;
+                case ORKHON: return scheme == 0 ? Form.T : scheme == 1 ? Form.U : Form.CHAMFER;
+                case NORTHLINE: return scheme == 0 ? Form.L : scheme == 1 ? Form.T : Form.BAR;
+                case AZHAR: return w >= 19 && d >= 19 && scheme != 2 ? Form.COURT : scheme == 1 ? Form.L : Form.U;
+                case MERIDIAN: return scheme == 0 ? Form.BAR : scheme == 1 ? Form.L : Form.T;
+                case FREE_COMPANY: return scheme == 0 ? Form.T : scheme == 1 ? Form.STEP : Form.U;
+                case QADIR: return scheme == 0 ? Form.L : scheme == 1 ? Form.CHAMFER : Form.U;
+                case MAHARLIKA: return scheme == 0 ? Form.CHAMFER : scheme == 1 ? Form.STEP : Form.L;
+                case CINDER: return scheme == 0 ? Form.H : scheme == 1 ? Form.T : Form.U;
+                default: break;
+            }
+        }
         if (culture == Grammar.BASTION && w >= 12 && d >= 11) {
             if (family == HEADQUARTERS) return w > 17 ? Form.H : Form.T;
             if (family == BUNKER || family == AMMUNITION_BUNKER) return Form.CHAMFER;
@@ -145,6 +245,28 @@ final class BuildingProgram {
     }
 
     private Roof roof() {
+        if (designed()) {
+            if (family == HANGAR) return scheme == 0 ? Roof.BARREL : scheme == 1 ? Roof.MONITOR : Roof.GABLE;
+            if (family == HARDENED_SHELTER) return Roof.BARREL;
+            if (family == FACTORY || family == WORKSHOP) {
+                if (tradition == Tradition.CINDER || tradition == Tradition.ORKHON) return Roof.TIERS;
+                if (tradition == Tradition.FREE_COMPANY || scheme == 2) return Roof.SHED;
+                return Roof.MONITOR;
+            }
+            if (family == WAREHOUSE) return scheme == 0 ? Roof.GABLE : scheme == 1 ? Roof.BARREL : Roof.MONITOR;
+            if (bay) return Roof.SHED;
+            if (family == TOWER_BLOCK || family == OFFICE || form == Form.STEP) return Roof.FLAT;
+            switch (tradition) {
+                case BOREAL: return dwelling ? Roof.GABLE : Roof.FLAT;
+                case DUNEWATCH: return scheme == 1 ? Roof.SHED : Roof.HIP;
+                case LIANSHENG: return civic ? Roof.FLAT : Roof.TIERS;
+                case ORKHON: return scheme == 2 && dwelling ? Roof.HIP : Roof.TIERS;
+                case NORTHLINE: return form == Form.L ? Roof.CROSS : Roof.GABLE;
+                case MERIDIAN: return scheme == 0 ? Roof.HIP : Roof.GABLE;
+                case MAHARLIKA: return dwelling ? Roof.HIP : Roof.FLAT;
+                default: return Roof.FLAT;
+            }
+        }
         if (family == PERSONNEL_TENT || family == MEDICAL_TENT || family == COMMAND_TENT || family == SUPPLY_TENT) return Roof.GABLE;
         if (family == HANGAR || family == HARDENED_SHELTER) return Roof.BARREL;
         if (family == FACTORY) return culture == Grammar.FRAME ? Roof.SHED : Roof.MONITOR;
@@ -162,6 +284,8 @@ final class BuildingProgram {
         if (bay || family.name().endsWith("_TENT") || family == GREENHOUSE || family == COTTAGE || family == FARMHOUSE
                 || family == BUNKER || family == AMMUNITION_BUNKER || family == MESS || family == MARKET
                 || family == WATERFRONT_MARKET || family == STORE || family == CAFE || family == CLINIC || w < 8 || d < 10) return 1;
+        if (designed() && family == TOWER_BLOCK && w >= 19
+                && (tradition == Tradition.AZHAR || tradition == Tradition.MAHARLIKA || tradition == Tradition.FREE_COMPANY)) return 6;
         if (family == APARTMENTS || family == TOWER_BLOCK || family == OFFICE || family == COASTAL_HOTEL || family == MIXED_USE)
             return Math.min(family == TOWER_BLOCK ? 6 : 4, 2 + w / 11 + (variant & 1));
         if (family == GUARD_TOWER || family == CONTROL_TOWER || family == SIGNAL_STATION || family == COASTAL_OBSERVATION) return 3;
@@ -171,7 +295,20 @@ final class BuildingProgram {
 
     private boolean mass(int x, int z, int level) {
         if (x < 0 || x >= w || z < 0 || z >= d) return false;
+        if (designed() && form == Form.STEP && level >= 2) {
+            return x >= 1 && x < w - 1 && z >= 1 && z < d - 1;
+        }
         int side = Math.max(3, w / 4), wing = wingWidth();
+        // The front stem must carry the two-wide stair and its exterior cheek.
+        if (designed() && form == Form.T) side = Math.min(side, mid - 4);
+        if (designed() && !attached && !bay && z == 0 && w >= 12 && d >= 12 && form == Form.BAR) {
+            // Keep the front landing and portico in a single continuous volume.
+            int edge = Math.min(x, w - x - 1);
+            if (tradition == Tradition.CINDER && !military && edge > 2 && Math.abs(x - mid) > 2)
+                return false;
+            if (tradition == Tradition.MERIDIAN && dwelling && scheme == 0
+                    && Math.abs(x - mid) > 2 && edge > 0 && edge < 3) return false;
+        }
         switch (form) {
             case L: return x < w - side || z < d * 2 / 3;
             case T: return z >= d / 2 || x >= side && x < w - side;
@@ -222,9 +359,16 @@ final class BuildingProgram {
         // use larger rooms and additional side access to keep the courtyard links clear.
         int length = family == SCHOOL || family == TOWN_HALL || family == COMMUNITY_HALL || family == LIBRARY ? 8
                 : family == HOSPITAL || family == APARTMENTS || family == BARRACKS ? 6 : 5;
+        if (designed()) {
+            if (commerce && n == 0) length = Math.max(4, d / 2);
+            else if (tradition == Tradition.BOREAL && !dwelling || military) length = 6;
+            else if (tradition == Tradition.QADIR || tradition == Tradition.LIANSHENG) length = 4;
+            else if (tradition == Tradition.FREE_COMPANY || tradition == Tradition.AZHAR) length = 8;
+        }
         circulation(result, n);
         if (w < 8 || d < 8) return result;
-        int margin = form == Form.STEP && n >= 2 ? Math.min(3, n - 1) + 1 : 1;
+        int margin = 1;
+        if (form == Form.STEP && n >= 2) margin = designed() ? 2 : Math.min(3, n - 1) + 1;
         wingRooms(result, n, margin, mid - 2, d - margin, length, false);
         wingRooms(result, n, mid + 2, w - margin - 1, d - margin, length, true);
         return result;
@@ -302,6 +446,8 @@ final class BuildingProgram {
     private RoomUse function(int i, int n) {
         switch (family) {
             case COTTAGE: case HOUSE: case FARMHOUSE: case TOWNHOUSE:
+                if (designed() && n == 0 && scheme == 1)
+                    return pick(i, RoomUse.KITCHEN, RoomUse.LIVING, RoomUse.BATH, RoomUse.BEDROOM);
                 return n > 0 ? pick(i, RoomUse.BEDROOM, RoomUse.BEDROOM, RoomUse.BATH, RoomUse.ARCHIVE)
                         : pick(i, RoomUse.LIVING, RoomUse.KITCHEN, RoomUse.BEDROOM, RoomUse.BATH);
             case APARTMENTS: case TOWER_BLOCK: return RoomUse.FLAT;
@@ -354,6 +500,10 @@ final class BuildingProgram {
             trench(clip);
             return;
         }
+        if (street != null) {
+            street.build(clip, objective);
+            return;
+        }
         for (int n = 0; n < floors; n++) levels.add(planLevel(n));
         for (int x = Math.max(0, clip.x); x < Math.min(w, clip.endX()); x++) {
             for (int z = Math.max(0, clip.z); z < Math.min(d, clip.endZ()); z++) column(x, z);
@@ -374,14 +524,266 @@ final class BuildingProgram {
         }
     }
 
+    /**
+     * A narrow party-wall section. The front room, passage, stair run and rear
+     * room are allocated together before any pilaster or sill is permitted.
+     */
+    private final class StreetHouse {
+        final StreetSections.Section source;
+        final int line, door, flight, start, rear, partition, pitch;
+        final boolean shop, mirror, gable, terrace, gallery, timbered, sideWing;
+        final boolean[] lights = new boolean[w];
+
+        StreetHouse(StreetSections.Section source) {
+            this.source = source;
+            shop = commerce;
+            line = Math.max(1, Math.min(source.threshold[2] - 1, d - stride - 5));
+            rear = d - 2;
+            pitch = StreetSections.INSTANCE.pitch(tradition.name().toLowerCase(java.util.Locale.ROOT), w);
+            mirror = (variant & 4) != 0 || scheme == 1;
+            int leaf = 1 + (source.threshold[0] - source.wall[0]) * (w - 2) / source.wall[1];
+            door = shop ? (mirror ? w - 3 : 2) : Math.max(2, Math.min(w - 3, mirror ? w - 1 - leaf : leaf));
+            flight = (shop ? mirror : door > mid) ? 1 : w - 3;
+            start = line + 2;
+            partition = Math.min(rear - 3, Math.max(line + 3, (line + rear) / 2));
+            terrace = tradition == Tradition.AZHAR || tradition == Tradition.QADIR || tradition == Tradition.FREE_COMPANY
+                    || tradition == Tradition.CINDER || tradition == Tradition.BOREAL && !dwelling;
+            gable = !terrace && (tradition == Tradition.NORTHLINE && scheme != 1
+                    || scheme == 0 && tradition != Tradition.MERIDIAN && tradition != Tradition.MAHARLIKA
+                    && tradition != Tradition.DUNEWATCH && tradition != Tradition.BOREAL);
+            gallery = tradition == Tradition.DUNEWATCH || tradition == Tradition.MAHARLIKA;
+            timbered = tradition == Tradition.ORKHON || tradition == Tradition.LIANSHENG;
+            sideWing = !attached && w >= 12 && d >= 15 && scheme == 1 && flight == 1 && floors > 1;
+            // Scale intervals as assemblies. Keep a masonry return on both ends.
+            int last = 0;
+            for (int[] pair : source.windows) {
+                int axis = (pair[0] + pair[1] - 2 * source.wall[0]) * (w - 2) / (2 * source.wall[1]) + 1;
+                int width = pair[1] - pair[0] >= 2 && w >= 10 ? 2 : 1;
+                int left = Math.max(last + 1, Math.max(1, axis - width / 2));
+                if (left + width >= w) continue;
+                for (int i = left; i < left + width; i++) lights[mirror ? w - 1 - i : i] = true;
+                last = left + width;
+            }
+        }
+
+        void build(Box clip, boolean objective) {
+            for (int x = Math.max(0, clip.x); x < Math.min(w, clip.endX()); x++) {
+                for (int z = Math.max(0, clip.z); z < Math.min(d, clip.endZ()); z++) {
+                    sink.foundation(x, z, height(), Blocks.stonebrick, 0);
+                    put(x, 0, z, Blocks.stonebrick, 0);
+                    for (int n = 0; n < floors; n++) storey(x, z, n);
+                    roof(x, z);
+                }
+            }
+            if (detail > 0) front();
+            for (int n = 0; n < floors; n++) {
+                if (n + 1 < floors) {
+                    for (int i = 0; i < stride; i++) for (int dx = 0; dx < 2; dx++)
+                        put(flight + dx, n * stride + i + 1, start + i, Blocks.oak_stairs, stairMeta(2));
+                }
+                if (furnishing != 0) rooms(n);
+            }
+            MilitaryLoot.Role role = loot(objective);
+            if (role != null) sink.stock(flight == 1 ? w - 2 : 1, 1, rear - 1, role);
+        }
+
+        private void storey(int x, int z, int n) {
+            int floor = n * stride;
+            boolean party = x == 0 || x == w - 1;
+            boolean pier = x <= 1 || x >= w - 2;
+            if (sideWing && n > 0 && x > w - 4 && z > partition) return;
+            boolean passage = x == door || x == mid;
+            boolean landing = x == flight || x == flight + 1;
+            int recess = shop && n == 0 && !pier && x != door && Math.abs(x - door) > 1 ? source.shopRecess : 0;
+            int plane = line + recess;
+            if (z < plane) {
+                if (n > 0 && z == line - 1 && (scheme == 2 || gallery) && !pier) {
+                    put(x, floor, z, Blocks.stonebrick, 0);
+                    put(x, floor + 1, z, Blocks.iron_bars, 0);
+                }
+                return;
+            }
+            if (z > rear) return;
+            boolean cut = n > 0 && landing && z > start && z < start + stride;
+            if (n > 0 && !cut) put(x, floor, z, Blocks.planks, 1);
+            boolean returnWall = sideWing && n > 0 && (x == w - 4 && z > partition || z == partition && x >= w - 4);
+            if (shop && scheme == 2 && n == 0 && !landing && !passage && !party
+                    && z == rear - 2 && w >= 9 && d >= 13) {
+                for (int y = 1; y < stride; y++) put(x, y, z, Blocks.planks, 0);
+                return;
+            }
+            if (z == plane || z == rear || party || returnWall) {
+                boolean entry = n == 0 && (z == line && x == door || z == rear && x == mid);
+                boolean display = shop && n == 0 && z == plane && !pier && x != door && Math.abs(x - door) > 1;
+                boolean window = !entry && (!party && (z == plane ? lights[x] : z == rear && x % pitch != 0)
+                        || party && !attached && (z == line + 2 || z == rear - 2)
+                        || returnWall && x == w - 4 && z == rear - 2);
+                int bottom = Math.max(2, Math.min(stride - 3, source.firstSill % source.storey));
+                if (source.shopRecess > 0 && n > 0) bottom = 2 + (n == 1 && stride == 6 ? 1 : 0);
+                if (n == 0) bottom = 2;
+                for (int rise = 1; rise < stride; rise++) {
+                    int y = floor + rise;
+                    if (entry && rise <= 2) {
+                        put(x, y, z, Blocks.wooden_door, rise == 1 ? (turn + 1) & 3 : 8);
+                    } else if (display && rise <= stride - 2) {
+                        put(x, y, z, Blocks.glass_pane, 0);
+                    } else if (window && rise >= bottom && rise < Math.min(stride - 1, bottom + 2)) {
+                        put(x, y, z, Blocks.glass_pane, 0);
+                    } else if (timbered && z == line && !entry && (x == 0 || x == w - 1 || x % pitch == 0)) {
+                        put(x, y, z, Blocks.log, 1);
+                    } else if (rise == stride - 1 || pier && z == line || entry || n == 0 && rise == 1) {
+                        put(x, y, z, trim, trimMeta);
+                    } else if (tradition == Tradition.NORTHLINE && scheme == 0 || tradition == Tradition.MERIDIAN) {
+                        put(x, y, z, Blocks.brick_block, 0);
+                    } else put(x, y, z, shell, shellMeta);
+                }
+                return;
+            }
+            // The passage continues through the rear service room. A stair gets
+            // its own wall lane and a two-cell landing on either end.
+            if (z == partition && !landing && !passage && x != mid - 1) {
+                for (int y = 1; y < stride; y++) put(x, floor + y, z, Blocks.planks, 1);
+            }
+            int flank = flight == 1 ? 3 : w - 4;
+            if (x == flank && z >= start && z < start + stride && !passage && !cut && w >= 10) {
+                for (int y = 1; y < stride; y++) put(x, floor + y, z, Blocks.planks, 0);
+            }
+            if (detail > 0 && x == mid && z == line + 1) put(x, floor + stride - 1, z, Blocks.glowstone, 0);
+        }
+
+        private void front() {
+            int apron = line - 1;
+            for (int x = 0; x < w; x++) {
+                int top = floors * stride;
+                boolean pilaster = x == 0 || x == w - 1;
+                boolean threshold = x == door;
+                boolean support = x == door - 1 || x == door + 1;
+                if (support || pilaster) {
+                    for (int y = 1; y < stride; y++) put(x, y, apron, trim, trimMeta);
+                }
+                if (shop && !threshold && !support && !pilaster && (scheme != 2 || x > 1 && x < w - 2)) {
+                    put(x, 1, apron, Blocks.stone_slab, 0);
+                    put(x, stride - 1, apron, Blocks.wool, (variant & 1) == 0 ? 13 : 14);
+                }
+                if (scheme == 2 && !threshold && !support && !pilaster && (x == 1 || x == w - 2)) {
+                    for (int up = 1; up < stride; up++) {
+                        if (timbered || gallery) put(x, up, apron, Blocks.log, 1);
+                        else put(x, up, apron, trim, trimMeta);
+                    }
+                }
+                if (threshold) put(x, 3, apron, Blocks.stone_slab, 8);
+                if (threshold || support) put(x, 4, apron, trim, trimMeta);
+                for (int n = 1; n < floors; n++) {
+                    int base = n * stride;
+                    if (gallery) {
+                        if (pilaster || support && !lights[x]) {
+                            for (int rise = 0; rise < stride; rise++) put(x, base + rise, apron, Blocks.log, 0);
+                        }
+                        continue;
+                    }
+                    if (timbered) put(x, base, apron, Blocks.planks, 1);
+                    else if (scheme != 2 || x <= 1 || x >= w - 2) put(x, base, apron, Blocks.stone_slab, 8);
+                    if (tradition == Tradition.NORTHLINE && scheme == 0 && pilaster) {
+                        for (int rise = 1; rise < stride; rise++)
+                            put(x, base + rise, apron, Blocks.sandstone, 2);
+                    }
+                    if (!lights[x] || scheme == 2) continue;
+                    int sill = base + (source.shopRecess > 0 && n == 1 && stride == 6 ? 2 : 1);
+                    put(x, sill, apron, Blocks.stone_slab, 8);
+                    if (scheme == 0 && x > 1 && !lights[x - 1])
+                        put(x - 1, sill + 1, apron, Blocks.cobblestone_wall, 0);
+                    if (scheme == 0 && x + 2 < w && !lights[x + 1])
+                        put(x + 1, sill + 1, apron, Blocks.cobblestone_wall, 0);
+                }
+                if (scheme == 1 && !terrace && !gallery && x > 0 && x < w - 1) {
+                    int ridge = Math.min(3, Math.min(x - 1, w - 2 - x));
+                    for (int y = 1; y <= ridge; y++)
+                        put(x, top + y, apron, x == mid && y == 1 ? Blocks.glass : trim, x == mid && y == 1 ? 0 : trimMeta);
+                    put(x, top + ridge + 1, apron, Blocks.stone_brick_stairs, stairMeta(x < mid ? 1 : 3));
+                }
+                if (terrace && x == 0 && tradition == Tradition.CINDER) {
+                    for (int up = 1; up <= 3; up++) put(x, top + up, apron, shell, shellMeta);
+                }
+                put(x, top - 1, apron, Blocks.stone_slab, 8);
+                put(x, top, apron, trim, trimMeta);
+                if (line > 1 && StreetSections.INSTANCE.eaves(tradition.name().toLowerCase(java.util.Locale.ROOT)) >= 2)
+                    put(x, top, apron - 1, Blocks.stone_slab, 8);
+            }
+        }
+
+        private void roof(int x, int z) {
+            if (z < line || z > rear) return;
+            int base = floors * stride;
+            if (sideWing && x > w - 4 && z > partition) {
+                int wingBase = stride;
+                put(x, wingBase, z, Blocks.stonebrick, 0);
+                put(x, wingBase + 1, z, Blocks.stone_slab, 0);
+                return;
+            }
+            int across = Math.min(x, w - x - 1);
+            int length = Math.min(z - line, rear - z);
+            int lift = terrace ? 0 : Math.min(6, gable ? across : length);
+            put(x, base, z, Blocks.planks, 1);
+            int face = gable ? x < mid ? 1 : 3 : z < (line + rear + 1) / 2 ? 2 : 0;
+            boolean cheek = gable ? z == line || z == rear : x == 0 || x == w - 1;
+            if (cheek) for (int y = 1; y <= lift; y++) {
+                boolean dormer = gable && x == mid && y <= 2 && lift >= 4;
+                put(x, base + y, z, dormer ? Blocks.glass : shell, dormer ? 0 : shellMeta);
+            }
+            if (terrace) {
+                if (length == 0 || across == 0) put(x, base + 1, z, trim, trimMeta);
+            } else if (lift == 6 || (gable ? w : rear - line + 1) == 2 * lift + 1)
+                put(x, base + lift + 1, z, Blocks.stonebrick, 0);
+            else put(x, base + lift + 1, z, Blocks.stone_brick_stairs, stairMeta(face));
+            if (x == 1 && z == rear - 2 && !terrace) {
+                for (int up = 1; up <= Math.min(7, lift + 3); up++) put(x, base + up, z, Blocks.brick_block, 0);
+            }
+        }
+
+        private void rooms(int n) {
+            int base = n * stride, side = flight == 1 ? w - 2 : 1;
+            int inward = side == 1 ? 1 : -1;
+            if (shop && n == 0) {
+                put(side, 1, line + 2, ArchitectureMaterials.CIVIC, 4 | turn);
+                if (w >= 10) put(side + inward, 1, partition - 1, ArchitectureMaterials.CIVIC, turn);
+                put(side, 1, rear - (scheme == 2 ? 1 : 2), ArchitectureMaterials.WORKS, 4 | turn);
+                return;
+            }
+            if (n == 0) {
+                put(side, 1, line + 2, ArchitectureMaterials.HOME, 8 | turn);
+                if (w >= 10) put(side + inward, 1, line + 2, ArchitectureMaterials.HOME, 4 | turn);
+                put(side, 1, rear - 2, ArchitectureMaterials.HOUSEHOLD, 4 | turn);
+            } else {
+                bed(side, base + 1, line + 1, 0);
+                if (sideWing) return;
+                put(side, base + 1, rear - 1, ArchitectureMaterials.HOME, 12 | turn);
+                if (w >= 10) put(side + inward, base + 1, rear - 1, ArchitectureMaterials.CIVIC, 12 | turn);
+            }
+        }
+    }
+
     private void column(int x, int z) {
         if (!mass(x, z, 0)) return;
-        sink.foundation(x, z, height(), trim, trimMeta);
+        if (kit != null && kit.footing != null)
+            sink.foundation(x, z, height(), ArchitecturePart.lookup(kit.footing.family.id), kit.footing.meta);
+        else sink.foundation(x, z, height(), trim, trimMeta);
         for (int n = 0; n < floors; n++) {
             if (!mass(x, z, n)) return;
             int base = n * stride;
             if (n == 0 || !core(x, z)) put(x, base, z, dwelling ? Blocks.planks : ArchitectureMaterials.TILE, dwelling ? 0 : 1);
             if (outer(x, z, n)) facade(x, z, n, base);
+            else if (z == 1 && arcade(x, n)) {
+                boolean portal = opening(x, 0, n) || n > 0 && x == mid;
+                boolean jamb = x == frontLeft - 1 || x == frontRight + 1 || x == 1 || x == w - 2;
+                boolean tall = n == 0 && (civic || commerce);
+                for (int y = 1; y < stride; y++) {
+                    if (portal && y <= (civic && n == 0 ? 3 : 2)) continue;
+                    if (jamb) put(x, base + y, z, trim, trimMeta);
+                    else if (!portal && (y == 2 || tall && y == 1))
+                        part(x, base + y, z, kit == null ? null : tall ? kit.display : kit.frame, 0, Blocks.glass_pane, 0);
+                    else put(x, base + y, z, shell, shellMeta);
+                }
+            }
             else if (z == 1 && balcony(x, n)) {
                 if ((x + variant) % 4 != 2) {
                     put(x, base + 1, z, shell, shellMeta);
@@ -396,6 +798,10 @@ final class BuildingProgram {
     }
 
     private void facade(int x, int z, int storey, int base) {
+        if (designed()) {
+            elevation(x, z, storey, base);
+            return;
+        }
         if (z == 0 && balcony(x, storey)) {
             put(x, base + 1, z, Blocks.iron_bars, 0);
             put(x, base + stride - 1, z, trim, trimMeta);
@@ -434,8 +840,131 @@ final class BuildingProgram {
         }
     }
 
+    private boolean arcade(int x, int level) {
+        if (!designed() || bay || w < 10 || !mass(x, 0, level) || x == 0 || x == w - 1) return false;
+        if (level > 0) return x > 1 && x < w - 2 && mass(x, 1, level) && !outer(x, 1, level)
+                && (tradition == Tradition.DUNEWATCH || tradition == Tradition.MAHARLIKA
+                || tradition == Tradition.BOREAL && !dwelling || family == COASTAL_HOTEL);
+        return civic || commerce || tradition == Tradition.DUNEWATCH || tradition == Tradition.AZHAR
+                || tradition == Tradition.MAHARLIKA || tradition == Tradition.LIANSHENG
+                || tradition == Tradition.ORKHON || scheme == 2 && dwelling;
+    }
+
+    private int pitch() {
+        switch (tradition) {
+            case BOREAL: return dwelling ? 3 : 5;
+            case ORKHON: case CINDER: return 6;
+            case FREE_COMPANY: case DUNEWATCH: return 5;
+            case QADIR: case NORTHLINE: return 3;
+            default: return 4;
+        }
+    }
+
+    // The front circulation strip belongs to the arcade. No furniture or
+    // partitions may project through the inner leaf. Keep the stair landing free.
+    private void elevation(int x, int z, int n, int base) {
+        boolean entry = opening(x, z, n);
+        int normal = !mass(x, z - 1, n) ? 0 : !mass(x + 1, z, n) ? 1 : !mass(x, z + 1, n) ? 2 : 3;
+        boolean alongX = !mass(x, z - 1, n) || !mass(x, z + 1, n);
+        int axis = alongX ? x : z;
+        int span = alongX ? w : d;
+        int offset = Math.min(axis, span - 1 - axis);
+        boolean end = alongX && (!mass(x - 1, z, n) || !mass(x + 1, z, n));
+        boolean jamb = z == 0 && (x == frontLeft - 1 || x == frontRight + 1);
+        boolean post = end || jamb || offset % pitch() == 0;
+        boolean display = commerce && n == 0 && z == 0;
+        boolean curtain = !military && (family == OFFICE || family == TOWER_BLOCK || tradition == Tradition.FREE_COMPANY);
+        boolean loading = bay && z == 0 && entry;
+        boolean slit = military || tradition == Tradition.CINDER;
+        boolean glass = !post && !(attached && (x == 0 || x == w - 1)) && lit(x, z, n)
+                && (!slit || offset % pitch() == 2);
+        boolean porch = z == 0 && arcade(x, n);
+        boolean portal = z == 0 && n == 0 && !bay && x >= frontLeft && x <= frontRight;
+        boolean shoulder = portal && (x == frontLeft || x == frontRight);
+        for (int y = 1; y < stride; y++) {
+            boolean head = y == stride - 1;
+            if (kit != null && detail > 0 && !entry && !porch && head && !end && !post && !military
+                    && (dwelling || civic || family == COASTAL_HOTEL)) {
+                // The solid backing is included in the head; keep the lintel out of the room.
+                part(x, base + y, z, kit.cornice, normal, trim, trimMeta);
+                continue;
+            }
+            if (portal && head && detail > 0 && !civic && kit != null) {
+                part(x, base + y, z, kit.lintel, normal, trim, trimMeta);
+                continue;
+            }
+            if (portal && head && detail > 0 && !civic) {
+                if (shoulder) put(x, base + y, z, shade, stairMeta(x == frontLeft ? 3 : 1) | 4);
+                else put(x, base + y, z, trim, trimMeta);
+                continue;
+            }
+            if (loading && head && kit != null && kit.roller != null && stride > 5) {
+                // Stowed shutter leaves leave the full-height loading route below the header.
+                part(x, base + y, z, kit.roller, 0, trim, trimMeta);
+                continue;
+            }
+            if (portal && kit != null && kit.door != null && shoulder && y <= 2 && !porch && !commerce && !civic) {
+                // Recess the open leaf along the left jamb. Keep a two-cell public route beside it.
+                if (x == frontLeft) part(x, base + y, z, kit.door, 0, shell, shellMeta);
+                continue;
+            }
+            if (loading && head && family != HANGAR && family != HARDENED_SHELTER) {
+                put(x, base + y, z, MilitaryMaterials.STEEL_PLATE, 0);
+                continue;
+            }
+            if (entry && (loading || y <= (civic && z == 0 ? 3 : 2))) continue;
+            if (porch && post && kit != null && detail > 0) {
+                ArchitectureCatalog.State member = head ? kit.beam : y == stride - 2 ? kit.bracket : kit.post;
+                part(x, base + y, z, member, 0, trim, trimMeta);
+                continue;
+            }
+            if (porch && !head && !post) {
+                if (n == 0 && (tradition == Tradition.AZHAR || civic) && y == stride - 2
+                        && (offset % pitch() == 1 || offset % pitch() == pitch() - 1)) {
+                    put(x, base + y, z, shade, stairMeta(x < mid ? 3 : 1) | 4);
+                    continue;
+                }
+                if (n > 0 && y == 1)
+                    part(x, base + y, z, kit == null ? null : kit.rail, 0, Blocks.iron_bars, 0);
+                continue;
+            }
+            boolean light = glass && !porch && !entry && !head && (bay ? y == stride - 2 :
+                    display || curtain || y == 2 || civic && y == 3);
+            boolean frame = head || post || glass && y == 1;
+            if (family == FACTORY && !entry && !post && y == stride - 3 && glass)
+                light = true;
+            if (family == HOSPITAL && z == 0 && n == 1 && (x == mid && y <= 3 || Math.abs(x - mid) == 1 && y == 2)) {
+                put(x, base + y, z, Blocks.wool, 14);
+                continue;
+            }
+            if (kit != null && light && military && !bay) {
+                part(x, base + y, z, kit.louver, normal, Blocks.iron_bars, 0);
+                continue;
+            }
+            if (light) {
+                ArchitectureCatalog.State lightUnit = kit == null ? null : display ? kit.display
+                        : curtain || bay ? kit.curtain : kit.frame;
+                part(x, base + y, z, lightUnit, normal, bay ? Blocks.glass : Blocks.glass_pane, 0);
+            }
+            else if (head && porch && detail > 0 && !post && kit != null)
+                part(x, base + y, z, display ? kit.awning : kit.beam, normal, trim, trimMeta);
+            else if (head && porch && detail > 0 && !post)
+                put(x, base + y, z, shade, stairMeta(2) | 4);
+            else if (post && !head && tradition == Tradition.NORTHLINE)
+                put(x, base + y, z, Blocks.log, 1);
+            else if (head && tradition == Tradition.ORKHON)
+                put(x, base + y, z, Blocks.stained_hardened_clay, 14);
+            else if (head && tradition == Tradition.BOREAL && !dwelling)
+                put(x, base + y, z, ArchitectureMaterials.PLASTER, 0);
+            else if (kit != null && frame && !head && !post && y == 1 && glass && !light && !entry && !military && !bay)
+                part(x, base + y, z, kit.footing, normal, trim, trimMeta);
+            else if (frame) put(x, base + y, z, trim, trimMeta);
+            else part(x, base + y, z, kit == null ? null : kit.wall, normal, shell, shellMeta);
+        }
+    }
+
     private boolean balcony(int x, int level) {
-        return detail > 0 && level > 0 && x > 1 && x < w - 2 && mass(x, 0, level) && mass(x, 1, level)
+        return !designed() && detail > 0 && level > 0 && x > 1 && x < w - 2 && mass(x, 0, level) && mass(x, 1, level)
                 && (family == APARTMENTS || family == COASTAL_HOTEL || family == MIXED_USE || family == TOWER_BLOCK)
                 && (x + variant) % (culture == Grammar.BOARD ? 5 : 6) >= 2
                 && (culture == Grammar.BOARD || level % 2 == 0 || level == 1);
@@ -465,27 +994,82 @@ final class BuildingProgram {
                 break;
             default: pitched = false; break;
         }
+        if (designed() && roof == Roof.TIERS && civic) lift = Math.min(6, lift);
+        if (designed() && roof == Roof.MONITOR && tradition == Tradition.BOREAL)
+            lift = Math.min(3, Math.min(across, Math.abs(x - mid) <= 2 ? 3 : 1));
+        if (designed() && roof == Roof.GABLE && form == Form.L && z >= d * 2 / 3)
+            lift = Math.max(0, Math.min(5, Math.min(x, w - Math.max(3, w / 4) - x - 1)));
+        if (designed() && (roof == Roof.HIP || roof == Roof.CROSS) && form != Form.BAR) {
+            // Follow the actual wing returns, including the internal cheeks.
+            int distance = 0;
+            while (distance < 5 && mass(x - distance - 1, z, n) && mass(x + distance + 1, z, n)
+                    && mass(x, z - distance - 1, n) && mass(x, z + distance + 1, n)) distance++;
+            lift = distance;
+        }
         if (n + 1 < floors) lift = 0;
         if (form == Form.COURT) lift = 0;
+        if (designed() && n == floors - 1 && !civic && roof == Roof.GABLE && scheme == 1 && w >= 12
+                && form == Form.BAR && !attached && !bay && z >= 2 && z <= 4 && Math.abs(x - mid) <= 1) {
+            // Close both cheeks, the glazed front and the saddle into the main pitch.
+            int ridge = Math.min(6, mid - 1);
+            int cap = ridge + 1 - Math.abs(x - mid);
+            put(x, y, z, shell, shellMeta);
+            for (int up = 1; up < cap; up++) {
+                boolean light = x == mid && z == 2 && up >= ridge - 1 && up <= ridge;
+                put(x, y + up, z, light ? Blocks.glass : shell, light ? 0 : shellMeta);
+            }
+            put(x, y + cap, z, ArchitectureMaterials.ROOF, 0);
+            return;
+        }
         Block tile = family == GREENHOUSE ? Blocks.glass : family.name().endsWith("_TENT") ? ArchitectureMaterials.CANVAS
                 : culture == Grammar.BASTION ? Blocks.nether_brick : pitched ? ArchitectureMaterials.ROOF : trim;
         int meta = tile == ArchitectureMaterials.ROOF ? culture == Grammar.IMPERIAL ? 2 : culture == Grammar.BRICK ? 1 : 0 : 0;
-        put(x, y, z, tile, meta);
+        if (kit != null && pitched && tile == ArchitectureMaterials.ROOF)
+            part(x, y, z, kit.deck, 0, tile, meta);
+        else put(x, y, z, tile, meta);
+        if (kit != null && pitched && lift == 0 && outer(x, z, n) && n == floors - 1
+                && form != Form.COURT && detail > 0 && roof != Roof.MONITOR) {
+            int edge = !mass(x, z - 1, n) ? 0 : !mass(x + 1, z, n) ? 1 : !mass(x, z + 1, n) ? 2 : 3;
+            ArchitectureCatalog.State verge = roof == Roof.TIERS ? kit.sweep[edge] : kit.eave[edge];
+            part(x, y + 1, z, verge, 0, tile, meta);
+        }
         if (lift > 0) {
             // Gable ends are infilled. The roof remains open above the last occupied floor.
             if (outer(x, z, n)) for (int up = 1; up < lift; up++) put(x, y + up, z, shell, shellMeta);
-            if (roof == Roof.TIERS) for (int up = 1; up < lift; up++) put(x, y + up, z, trim, trimMeta);
+            if (roof == Roof.TIERS || designed() && (roof == Roof.MONITOR || roof == Roof.SHED)) {
+                for (int up = 1; up < lift; up++) put(x, y + up, z, trim, trimMeta);
+            }
             boolean stairEdge = (roof == Roof.GABLE || roof == Roof.HIP || roof == Roof.CROSS) && lift < 6
                     && family != GREENHOUSE && !family.name().endsWith("_TENT");
             int facing = roof == Roof.HIP && length < across ? z < d / 2 ? 2 : 0 : x < mid ? 1 : 3;
-            put(x, y + lift, z, stairEdge ? ArchitectureMaterials.ROOF_STAIRS : tile, stairEdge ? stairMeta(facing) : meta);
+            if (kit == null) {
+                put(x, y + lift, z, stairEdge ? ArchitectureMaterials.ROOF_STAIRS : tile, stairEdge ? stairMeta(facing) : meta);
+            } else {
+                int fall = x < mid ? 3 : 1;
+                if (roof == Roof.HIP && length < across) fall = z < d / 2 ? 0 : 2;
+                ArchitectureCatalog.State cap = kit.deck;
+                if (roof == Roof.TIERS) cap = kit.sweep[z < d / 2 ? 0 : 2];
+                else if (roof == Roof.SHED) cap = kit.low[3];
+                else if (roof == Roof.MONITOR) cap = kit.monitor[0];
+                else if (roof == Roof.BARREL) cap = kit.barrel[fall];
+                else if (roof == Roof.HIP && length == across && lift < 5)
+                    cap = kit.hip[z < d / 2 ? x < mid ? 0 : 1 : x < mid ? 3 : 2];
+                else if (roof == Roof.CROSS && across == length && lift < 5)
+                    cap = kit.valley[z < d / 2 ? x < mid ? 0 : 1 : x < mid ? 3 : 2];
+                else if (stairEdge) cap = kit.slope[fall];
+                else if (roof == Roof.GABLE && Math.abs(x - mid) <= 1) cap = kit.ridge[0];
+                part(x, y + lift, z, cap, 0, tile, meta);
+            }
         }
         if ((!pitched || lift == 0 && form == Form.COURT) && outer(x, z, n) && detail > 0) {
-            put(x, y + 1, z, trim, trimMeta);
+            int edge = z == 0 ? 0 : x == w - 1 ? 1 : z == d - 1 ? 2 : 3;
+            if (kit != null && !military) part(x, y + 1, z, kit.parapet, edge, trim, trimMeta);
+            else put(x, y + 1, z, trim, trimMeta);
             if (culture == Grammar.BASTION && military && (x + z) % 5 < 2) put(x, y + 2, z, shell, shellMeta);
         }
+        if (designed() && detail > 0 && n == floors - 1 && crown(x, z, y, lift)) return;
         if (detail > 0 && n == floors - 1) {
-            if (family == FACTORY && x == w - 5 && z >= 3 && z <= 4) {
+            if (!designed() && family == FACTORY && x == w - 5 && z >= 3 && z <= 4) {
                 for (int up = 1; up <= 7; up++) put(x, y + up, z, Blocks.brick_block, 0);
             } else if ((family == HOSPITAL || family == CLINIC) && x >= mid - 2 && x <= mid + 2 && z >= 2 && z <= 6
                     && (x == mid || z == 4)) {
@@ -494,6 +1078,63 @@ final class BuildingProgram {
                 put(x, y + 1, z, MilitaryMaterials.STEEL_PLATE, 0);
             }
         }
+    }
+
+    // Each roof feature owns a complete vertical interval above a solid deck.
+    // The height budget includes seven free layers; no writes leave the parcel.
+    private boolean crown(int x, int z, int y, int lift) {
+        int side = Math.abs(x - mid);
+        boolean keep = military && tradition == Tradition.CINDER;
+        boolean lantern = family == TOWN_HALL || family == HEADQUARTERS || family == SCHOOL;
+        if ((lantern || keep) && w >= 12 && side <= 2 && z >= 1 && z <= 5 && !attached) {
+            boolean rim = side == 2 || z == 1 || z == 5;
+            boolean corner = side == 2 && (z == 1 || z == 5);
+            for (int up = 1; up <= 5; up++) {
+                Block part = trim;
+                int meta = trimMeta;
+                if (rim && !corner && up >= 2 && up <= 4) {
+                    part = keep ? Blocks.iron_bars : Blocks.glass;
+                    meta = 0;
+                } else if (!rim && up == 3) {
+                    part = Blocks.glowstone;
+                    meta = 0;
+                } else if (!rim && up < 5) continue;
+                put(x, y + up, z, part, meta);
+            }
+            if (keep ? corner : !rim) put(x, y + 6, z, shell, shellMeta);
+            if (!keep && side == 0 && z == 3) put(x, y + 7, z, trim, trimMeta);
+            return true;
+        }
+        if (family == FACTORY && (x == w - 5 || x == w - 4) && z >= 3 && z <= 4) {
+            for (int up = 1; up <= 7; up++) {
+                if (up == 4 || up == 7) put(x, y + up, z, trim, trimMeta);
+                else put(x, y + up, z, Blocks.brick_block, 0);
+            }
+            return true;
+        }
+        if (family == WAREHOUSE && z >= 2 && z <= d - 3 && side <= 1 && roof == Roof.GABLE) {
+            put(x, y + lift, z, side == 0 ? ArchitectureMaterials.ROOF : Blocks.glass, 0);
+            return true;
+        }
+        if (roof != Roof.FLAT || w < 12 || d < 12) return false;
+        int edge = Math.min(x, w - 1 - x);
+        if (tradition == Tradition.CINDER && edge <= 2 && (z <= 2 || z >= d - 3)) {
+            for (int up = 1; up <= 3; up++) put(x, y + up, z, shell, shellMeta);
+            if (edge == 0 || z == 0 || z == d - 1) put(x, y + 4, z, trim, trimMeta);
+            return true;
+        }
+        if (tradition == Tradition.AZHAR && edge <= 1 && z >= 3 && z <= 4) {
+            for (int up = 1; up <= 4; up++) put(x, y + up, z, up == 3 ? Blocks.iron_bars : shell, up == 3 ? 0 : shellMeta);
+            return true;
+        }
+        if (tradition == Tradition.QADIR && x >= 2 && x <= 4 && z >= d - 6 && z <= d - 4) {
+            for (int up = 1; up <= 3; up++) {
+                boolean vent = up == 2 && z == d - 6 && x == 3;
+                put(x, y + up, z, vent ? Blocks.iron_bars : shell, vent ? 0 : shellMeta);
+            }
+            return true;
+        }
+        return false;
     }
 
     private void stairs(int base) {
@@ -645,6 +1286,15 @@ final class BuildingProgram {
             case HOUSE: case FARMHOUSE: case INN: return MilitaryLoot.Role.HOUSEHOLD;
             default: return objective ? MilitaryLoot.Role.SUPPLY : null;
         }
+    }
+
+    private void part(int x, int y, int z, ArchitectureCatalog.State state, int face, Block fallback, int damage) {
+        if (state == null) {
+            put(x, y, z, fallback, damage);
+            return;
+        }
+        int pose = state.family.rotate(state.meta, face + turn);
+        put(x, y, z, ArchitecturePart.lookup(state.family.id), pose);
     }
 
     private void put(int x, int y, int z, Block block, int meta) { sink.put(x, y, z, block, meta); }

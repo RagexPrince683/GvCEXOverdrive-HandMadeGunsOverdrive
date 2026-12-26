@@ -254,6 +254,14 @@ final class DistrictPlanner {
         plan.districts.add(root);
         District homes = plan.grammar == Grammar.BOARD || plan.grammar == Grammar.SHADE || plan.grammar == Grammar.IMPERIAL
                 ? District.COURTS : District.ROWS;
+        if (plan.version >= 6) {
+            switch (plan.grammar) {
+                case BOARD: case BRICK: homes = District.ROWS; break;
+                case GALLERY: case FRAME: homes = District.COURTS; break;
+                case TIMBER: homes = city ? District.ROWS : District.GARDENS; break;
+                default: break;
+            }
+        }
         District[] program = city ? new District[]{District.MARKET, homes, District.GARDENS,
                 plan.requested == INDUSTRIAL_CITY ? District.WORKS : District.CAMPUS, homes, District.COMMON,
                 District.FARMS, District.WORKS, homes, District.MARKET, District.GARDENS}
@@ -580,6 +588,11 @@ final class DistrictPlanner {
             return;
         }
         int number = Math.min(4, b.w / 7);
+        if (plan.version >= 6) {
+            // Keep more of the actual row-house frontage inside the existing block.
+            // A 24-cell infill site supports a pair of shops with an inhabited upper floor.
+            number = Math.max(2, Math.min(4, b.w / 11));
+        }
         int start = b.x, maxDepth = Math.min(b.d - 3, 13 + random.nextInt(4));
         for (int i = 0; i < number; i++) {
             int width = (b.endX() - start) / (number - i);
