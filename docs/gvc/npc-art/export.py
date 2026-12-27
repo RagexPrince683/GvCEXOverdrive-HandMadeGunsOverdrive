@@ -1,5 +1,6 @@
 """Build original NPC garment masks and the wardrobe manifest. Requires Pillow."""
 import json
+import national_cuts
 from pathlib import Path
 
 from PIL import Image
@@ -370,6 +371,10 @@ def accessory(p, style):
 
 
 FIELD_CUTS = {
+    "reef": ("5......5", ".55..55.", "...55...", "55555555"),
+    "wadi": ("..44....", "...44...", "....44..", ".....44."),
+    "court": ("...55...", "..5..5..", ".5....5.", "55....55"),
+    "paddy": ("5..5..5.", "...5..5.", "...5....", "...5...."),
     "naval": ("4......4", ".44..44.", "..4444..", "..4..4.."),
     "surplus": ("....7...", "...77...", "..77....", ".77....."),
     "contractor": (".5....5.", ".5....5.", ".5....5.", ".5....5."),
@@ -494,7 +499,7 @@ for name in """glasses sunglasses earrings cap beanie straw_hat field_cap patrol
                desert_wrap cinder_cap cinder_crew headscarf winter_hood raised_hood scarf field_scarf daypack
                field_pack watch gloves necklace crew_helmet helmet or_kettle boreal_helmet alpine_helmet""".split():
     register(name, accessory, name)
-for n, cut in enumerate(FIELD_CUTS):
+for n, cut in enumerate(list(FIELD_CUTS)[4:]):
     for variant in ("field", "light", "winter", "service", "crew", "kit"):
         register(f"{cut}_{variant}", field, cut, n, variant)
 for name in ("garrison_band", "specialist_kit", "medical", "logistics", "maritime_service",
@@ -881,6 +886,10 @@ PALETTES.update(
     swim=[colors(*p.split("/")) for p in "e0b984/4e7189/37878a e5a481/723f5b/c75161 9baacb/56567e/ec8846".split()],
     foundry=[colors(*p.split("/")) for p in "572a35/352d36/bf9448 663736/484149/d8a45d".split()],
 )
+culture("maharlika", 42, 33, 87, 13, 28, "3e8595/2e4d63/fad68a b56650/435473/e3c074 618686/424155/f0d483 4c6694/393b5e/e6af69 cab594/5a7275/34557c",
+        temperate="harbor", tropical="cooperative")
+culture("qadir", 48, 26, 91, 0, 20, "997956/684239/efa869 875550/3e423f/d8c395 65574d/4e5950/af6745 b29d79/62464b/873536 70817b/584748/e3ad73",
+        temperate="cistern", arid="cistern", mountain="assemblies")
 culture("maritime", 35, 24, 82, 12, 31, "266784/465c77/e6c46e a74563/494263/c9bd79 d38043/475468/92c3c5"
         " 458690/324453/e0ad8a 514881/526b7b/bdcbe2 7d994e/4d524b/e0aa61 2e6081/8c7366/f1d0b6",
         temperate="harbor", tropical="harbor")
@@ -890,7 +899,7 @@ culture("free_company", 37, 29, 88, 6, 20, "506e78/4d5058/c99556 8b6551/394d58/d
         " 987365/384650/dd8a70 5f7157/4b514d/b4a477 644b65/3b4451/c0a6d2", temperate="depot_chapter")
 culture("crossroads", 54, 31, 76, 14, 34, "239183/3b6174/f4b651 b55d3c/795247/f2ce73 aa516e/59576c/f5aa7c"
         " 58a579/496472/e5a55d 633f87/414a6c/c7db87 3c85a6/626481/f6cdb4 945671/536d79/9ce0b8 d8a45b/725447/a5d99c",
-        temperate="cooperative", tropical="cooperative", arid="cooperative")
+        temperate="cistern", tropical="cooperative", arid="cistern")
 culture("dunewatch", 48, 17, 79, 3, 29, "ad664b/917c5d/f4ce8b c4ac79/946547/a75339 4f8582/736452/edc48f"
         " 9b657a/65545c/efb77b ccc298/a27c59/8e4973 558e91/60624a/ecaa56", arid="cistern", tropical="cistern", temperate="cistern")
 culture("northline", 49, 26, 79, 5, 33, "4b6b81/44495e/d0ccad b86653/4f4a55/efd0a4 647b50/59564c/e6af51"
@@ -902,10 +911,12 @@ culture("orkhon", 47, 18, 87, 3, 27, "46657a/4d4658/d6a958 853f53/5b4953/cba078 
 culture("cinder_raiders", 65, 22, 94, 0, 22, "572a35/352d36/bf9448 663736/484149/d8a45d",
         nether="foundry", temperate="foundry", arid="foundry")
 
+uniform("maharlika", "reef", "helmet", "patrol_hat", "486767/32494b/ebce81", "687e85/435663/ebca77", "867654/625e44/e7b455", "426856/304638/f3bd55")
+uniform("qadir", "wadi", "desert_wrap", "desert_wrap", "907052/604b3e/b85640", "625c59/403937/c38552", "aa9169/865736/9d3636", "776e53/51533d/d88758")
 uniform("maritime", "naval", "helmet", "patrol_hat", "4b625e/4b575a/9cd2cd", "4b606d/455366/c9d3cf", "a38a61/887966/b6d5c8", "527060/434e41/b7d8c2")
-uniform("insurgency", "surplus", "patrol_hat", "desert_wrap", "626244/5b4a3c/be574b", "575851/49433c/bb6150", "a07951/695644/c56046", "646748/464c38/bc5b48")
+uniform("insurgency", "paddy", "patrol_hat", "field_cap", "626244/5b4a3c/be574b", "575851/49433c/bb6150", "a07951/695644/c56046", "646748/464c38/bc5b48")
 uniform("free_company", "contractor", "crew_helmet", "field_cap", "62696e/4b4f53/daaa5c", "546d78/414a57/d7ac63", "9c825d/625f57/d8ad6d", "507167/465153/c1ac75")
-uniform("crossroads", "levee", "field_cap", "patrol_hat", "527b65/625e41/e1be69", "4f6c66/535e51/d6bb73", "9e9162/6a654a/e0bd5f", "41776c/55684b/ead072")
+uniform("crossroads", "court", "crew_helmet", "desert_wrap", "727858/494938/efcb78", "4f6c66/535e51/d6bb73", "9e9162/6a654a/e0bd5f", "41776c/55684b/ead072")
 uniform("dunewatch", "warden", "desert_wrap", "desert_wrap", "9a7d55/77563f/e1ae82", "786859/605447/d7a787", "b1976b/886c4c/db8c62", "7e7852/5c6246/d99068")
 uniform("northline", "alpine", "alpine_helmet", "field_cap", "647975/435e62/c4dcdf", "87949c/556a7b/d9eef0", "928969/62614f/a8d0d6", "426f6a/3c5d60/bdd5db")
 uniform("boreal", "board", "boreal_helmet", "field_cap", "646a55/4e5547/bc6864", "666c64/454d49/bc6960", "8d8468/6a6552/c28069", "576555/455449/ba6359")
@@ -916,6 +927,18 @@ uniform("cinder_raiders", "foundry", "cinder_cap", "cinder_cap", "62313b/3e333b/
 # These masks describe the visible cut before equipment is layered. Upper-case marks are
 # hardware or seam highlights; lower-case marks are fabric, inset panels and shadows.
 CUTS = {
+    "ports_clerk": ("jacket", seam, "ll....ll/.ll..ll./..lssl../..pssp../...ss.p./...ss...", "llllllll/l......l/.l....l."),
+    "pass_surveyor": ("vest", canvas, "LL....LL/.LL..LL./..LssL../...ss.../ppp..ppp/.ll..ll./.ll..ll.", "l......l/.l....l./..llll../pppppppp"),
+    "union_rigger": ("coverall", canvas, "lll..lll/.ll..ll./..lssl../.p.ss.p./LLLssLLL/pppssppp/..LssL..", "llllllll/...LL.../..LLLL../LLLLLLLL"),
+    "wadi_medic": ("rolled", canvas, "l......l/.l....l./..l..l../.p....p./ppp..ppp/.p....p./....ss..", "llllllll/...pp.../..pppp../...pp..."),
+    "gulf_merchant": ("wrap", seam, "l......l/.ll..ll./..llll../....Ls../....Ls../....Ls../....Ls../....Ls..", "llll..ll/..llll../........"),
+    "pina_shirt": ("rolled", seam, ".p.ll.p./.p.ss.p./.ppsspp./.p.ss.p./.p.s..p./.p.s..p./.p.s..p.", ".pp..pp./..llll../........"),
+    "island_blouse": ("direct", stripes, "L......L/.LL..LL./...LL.../......../.p....p./.pp..pp.", "llllllll/.p....p./..p..p.."),
+    "wadi_tunic": ("wrap", canvas, "lll..lll/..LL..../...LL.../....LL../.....LL./.p....LL/..p..p..", "llll..ll/lll..lll/ll..llll"),
+    "oasis_caftan": ("coat", seam, "Lp....pL/.p.ll.p./.p.ls.p./.p.ls.p./.p.ls.p./.p.ls.p./.p.ls.p./.p.ls.p.", "L......L/.l....l./..llll.."),
+    "mine_drill": ("rolled", canvas, "l......l/ll....ll/..l..l../pppppppp/LLLssLLL/p..ss..p/p..ss..p", "llllllll/......../pppppppp/LLLLLLLL"),
+    "cadre_shirt": ("direct", canvas, ".LL..LL./..LssL../...ss.../pppssppp/.p.ss.p./...ss...", "l......l/llllllll/........"),
+    "island_lifevest": ("vest", canvas, "LL....LL/LL....LL/LLL..LLL/pppppppp/LLL..LLL/LLL..LLL/pppppppp", "LL....LL/LLLLLLLL/pppppppp/LLLLLLLL"),
     # form, texture, front construction, back construction
     "marine_patrol": ("jacket", canvas, "ll....ll/.ll..ll./...s..../.LLs.LL./.pps.pp./...s....", "llllllll/.s....s./........"),
     "deck_jacket": ("jacket", canvas, "l......l/.llllllll/..llsl../...ls.../..p...p./..p...p./...s....", "llllllll/llllllll/ss....ss/.s....s."),
@@ -1300,7 +1323,35 @@ def field_headwear(p, name):
 for item in ("naval_cap", "fur_cap", "visor_helmet", "headband", "bill"):
     register("field_" + item, field_headwear, item)
 
+# Append fabric slots. Old uniforms and saved field indices retain their meaning.
+for index, cut in enumerate(("reef", "wadi", "court", "paddy"), 9):
+    for variant in ("field", "light", "winter", "service", "crew", "kit"):
+        register(f"{cut}_{variant}", field, cut, index, variant)
+def clinic(p, faction_index):
+    detail(p, "medical")
+    # A contrasting placket, cuffs, breast pocket and shoulder tabs. Leave
+    # the outer left sleeve clear for the single national badge.
+    for arm in p.sleeves:
+        arm.ink(p.image, 3, 0, 1, p.limb, 1, TRIM, 0)
+        arm.ink(p.image, 3, 0, p.height - 2, p.limb, 1, METAL, -8)
+    pocket = faction_index % 4
+    p.jacket.ink(p.image, 3, 4, 7, 3, 2, LINING, -6)
+    p.jacket.ink(p.image, 3, 4 + pocket % 2, 7, 1, 1, TRIM, 12)
+    if faction_index in (2, 3, 4):
+        p.jacket.ink(p.image, 3, 0, 9, 8, 1, TRIM, -12)
+    if faction_index in (0, 5, 6):
+        p.jacket.ink(p.image, 3, 4, 1, 1, 6, LINING, -12)
+    if faction_index in (7, 8, 9):
+        p.jacket.ink(p.image, 3, 1, 1, 6, 1, TRIM, 5)
+
+
+for number, nation in enumerate(UNIFORMS):
+    register("clinic_" + nation, clinic, number)
 add_civilian_recipes(outfit, pool, OUTFITS, TILES)
+
+
+national_cuts.add_patterns(register, Box, dye, (PRIMARY, LINING, TRIM, LEATHER, METAL, SKIN))
+DISTRICTS = national_cuts.departments(OUTFITS, outfit, PALETTES, colors, UNIFORMS)
 
 
 def export():
@@ -1311,8 +1362,10 @@ def export():
             atlas.paste(tile, (WIDTH*(k%4), HEIGHT*(2*(k//4)+child)))
     atlas.save(ASSETS/"components.png", optimize=True)
     manifest = dict(tiles={name: i for i, name in enumerate(TILES)}, outfits=OUTFITS, pools=POOLS,
-                    cultures=CULTURES, palettes=PALETTES, uniforms=UNIFORMS)
+                    cultures=CULTURES, palettes=PALETTES, uniforms=UNIFORMS,
+                    districts=DISTRICTS, cuts=national_cuts.rules())
     recipes = {name for options in POOLS.values() for name in options}
+    recipes.update(look for groups in DISTRICTS.values() for group in groups.values() for look in group)
     assert recipes <= OUTFITS.keys(), recipes - OUTFITS.keys()
     used = {name for o in OUTFITS.values() for name in o["parts"] + o.get("accessories", [])}
     assert used <= TILES.keys(), used - TILES.keys()

@@ -53,7 +53,7 @@ mountain_transport|TCAWMN|crew|occupational|trail_shell tanker_trousers mountain
 well_warden|TAWMN|field|regional|cistern_tunic loose_trousers desert_boots|WRAP NONE|HARNESS
 cistern_patrol|TAWN|field|issued|dust_shirt field_light_trousers desert_boots|WRAP BOONIE|HARNESS
 salt_guard|TAWMN|field|regional|vented_overcoat light_linen desert_boots|WRAP PATROL|HARNESS
-caravan_guard|TAWN|field|issued|warden_light brush_trousers light_boots|WRAP BOONIE|ISSUED
+caravan_guard|TAWN|field|issued|range_shirt brush_trousers light_boots|BOONIE BASEBALL|CARRIER
 ravine_guard|AMN|field|regional|sash_shirt loose_trousers desert_boots|WRAP NONE|HARNESS
 well_watch|TAW|field|regional|linen cargo desert_boots|PATROL WRAP|NONE
 cold_caravan|CM|field|issued|caravan_coat insulated_trousers winter_patrol_boots|WRAP KNIT|HARNESS
@@ -62,21 +62,21 @@ cold_cistern_captain|C|officer|issued|caravan_coat dress_trousers winter_patrol_
 cistern_transport|TCAWMN|crew|occupational|well_coverall coverall_pants light_boots|CREW BOONIE|NONE
 """,
     "crossroads": """
-levee_watch|TWM|field|regional|striped_overalls brush_trousers levee_boots|BOONIE NONE|HARNESS
+levee_watch|TWM|field|issued|court_field field_combat_pants patrol_boots|ISSUED HELMET|ISSUED
 ferry_watch|TW|field|issued|ferry_slicker deck_trousers levee_boots|HOOD BOONIE|HARNESS|6
-river_guard|TAWN|field|regional|blockprint light_linen desert_boots|BOONIE NONE|HARNESS
+river_guard|TAWN|field|issued|court_light field_light_trousers desert_boots|WRAP HELMET|CARRIER
 field_watch|TAWMN|field|issued|levee_light trail_trousers light_boots|BOONIE PATROL|ISSUED
 grain_escort|TAMW|field|regional|harvest_overshirt patched_canvas work_boots|KNIT NONE BASEBALL|HARNESS
 island_watch|AWN|field|regional|sleeveless field_light_trousers sandals|BOONIE NONE|NONE
 storm_watch|CWM|field|issued|ferry_slicker insulated_trousers winter_patrol_boots|HOOD KNIT|HARNESS
-cooperative_captain|TAWMN|officer|issued|steward_jacket chinos deck_shoes|PATROL BOONIE|NONE
+cooperative_captain|TAWMN|officer|issued|court_service dress_trousers tall_service_boots|BERET|NONE
 cold_cooperative_captain|C|officer|issued|ferry_slicker dress_trousers winter_patrol_boots|KNIT|NONE
-agricultural_transport|TCAWMN|crew|occupational|striped_overalls coverall_pants work_boots|CREW BASEBALL|NONE
+agricultural_transport|TCAWMN|crew|issued|court_crew coverall_pants commercial_boots|CREW|NONE
 """,
     "insurgency": """
-commons_rifleman|TAWN|field|civilian|tee field_surplus_pants trainers|NONE NONE BASEBALL|HARNESS
+commons_rifleman|TAWN|field|issued|paddy_light field_light_trousers patrol_boots|PATROL BOONIE|HARNESS
 workshop_volunteer|TWM|field|civilian|hoodie jeans trainers|NONE HOOD KNIT|HARNESS
-quarry_guard|TM|field|civilian|field_civil_jacket field_trousers work_boots|NONE BASEBALL PATROL|HARNESS
+quarry_guard|TM|field|issued|paddy_field field_trousers work_boots|ISSUED HELMET|ISSUED
 rail_salvage|TAMW|field|surplus|field_surplus_jacket jeans repairs_boots|NONE PATROL KNIT|HARNESS
 summer_guide|TAWN|field|civilian|sleeveless cargo trainers|NONE NONE|NONE
 forest_guide|TMW|field|civilian|flannel patched_canvas mountain_boots|NONE BOONIE|HARNESS
@@ -92,9 +92,9 @@ wetland_assembly|TWM|field|civilian|raincoat patched_canvas levee_boots|NONE HOO
 winter_commons|CM|field|civilian|winter_coat insulated_trousers winter_patrol_boots|KNIT HOOD|HARNESS
 winter_surplus|CM|field|surplus|quilted_jacket field_surplus_pants repairs_boots|NONE KNIT|HARNESS
 cold_hooded_patrol|CM|field|civilian|wool_hood brush_trousers mountain_boots|HOOD KNIT|HARNESS
-assembly_delegate|TAWMN|officer|civilian|leather_work chinos work_boots|NONE KNIT BERET|NONE
+assembly_delegate|TAWMN|officer|issued|paddy_service dress_trousers service_shoes|PATROL|NONE
 cold_assembly_delegate|C|officer|civilian|winter_coat jeans winter_patrol_boots|KNIT HOOD|NONE
-technical_crew|TCAWMN|crew|occupational|mill_jacket tanker_trousers repairs_boots|CREW NONE|NONE
+technical_crew|TCAWMN|crew|issued|paddy_crew tanker_trousers repairs_boots|CREW|NONE
 """,
     "free_company": """
 contract_combat|TAMWN|field|commercial|field_tactical_shirt field_combat_pants commercial_boots|BASEBALL HIGH_CUT BOONIE|CARRIER
@@ -137,6 +137,23 @@ charter_winter|CM|field|issued|winter_coat insulated_trousers winter_patrol_boot
 charter_command|TAWMN|officer|issued|covenant_jacket chinos light_boots|BERET NONE|NONE
 charter_command_winter|C|officer|issued|winter_coat dress_trousers winter_patrol_boots|KNIT|NONE
 charter_transport|TCAWMN|crew|occupational|garage_suit coverall_pants work_boots|CREW BASEBALL|NONE
+""",
+    "maharlika": """
+reef_section|TAWMN|field|issued|reef_light field_light_trousers light_boots|PATROL HELMET BOONIE|CARRIER
+harbor_defense|TAWMN|field|issued|reef_field deck_trousers patrol_boots|ISSUED PATROL|HARNESS
+launch_reserve|TAWMN|field|occupational|tee cargo deck_shoes|BASEBALL|HARNESS
+island_mountain|CM|field|issued|reef_winter insulated_trousers winter_patrol_boots|KNIT HELMET|CARRIER
+lantern_lieutenant|TAWMN|officer|ceremonial|reef_service dress_trousers service_shoes|NAVAL|NONE
+reef_officer_cold|C|officer|issued|bridge_overcoat insulated_trousers winter_patrol_boots|NAVAL|NONE
+launch_crew|TCAWMN|crew|issued|reef_crew coverall_pants deck_shoes|CREW BASEBALL|NONE
+""",
+    "qadir": """
+wadi_guard|TAWMN|field|regional|wadi_tunic loose_trousers desert_boots|WRAP NONE|HARNESS
+corridor_marksman|TAWMN|field|surplus|wadi_field cargo light_boots|PATROL WRAP|RIG
+pass_volunteer|CM|field|surplus|quilted_jacket insulated_trousers winter_patrol_boots|KNIT PATROL|HARNESS
+valley_delegate|TAWMN|officer|regional|wadi_service loose_trousers desert_boots|WRAP BERET|NONE
+winter_delegate|C|officer|issued|caravan_coat insulated_trousers winter_patrol_boots|KNIT|NONE
+pump_crew|TCAWMN|crew|occupational|wadi_crew coverall_pants work_boots|CREW BASEBALL|NONE
 """,
 }
 

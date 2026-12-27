@@ -3,75 +3,150 @@ package hmggvcmob.military;
 final class CivilizationRoster {
     private CivilizationRoster() {}
 
+    private static void naming(String id, String men, String women, String family, String places, String regions) {
+        MilitaryRelations.Faction faction = MilitaryRelations.definition(id);
+        faction.men = men.split(" ");
+        faction.women = women.split(" ");
+        faction.families = family.split(" ");
+        faction.places = places.split(" ");
+        faction.districts = regions.split(" ");
+    }
+
     static void install() {
-        MilitaryRelations.addBuiltin("maritime", "Maritime Defense Corps", "regular", 0x6687AE);
-        MilitaryRelations.addBuiltin("insurgency", "Insurgency", "irregular", 0xBE765B);
-        MilitaryRelations.addBuiltin("free_company", "Free Company", "contract", 0xD8BA72);
-        MilitaryRelations.addBuiltin("cinder_raiders", "Cinder Raiders", "irregular", 0xA24735);
-        MilitaryRelations.addBuiltin("crossroads", "Crossroads Cooperative", "contract", 0x7CAA9E);
-        MilitaryRelations.addBuiltin("dunewatch", "Dunewatch", "regular", 0xD3A066);
-        MilitaryRelations.addBuiltin("northline", "Northline Confederation", "regular", 0x91AFD9);
-        MilitaryRelations.addBuiltin("boreal", "Boreal Directorate", "regular", 0x758750);
-        MilitaryRelations.addBuiltin("orkhon", "Orkhon Crown", "irregular", 0x9F433D);
+        MilitaryRelations.addBuiltin("maritime", "Meridian Commonwealth", "regular", 0x12284e);
+        MilitaryRelations.addBuiltin("insurgency", "Liansheng People's Republic", "irregular", 0xb41f30);
+        MilitaryRelations.addBuiltin("free_company", "Free Company", "contract", 0x222a36);
+        MilitaryRelations.addBuiltin("cinder_raiders", "Cinder Raiders", "irregular", 0x84172f);
+        MilitaryRelations.addBuiltin("crossroads", "Azhar Sultanate", "regular", 0x006143);
+        MilitaryRelations.addBuiltin("dunewatch", "Dunewatch Commonwealth", "regular", 0xa63622);
+        MilitaryRelations.addBuiltin("northline", "Northline Union", "regular", 0x185e96);
+        MilitaryRelations.addBuiltin("boreal", "Boreal Directorate", "regular", 0xab2031);
+        MilitaryRelations.addBuiltin("orkhon", "Orkhon Empire", "regular", 0x202f6a);
         MilitaryRelations.addBuiltin("independent", "Personal Holding", "contract", 0xB795D4);
-        profile("maritime", "Maritime Defense Corps", "A federal port commonwealth whose Admiralty protects trade and extends its charter inland.",
-                "The Tideward Union began with insured ferries and shared shipyards. Its elected Admiralty inherited the fleet when inland districts walked out over the Enclosure Acts. The Corps still claims the right to escort charter traffic up contested rivers. British and Atlantic-inspired professional combined arms secure a salt-and-timber route with Boreal, while hired Company detachments enforce concessions.",
-                "defense", "Brick quays, stepped towers and broad freight streets", "Naval logistics and expeditionary combined arms", 13, 120, 0x263F60, 0xD0BE91,
-                new String[]{"coast", "plains"}, "forest", "hills");
-        profile("boreal", "Boreal Directorate", "An industrial directorate that assigns labour and expands along the winter railway.",
-                "The northern works councils pooled their coal and grain during the Three Closed Winters. In the Rail Coup, the Railway Security Board made work permits and compulsory postings permanent. Eastern-style mechanized infantry and industrial engineers escort its survey trains into Northline valleys and former Crown timber concessions. The Directorate keeps its Maritime export treaty despite both disputes.",
-                "boreal", "Rail-side mills, slab courts and timber halls", "Railway security, mechanized infantry and artillery", 16, 75, 0x3A4438, 0xAC6056,
-                new String[]{"taiga", "snow"}, "forest", "hills");
-        profile("insurgency", "Insurgency", "A revolutionary federation of commons assemblies, defended by locally raised companies.",
-                "The Commons Rising began when the Tideward Union enclosed farmland and quarries to guarantee its port debts. Breakaway districts retained the Union's bridge mark, broken open to signify public passage. Assembly guides, reclaimed surplus and repair shops sustain mobile companies in old quarries and flooded valleys. Dunewatch gives the assemblies a market for salvage, while the Corps and Free Company still pursue their charter claims.",
-                "insurgents", "Stepped quarry terraces, canopy yards and reclaimed stores", "Decentralized mobile infantry and pass defence", 10, 65, 0x544637, 0xE2B985,
-                new String[]{"hills", "swamp"}, "forest", "savanna", "plains");
-        profile("orkhon", "Orkhon Crown", "An expansionist steppe monarchy that governs conquered districts through imperial relay courts.",
-                "The Relay Empire grew out of elected rider councils. The Crown made the relay command hereditary when a succession war broke its southern well routes. It claims the breakaway Dunewatch stations, Boreal timber leases and the lower rivers now chartered by Maritime. Steppe institutions and East Asian court traditions frame professional mechanized guards, provincial surplus units and a modern Eastern arsenal.",
-                "orkhon", "Walled axial courts, tiered roofs and terrace gates", "Imperial mechanized guards and provincial garrisons", 18, 140, 0x312727, 0xC4A45C,
-                new String[]{"savanna", "plains"}, "hills", "mesa");
-        profile("northline", "Northline Confederation", "A defensive confederation of alpine towns with a shared obligation to keep the passes open.",
-                "Valley delegates ratified the Pass Covenant after the Crown's toll garrisons withdrew. A town governs its own slopes and sends climbers, engineers and infantry to the common forts. Nordic and Central European stock supports a small professional force. The confederation guarantees Crossroads grain convoys and bars Boreal's rail police from the high valleys.",
-                "northline", "Steep gabled clusters, stone galleries and switchbacks", "Alpine defence, engineers and convoy escorts", 10, 55, 0x41556C, 0xEBE9D8,
-                new String[]{"snow", "hills"}, "taiga", "forest");
-        profile("free_company", "Free Company", "A chartered military guild whose controlling shareholders govern depots and leased towns.",
-                "The Tideward Union spun its inland repair yards out to demobilized crews. The Free Company kept the Union's bridge device as a certificate of contract. Its chapters employ debt-bound labour and reserve security rights over cargo, roads and yards. Imported Western equipment sustains mobile reserves. The guild shares business with the Corps and the Crown and detains commons organizers on concession land.",
-                "company", "Deep service bays, steel sheds and fenced freight courts", "Contract security and mobile reserve columns", 10, 100, 0x303B45, 0xD8BA72,
+        MilitaryRelations.addBuiltin("maharlika", "Maharlika Republic", "regular", 0x0c5679);
+        MilitaryRelations.addBuiltin("qadir", "Qadir Liberation Front", "irregular", 0x241b2d);
+        profile("maritime", "Meridian Commonwealth", "Commonwealth Accord. A constitutional monarchy whose Commons votes the fleet budget and whose Crown guarantees passage.",
+                "The Tideward Union pooled shipyards after a season of wrecks. When the Enclosure Acts mortgaged inland commons, the ports kept the fleet but lost their rice supply. Parliament now hires Free Company escorts and exempts Boreal salt convoys from blockade in return for winter timber.",
+                "defense", "Brick quays, stepped towers and broad freight streets", "Professional marines and expeditionary armour", 13, 120, 0xb92241, 0xfff6d8,
+                new String[]{"coast", "plains"}, "forest");
+        profile("boreal", "Boreal Directorate", "Continental Pact. An authoritarian socialist state where the Plan Secretariat assigns housing and mill shifts.",
+                "During the Three Closed Winters, workers joined isolated mills under a single ration ledger. The Railway Security Board crushed a strike and converted emergency quotas into permanent law. It arms Liansheng in return for rice and claims Northline's iron district by the route of an abandoned siding.",
+                "boreal", "Rail-side mills, slab courts and timber halls", "Mass reserves and mechanized rail columns", 16, 75, 0x202633, 0xffda76,
+                new String[]{"snow", "taiga"}, "forest");
+        profile("insurgency", "Liansheng People's Republic", "Continental Pact. A revolutionary socialist republic governed through party congresses and rice cooperatives.",
+                "When the Tideward Union passed the Enclosure Acts, the mill committees seized Company threshers and opened the granaries. The Long Harvest revolution ended landlord rule. Boreal supplied machine tools through the Three Closed Winters. Congress now exports rice to the Pact and refuses restitution to Company heirs.",
+                "insurgents", "Stepped quarry terraces, canopy yards and reclaimed stores", "Low-cost levies, surplus rifles and mobile sapper teams", 10, 65, 0x285640, 0xffe06d,
+                new String[]{"jungle", "swamp"}, "plains", "forest");
+        profile("orkhon", "Orkhon Empire", "Continental Pact. A hereditary monarchy that exchanges provincial grazing rights for military service.",
+                "The Relay Empire's courier general made the succession hereditary. Losing the southern wells and the passes left the throne dependent on steppe remounts. The palace seeks the Dunewatch road but honours Maharlika's independence. Pilots from the islands still teach navigation at the imperial academy.",
+                "orkhon", "Walled axial courts, tiered roofs and terrace gates", "Provincial infantry, mobile armour and elite imperial banners", 18, 140, 0xb21f43, 0xffc755,
+                new String[]{"plains", "savanna"}, "hills", "mesa");
+        profile("northline", "Northline Union", "Commonwealth Accord. A parliamentary trade federation with bilingual customs courts and a common railway gauge.",
+                "The Relay Empire leased its northern passes to town councils. Orkhon withdrew its toll guards during the Wells Revolt. The Pass Parliament traded tariff autonomy for a common defence, then took Maharlikan surveyors into its service. Boreal's new kilometre posts cut straight through the chartered iron district.",
+                "northline", "Steep gabled clusters, stone galleries and switchbacks", "Small professional engineer corps and alpine marksmen", 10, 55, 0x073b45, 0xfff8e3,
+                new String[]{"hills", "forest"}, "taiga", "snow");
+        profile("free_company", "Free Company", "Independent. A shareholder corporation whose voting stock controls security, shipping and company housing.",
+                "Tideward underwriters took title to workshops under the Enclosure Acts. Meridian renewed their convoy charter, but Liansheng seized the inland mills. Company guards now repossess Qadir freight under Azhar contracts. Orkhon still buys spare parts through a neutral exchange.",
+                "company", "Deep service bays, steel sheds and fenced freight courts", "Elite contractors, precision optics and rapid fleet replacement", 10, 100, 0xf2f1df, 0xffc044,
                 new String[]{"plains", "coast"}, "forest", "hills");
-        profile("crossroads", "Crossroads Cooperative", "A river-market federation linking inland grain towns to tropical and island trading communes.",
-                "Grain stewards bought out the old ferrymen's tolls after the Flood Accord. Their charter spread through raised wetland markets and coastal islands where elected councils share levees, seed stores and pilot services. Local watches ride with freight, and much of the fleet is farm or civilian machinery. Its grain treaties link the high passes to Dunewatch's wells.",
-                "cooperative", "Raised market streets, flood courts and ventilated galleries", "Civic watches, flood crews and freight escorts", 9, 55, 0x32534C, 0xE5CEA4,
-                new String[]{"jungle", "swamp", "forest"}, "plains", "coast", "savanna");
-        profile("dunewatch", "Dunewatch", "A confederation of water trusts that seceded from the Crown's southern relay system.",
-                "The Cistern Secession began when Crown officers diverted emergency water to the relay guard. The new wardens recut the old stepped relay mast as a well mouth. Family trusts elect inspectors, licence caravans and ration water by covenant. Light utility columns and older armour protect the wells. Dunewatch trades with the Insurgency and Crossroads while denying the Crown's claim.",
-                "dunewatch", "Deep sandstone courts, shaded arcades and cistern streets", "Caravan escorts and fortified well defence", 15, 70, 0x73452E, 0xECD197,
-                new String[]{"desert", "mesa", "savanna"}, "plains", "hills");
-        profile("cinder_raiders", "Cinder Raiders", "Nether pigman expeditionary companies operating forts and supply camps in the Overworld.",
-                "The Cinder Confederacy's bastions allot gold and furnace time by lineage marks stamped into gate plates. When Broken Gate prospectors found surface timber, cold water and workable metal, foundry captains chartered the expedition now called the Cinder Raiders. Pigman companies fortify portal routes, raid after dark, and rebuild captured Overworld equipment in their own workshops. Overworld states have no treaty or recruitment channel with them.",
-                "raiders", "Nether-brick gatehouses, buttresses and iron gantries", "Night raids and fortified expeditionary columns", 4, 125, 0x301F22, 0xF28A44,
-                new String[]{"mesa", "desert", "hills"}, "taiga", "snow", "forest", "plains", "swamp", "jungle", "savanna", "coast");
+        profile("crossroads", "Azhar Sultanate", "Commonwealth Accord. A resource monarchy financed by fuel leases and the pearl merchants' endowment.",
+                "After the Flood Accord, caravan houses pooled wells as collateral for a refinery. Their chief trustee made the seal hereditary and bought a seat in the Accord with guaranteed fuel deliveries. Qadir councils reject the survey that turned seasonal grazing land into royal concessions. The court hires foreign instructors to guard the pipeline.",
+                "cooperative", "Courtyard markets, shaded colonnades and refinery estates", "Small imported armoured guard and well-paid specialists", 9, 55, 0x153947, 0xffce61,
+                new String[]{"desert", "coast"}, "mesa", "savanna");
+        profile("dunewatch", "Dunewatch Commonwealth", "Commonwealth Accord. A federal democracy of mining states where each water trust elects a senator.",
+                "Orkhon requisitioned the last reserve cistern to move a gun train. The Wells Revolt broke the southern relay and freed Northline's passes. The federal court still hears imperial title claims. Ore royalties maintain distant airstrips and pay for imported patrol trucks.",
+                "dunewatch", "Veranda towns, corrugated mining sheds and civic water towers", "Motor rifle patrols and long-range well relief", 15, 70, 0x113959, 0xffe074,
+                new String[]{"desert", "mesa"}, "savanna", "plains");
+        profile("cinder_raiders", "Cinder Raiders", "External expedition. A confederation of Nether furnace clans that votes by pledged furnace capacity.",
+                "At the Broken Gate expedition, nine pigman crews pooled ingots to buy a single crossing. Basalt foundries need timber for patterns and water to temper stolen steel. Gate captains divide captured tools by furnace share and raid both coalitions to keep the portal supplied.",
+                "raiders", "Nether-brick gatehouses, buttresses and iron gantries", "Pigman furnace crews, captured weapons and assault columns", 4, 125, 0x251528, 0xffba3d,
+                new String[]{"mesa", "desert"}, "hills");
         MilitaryRelations.definition("maritime").troopSkillWeights = new int[]{12, 58, 21, 7, 2};
-        MilitaryRelations.definition("insurgency").troopSkillWeights = new int[]{34, 44, 15, 6, 1};
+        MilitaryRelations.definition("insurgency").troopSkillWeights = new int[]{38, 46, 11, 4, 1};
         MilitaryRelations.definition("cinder_raiders").troopSkillWeights = new int[]{38, 43, 13, 5, 1};
-        MilitaryRelations.definition("free_company").troopSkillWeights = new int[]{8, 53, 25, 10, 4};
-        MilitaryRelations.definition("crossroads").troopSkillWeights = new int[]{37, 49, 10, 3, 1};
-        MilitaryRelations.definition("orkhon").troopSkillWeights = new int[]{25, 50, 15, 7, 3};
-        MilitaryRelations.definition("boreal").troopSkillWeights = new int[]{15, 52, 22, 9, 2};
+        MilitaryRelations.definition("free_company").troopSkillWeights = new int[]{3, 37, 34, 19, 7};
+        MilitaryRelations.definition("crossroads").troopSkillWeights = new int[]{5, 42, 34, 14, 5};
+        MilitaryRelations.definition("orkhon").troopSkillWeights = new int[]{16, 43, 24, 12, 5};
+        MilitaryRelations.definition("boreal").troopSkillWeights = new int[]{30, 48, 16, 5, 1};
         MilitaryRelations.definition("northline").troopSkillWeights = new int[]{12, 52, 24, 10, 2};
-        MilitaryRelations.definition("free_company").price = 112;
-        MilitaryRelations.definition("insurgency").price = 91;
-        MilitaryRelations.definition("crossroads").price = 95;
+        MilitaryRelations.definition("free_company").price = 128;
+        MilitaryRelations.definition("insurgency").price = 84;
+        MilitaryRelations.definition("crossroads").price = 126;
+        MilitaryRelations.definition("qadir").price = 82;
+        MilitaryRelations.definition("maharlika").price = 106;
+        MilitaryRelations.definition("boreal").price = 87;
         MilitaryRelations.definition("orkhon").loot = new String[]{"minecraft:iron_ingot", "minecraft:gold_nugget", "minecraft:paper"};
         MilitaryRelations.definition("boreal").loot = new String[]{"minecraft:coal", "minecraft:iron_ingot", "minecraft:redstone"};
         MilitaryRelations.Faction raiders = MilitaryRelations.definition("cinder_raiders");
         raiders.pledging = false;
         raiders.settlementCapture = false;
         raiders.memberInfrastructure = false;
+        profile("maharlika", "Maharlika Republic", "Commonwealth Accord. An island democracy whose elected barangay captains administer the public docks.",
+                "Under Orkhon occupation, fishing cooperatives hid a school and ballot boxes on moving ferries. A strike won independence. After the great surge, former garrison engineers returned unarmed to rebuild the sea walls. The Lantern Treaty exchanged prisoners, opened navigation schools and guaranteed mutual rescue even during the blockade.",
+                "maharlika", "Raised ferry halls, shaded verandas and sea walls", "Modern coastal rifles, protected mobility and harbour defence", 10, 90, 0xb9263d, 0xffdb67,
+                new String[]{"coast", "jungle"}, "swamp");
+        profile("qadir", "Qadir Liberation Front", "Continental Pact. A federation of elected valley councils whose brigades answer to local assemblies.",
+                "The royal survey fenced off the winter routes. Well keepers and dismissed railwaymen tore out the stakes and proclaimed a free corridor. Qadir accepts Liansheng grain and Pact surplus while denying Orkhon permanent bases. The assemblies demand the return of Azhar's concession belt to common use.",
+                "qadir", "Shaded guest courts, dry stone terraces and shared wells", "Local irregulars, repair crews and dispersed technical columns", 10, 95, 0xa42738, 0xffce66,
+                new String[]{"desert", "hills"}, "mesa", "savanna");
+        MilitaryRelations.definition("free_company").recruitRequired = 50;
+        MilitaryRelations.definition("crossroads").recruitRequired = 30;
+        MilitaryRelations.definition("maharlika").recruitRequired = 10;
+        MilitaryRelations.definition("boreal").reservePercent = 135;
+        MilitaryRelations.definition("insurgency").reservePercent = 120;
+        MilitaryRelations.definition("northline").reservePercent = 85;
+        MilitaryRelations.definition("crossroads").reservePercent = 75;
+        MilitaryRelations.definition("free_company").allegianceDiscount = 22;
+        MilitaryRelations.definition("insurgency").allegianceDiscount = 5;
+        MilitaryRelations.definition("crossroads").allegianceDiscount = 20;
+        MilitaryRelations.definition("qadir").allegianceDiscount = 6;
+        MilitaryRelations.definition("maharlika").allegianceDiscount = 9;
+        MilitaryRelations.definition("northline").allegianceDiscount = 15;
+        MilitaryRelations.definition("northline").price = 119;
+        MilitaryRelations.definition("orkhon").price = 108;
+        MilitaryRelations.definition("dunewatch").price = 101;
+        MilitaryRelations.definition("orkhon").allegianceDiscount = 14;
+        MilitaryRelations.definition("free_company").reservePercent = 80;
+        MilitaryRelations.definition("maharlika").reservePercent = 92;
+        MilitaryRelations.definition("qadir").reservePercent = 108;
+        MilitaryRelations.definition("free_company").entryTier = 3;
+        MilitaryRelations.definition("crossroads").entryTier = 2;
+        MilitaryRelations.definition("qadir").loot = new String[]{"minecraft:leather", "minecraft:iron_ingot"};
+        MilitaryRelations.definition("maharlika").loot = new String[]{"minecraft:fish", "minecraft:paper"};
+        MilitaryRelations.definition("crossroads").loot = new String[]{"minecraft:gold_nugget", "minecraft:quartz", "minecraft:paper"};
+        MilitaryRelations.definition("dunewatch").loot = new String[]{"minecraft:iron_ore", "minecraft:coal", "minecraft:bucket"};
+        MilitaryRelations.definition("qadir").firearmClasses = new String[]{"ASSAULT_RIFLE", "SHOTGUN", "MACHINE_GUN"};
+        MilitaryRelations.definition("maharlika").firearmClasses = new String[]{"ASSAULT_RIFLE", "SNIPER_RIFLE", "MACHINE_GUN"};
+        MilitaryRelations.definition("qadir").troopSkillWeights = new int[]{42, 35, 16, 6, 1};
+        MilitaryRelations.definition("maharlika").troopSkillWeights = new int[]{9, 52, 29, 8, 2};
+        MilitaryRelations.definition("dunewatch").troopSkillWeights = new int[]{16, 55, 20, 7, 2};
         profile("independent", "Personal Holding", "A personal holding founded by an unaffiliated commander.",
                 "A commander can govern a captured settlement under a personal charter or later bring it into a founded faction. Its people, street plan and inherited civic buildings record the founding homeland. The local garrison serves the current holder.",
                 "independent", "Inherited buildings and removable charter signage", "Locally raised security and patrols", 0, 100, 0x384459, 0xE6D09B,
                 new String[]{});
         MilitaryRelations.definition("independent").pledging = false;
+        naming("maritime", "Hugh Owen Ellis Robin", "Nell Cora Jean Rose", "Keel Hawes Wren Penrose",
+                "Thames Saltwick Breaker Tern", "Shire Sound Reach");
+        naming("northline", "Otto Emil Jan Lukas", "Marta Klara Leonie Zora", "Weber Havel Novak Koller",
+                "Steinberg Brunn Albensee Linden", "Canton March Valley");
+        naming("dunewatch", "Flynn Angus Ned Darcy", "Tess Hazel Ruby Clare", "Cullen Ward Fraser Kelly",
+                "Wattle Mulga Redgum Kestrel", "Shire Diggings Range");
+        naming("maharlika", "Isagani Ren Paolo Haru", "Luz Aya Mari Tala", "Reyes Sato Ilagan Mori",
+                "Baybay Talisay Amihan Kaito", "Islets Sound Coast");
+        naming("crossroads", "Faris Saif Majid Rashid", "Hessa Salma Noura Maryam", "al-Nakhl al-Bahr al-Hajar al-Lulu",
+                "Safir Najm Manara Jabal", "Emirate Estate District");
+        naming("boreal", "Yuri Lev Ernst Viktor", "Vera Irina Anya Helga", "Volk Stein Kirov Kern",
+                "Zarya Stahl Gorka Vostok", "Combine Sector Basin");
+        naming("orkhon", "Renji Batu Akira Temur", "Sayo Altan Yui Nara", "Kuroda Bolor Araki Kishi",
+                "Kita Khara Noyon Ulaan", "Banner Relay March");
+        naming("insurgency", "Minh Duy Jian Bao", "Lan Linh Mei Thao", "Tran Wu Le Chen",
+                "Hong Nam Thanh Dong", "Commune Basin Prefecture");
+        naming("qadir", "Sami Rami Karim Zayd", "Iman Huda Lina Reem", "Darwish Najjar Haddad Nasser",
+                "Safa Ain Wadi Jebel", "Valley Council Corridor");
+        naming("free_company", "Grant Hank Miles Parker", "Jess Blair Erin Taylor", "Ford Hayes Carter Wells",
+                "Union Summit Atlas Arrow", "Division Lease Franchise");
+        naming("cinder_raiders", "Tusk Slag Brim Clast", "Coal Ash Flint Scoria", "Gatebrand Redtongs Brassjaw Kilnheart",
+                "Pumice Sulphur Copper Obsidian", "Claim Furnace Shaft");
         MilitaryRelations.definition("maritime").civilianPolicy = MilitaryRelations.CivilianPolicy.DISALLOWED;
         MilitaryRelations.definition("insurgency").civilianPolicy = MilitaryRelations.CivilianPolicy.DISALLOWED;
         MilitaryRelations.definition("free_company").civilianPolicy = MilitaryRelations.CivilianPolicy.ALLOWED;
@@ -97,7 +172,68 @@ final class CivilizationRoster {
         MilitaryRelations.identity(id, emblem, buildings, doctrine, weight, faction.price, biomes);
     }
 
-    static void relations(boolean revised) {
+    static void relations(int version) {
+        MilitaryRelations.setRelation("maritime", "maharlika", 65);
+        MilitaryRelations.setRelation("maritime", "qadir", -50);
+        MilitaryRelations.setRelation("northline", "maharlika", 66);
+        MilitaryRelations.setRelation("northline", "qadir", -47);
+        MilitaryRelations.setRelation("dunewatch", "maharlika", 70);
+        MilitaryRelations.setRelation("dunewatch", "qadir", -52);
+        MilitaryRelations.setRelation("maharlika", "crossroads", 63);
+        MilitaryRelations.setRelation("maharlika", "boreal", -49);
+        MilitaryRelations.setRelation("maharlika", "orkhon", 78);
+        MilitaryRelations.setRelation("maharlika", "insurgency", -46);
+        MilitaryRelations.setRelation("maharlika", "qadir", -42);
+        MilitaryRelations.setRelation("maharlika", "free_company", 10);
+        MilitaryRelations.setRelation("crossroads", "qadir", -100);
+        MilitaryRelations.setRelation("boreal", "qadir", 38);
+        MilitaryRelations.setRelation("orkhon", "qadir", 12);
+        MilitaryRelations.setRelation("insurgency", "qadir", 66);
+        MilitaryRelations.setRelation("qadir", "free_company", -76);
+        if (version < 3) {
+            previousRelations(version == 2);
+            return;
+        }
+
+        MilitaryRelations.setRelation("maritime", "northline", 72);
+        MilitaryRelations.setRelation("maritime", "dunewatch", 68);
+        MilitaryRelations.setRelation("maritime", "crossroads", 64);
+        MilitaryRelations.setRelation("maritime", "boreal", 27);
+        MilitaryRelations.setRelation("maritime", "orkhon", -65);
+        MilitaryRelations.setRelation("maritime", "insurgency", -80);
+        MilitaryRelations.setRelation("maritime", "free_company", 82);
+
+        MilitaryRelations.setRelation("northline", "dunewatch", 71);
+        MilitaryRelations.setRelation("northline", "crossroads", 78);
+        MilitaryRelations.setRelation("northline", "boreal", -95);
+        MilitaryRelations.setRelation("northline", "orkhon", -55);
+        MilitaryRelations.setRelation("northline", "insurgency", -60);
+        MilitaryRelations.setRelation("northline", "free_company", 22);
+
+        MilitaryRelations.setRelation("dunewatch", "crossroads", 62);
+        MilitaryRelations.setRelation("dunewatch", "boreal", -55);
+        MilitaryRelations.setRelation("dunewatch", "orkhon", -96);
+        MilitaryRelations.setRelation("dunewatch", "insurgency", -42);
+        MilitaryRelations.setRelation("dunewatch", "free_company", 15);
+
+
+        MilitaryRelations.setRelation("crossroads", "boreal", -58);
+        MilitaryRelations.setRelation("crossroads", "orkhon", -45);
+        MilitaryRelations.setRelation("crossroads", "insurgency", -68);
+        MilitaryRelations.setRelation("crossroads", "free_company", 45);
+
+        MilitaryRelations.setRelation("boreal", "orkhon", 72);
+        MilitaryRelations.setRelation("boreal", "insurgency", 81);
+        MilitaryRelations.setRelation("boreal", "free_company", -48);
+
+        MilitaryRelations.setRelation("orkhon", "insurgency", 31);
+        MilitaryRelations.setRelation("orkhon", "free_company", 0);
+
+        MilitaryRelations.setRelation("insurgency", "free_company", -92);
+
+    }
+
+    private static void previousRelations(boolean revised) {
         MilitaryRelations.setRelation("maritime", "free_company", 30);
         MilitaryRelations.setRelation("maritime", "insurgency", -50);
         MilitaryRelations.setRelation("free_company", "insurgency", -50);

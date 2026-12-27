@@ -16,15 +16,17 @@ SOURCE = Path(__file__).resolve().parent
 NAMESPACE = "http://www.w3.org/2000/svg"
 ET.register_namespace("", NAMESPACE)
 ROSTER = (
-    ("defense", "Maritime Defense Corps"),
-    ("insurgents", "Insurgency"),
+    ("defense", "Meridian Commonwealth"),
+    ("northline", "Northline Union"),
+    ("dune", "Dunewatch Commonwealth"),
+    ("maharlika", "Maharlika Republic"),
+    ("cooperative", "Azhar Sultanate"),
+    ("boreal", "Boreal Directorate"),
+    ("orkhon", "Orkhon Empire"),
+    ("insurgents", "Liansheng People's Republic"),
+    ("qadir", "Qadir Liberation Front"),
     ("company", "Free Company"),
     ("raiders", "Cinder Raiders"),
-    ("cooperative", "Crossroads Cooperative"),
-    ("dune", "Dunewatch"),
-    ("northline", "Northline Confederation"),
-    ("boreal", "Boreal Directorate"),
-    ("orkhon", "Orkhon Crown"),
     ("independent", "Personal Holding"),
 )
 
@@ -64,7 +66,7 @@ def centered(sheet, tile, x, y, width=None, height=None):
 
 
 def comparison(art, target):
-    sheet = Image.new("RGB", (1840, 2110), "#171d24")
+    sheet = Image.new("RGB", (1840, 2495), "#171d24")
     draw = ImageDraw.Draw(sheet)
     title(draw, "Faction heraldry", "GVC Overdrive    /    National colours and service insignia")
     columns = [(104, "Primary emblem"), (246, "Military badge"), (387, "Subdued badge"),
@@ -85,7 +87,7 @@ def comparison(art, target):
 
 
 def actual_size(art, target):
-    sheet = Image.new("RGB", (1180, 708), "#171d24")
+    sheet = Image.new("RGB", (1180, 804), "#171d24")
     draw = ImageDraw.Draw(sheet)
     title(draw, "Faction icons at game size", "One image pixel equals one GUI pixel in the samples below.")
     columns = [(510, "HUD 11 px"), (630, "Directory 12 px"), (760, "Atlas map 11 px"),

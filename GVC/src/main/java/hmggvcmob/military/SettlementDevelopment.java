@@ -52,6 +52,9 @@ final class SettlementDevelopment {
         profile(config, section, "maritime", Grammar.BRICK, 108, 120, 90, 175, 65,
                 "MARKET,ROWS,WATER,COURTS,FREIGHT,CIVIC", "COASTAL_CITY=260,FISHING_VILLAGE=160,NAVAL_BASE=180",
                 "WATERFRONT_MARKET=200,MIXED_USE=145,WAREHOUSE=150");
+        profile(config, section, "maharlika", Grammar.GALLERY, 95, 120, 75, 142, 96,
+                "MARKET,ROWS,WATER,COURTS,FREIGHT,CIVIC", "COASTAL_CITY=260,FISHING_VILLAGE=160,NAVAL_BASE=180",
+                "WATERFRONT_MARKET=200,MIXED_USE=145,WAREHOUSE=150");
         profile(config, section, "boreal", Grammar.BOARD, 110, 118, 115, 75, 110,
                 "COURTS,WORKS,CAMPUS,GARDENS,CIVIC,FREIGHT", "INDUSTRIAL_CITY=235,GARRISON_CITY=145",
                 "APARTMENTS=190,FACTORY=180,FREIGHT_YARD=135,TOWNHOUSE=45");
@@ -64,10 +67,13 @@ final class SettlementDevelopment {
         profile(config, section, "dunewatch", Grammar.SHADE, 104, 100, 100, 70, 70,
                 "COURTS,ROWS,MARKET,CIVIC,GARDENS,COMMON", "MARKET_TOWN=150,FARM_TOWN=55,COMMERCIAL_CITY=155",
                 "MARKET=145,TOWNHOUSE=140,TOWER_BLOCK=35");
-        profile(config, section, "crossroads", Grammar.GALLERY, 101, 110, 83, 105, 130,
+        profile(config, section, "crossroads", Grammar.SHADE, 94, 122, 76, 118, 125,
                 "MARKET,FREIGHT,ROWS,GARDENS,FARMS,CIVIC", "COMMERCIAL_CITY=170,MARKET_TOWN=165,LOGISTICS_DEPOT=160",
                 "MARKET=170,MIXED_USE=140,WAREHOUSE=150");
         profile(config, section, "insurgency", Grammar.REGIONAL, 90, 65, 118, 55, 145,
+                "GARDENS,FARMS,MARKET,WORKS,COMMON,ROWS", "FRONTIER_TOWN=190,FARM_TOWN=160,FORWARD_BASE=180,AIRFIELD=45",
+                "FARMHOUSE=155,WORKSHOP=155,TOWER_BLOCK=0");
+        profile(config, section, "qadir", Grammar.SHADE, 86, 68, 119, 48, 147,
                 "GARDENS,FARMS,MARKET,WORKS,COMMON,ROWS", "FRONTIER_TOWN=190,FARM_TOWN=160,FORWARD_BASE=180,AIRFIELD=45",
                 "FARMHOUSE=155,WORKSHOP=155,TOWER_BLOCK=0");
         profile(config, section, "free_company", Grammar.FRAME, 98, 84, 130, 90, 68,

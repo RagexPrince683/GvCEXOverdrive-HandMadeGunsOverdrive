@@ -99,7 +99,7 @@ public final class RenderCivilian extends RenderLiving {
             NpcTextures.Person person = NpcTextures.INSTANCE.resident((EntityCivilian)entity);
             clothes.outfit(person.look, isRiding, false, false, false, false, person.pig,
                     person.anatomy, person.flair, person.category == 3);
-            hair.style(person.hairCut, person.category == 3, true, person.look.head != 0 || person.pig, false, true,
+            hair.style(person.population == null ? person.hairCut : -1, person.category == 3, true, person.look.head != 0 || person.pig, false, true,
                     person.look.hoodDown);
             super.render(entity, time, stride, age, yaw, pitch, scale);
         }

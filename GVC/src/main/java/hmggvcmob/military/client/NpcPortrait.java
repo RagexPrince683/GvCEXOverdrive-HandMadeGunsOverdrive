@@ -28,26 +28,32 @@ final class NpcPortrait {
     private final int faceRow, hairRow, variation;
     private final boolean female, child;
     private final boolean civilianHair;
+    private final PopulationLook person;
 
     NpcPortrait(int category, int face, int details, boolean service, int flair) {
-        variation = flair & 15;
+        this(category, face, details, service, flair, null);
+    }
+
+    NpcPortrait(int category, int face, int details, boolean service, int flair, PopulationLook population) {
+        person = population;
+        variation = population == null ? flair & 15 : 0;
         female = (category & 1) != 0;
         child = category >= 2;
-        skin = SKIN[details >>> 3 & 7];
+        skin = person != null ? person.complexion : SKIN[details >>> 3 & 7];
         int hairShade = details >>> 6 & 7;
         int natural = HAIR[child && hairShade == 6 ? 4 : hairShade];
         int dye = flair >>> 4;
-        hair = dye == 0 ? natural : NpcClothing.tint(natural, dye == 1 ? 0x905772 : 0x526f8c, 9);
-        eye = EYES[details >>> 9 & 7];
+        hair = person != null ? person.hair : dye == 0 ? natural : NpcClothing.tint(natural, dye == 1 ? 0x905772 : 0x526f8c, 9);
+        eye = person != null ? person.eyes : EYES[details >>> 9 & 7];
         eyeWhite = NpcClothing.tint(skin, 0xdacdc1, brightness(skin) < 125 ? 10 : 8);
         eyeContrast = Math.max(0, brightness(eye) - brightness(skin) + 30);
-        beard = category == 0 ? details >>> 12 & 3 : 0;
+        beard = person != null ? 0 : category == 0 ? details >>> 12 & 3 : 0;
         int outfit = details >>> 14 & 3;
         accent = 0xff000000 | new int[]{0xb18b69, 0x798d86, 0xa87369, 0x84829a}[outfit];
         faceRow = (category * 8 + (category == 1 ? ADULT_FEMALE[face] : face)) * 16;
         int cut = haircut(category, details, service);
         hairRow = (category * 8 + cut) * 16;
-        civilianHair = category == 1 && !service;
+        civilianHair = person == null && category == 1 && !service;
     }
 
     static int flair(int category, boolean service, int context) {
@@ -114,6 +120,7 @@ final class NpcPortrait {
     }
 
     private int adultHair(BufferedImage atlas, int x, int y) {
+        if (person != null) return 0;
         if (variation < 6) {
             // A raised men's front edge at the corners read as horns in the front view.
             // Keep the full cap on the base UV, with raised strands confined to the interior.

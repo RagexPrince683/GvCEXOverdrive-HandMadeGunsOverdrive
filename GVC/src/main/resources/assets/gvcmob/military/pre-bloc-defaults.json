@@ -1,0 +1,263 @@
+{
+  "maritime": {
+    "name": "Maritime Defense Corps",
+    "description": "A federal port commonwealth whose Admiralty protects trade and extends its charter inland.",
+    "lore": "The Tideward Union began with insured ferries and shared shipyards. Its elected Admiralty inherited the fleet when inland districts walked out over the Enclosure Acts. The Corps still claims the right to escort charter traffic up contested rivers. British and Atlantic-inspired professional combined arms secure a salt-and-timber route with Boreal, while hired Company detachments enforce concessions.",
+    "doctrine": "Naval logistics and expeditionary combined arms",
+    "accentColor": 13680273,
+    "troopSkillWeights": [
+      12,
+      58,
+      21,
+      7,
+      2
+    ],
+    "biomes": [
+      "coast",
+      "plains"
+    ],
+    "secondaryBiomes": [
+      "forest",
+      "hills"
+    ],
+    "color": 6719406,
+    "secondaryColor": 2506592,
+    "architecture": "Brick quays, stepped towers and broad freight streets"
+  },
+  "northline": {
+    "name": "Northline Confederation",
+    "description": "A defensive confederation of alpine towns with a shared obligation to keep the passes open.",
+    "lore": "Valley delegates ratified the Pass Covenant after the Crown's toll garrisons withdrew. A town governs its own slopes and sends climbers, engineers and infantry to the common forts. Nordic and Central European stock supports a small professional force. The confederation guarantees Crossroads grain convoys and bars Boreal's rail police from the high valleys.",
+    "doctrine": "Alpine defence, engineers and convoy escorts",
+    "accentColor": 15460824,
+    "troopSkillWeights": [
+      12,
+      52,
+      24,
+      10,
+      2
+    ],
+    "biomes": [
+      "snow",
+      "hills"
+    ],
+    "secondaryBiomes": [
+      "taiga",
+      "forest"
+    ],
+    "color": 9547737,
+    "secondaryColor": 4281708,
+    "architecture": "Steep gabled clusters, stone galleries and switchbacks",
+    "allegianceDiscount": 10,
+    "price": 100
+  },
+  "dunewatch": {
+    "name": "Dunewatch",
+    "description": "A confederation of water trusts that seceded from the Crown's southern relay system.",
+    "lore": "The Cistern Secession began when Crown officers diverted emergency water to the relay guard. The new wardens recut the old stepped relay mast as a well mouth. Family trusts elect inspectors, licence caravans and ration water by covenant. Light utility columns and older armour protect the wells. Dunewatch trades with the Insurgency and Crossroads while denying the Crown's claim.",
+    "doctrine": "Caravan escorts and fortified well defence",
+    "accentColor": 15520151,
+    "troopSkillWeights": [
+      22,
+      56,
+      16,
+      5,
+      1
+    ],
+    "biomes": [
+      "desert",
+      "mesa",
+      "savanna"
+    ],
+    "secondaryBiomes": [
+      "plains",
+      "hills"
+    ],
+    "color": 13869158,
+    "secondaryColor": 7554350,
+    "architecture": "Deep sandstone courts, shaded arcades and cistern streets",
+    "allegianceDiscount": 10,
+    "price": 100,
+    "loot": [
+      "minecraft:paper",
+      "minecraft:bread"
+    ]
+  },
+  "crossroads": {
+    "name": "Crossroads Cooperative",
+    "description": "A river-market federation linking inland grain towns to tropical and island trading communes.",
+    "lore": "Grain stewards bought out the old ferrymen's tolls after the Flood Accord. Their charter spread through raised wetland markets and coastal islands where elected councils share levees, seed stores and pilot services. Local watches ride with freight, and much of the fleet is farm or civilian machinery. Its grain treaties link the high passes to Dunewatch's wells.",
+    "doctrine": "Civic watches, flood crews and freight escorts",
+    "accentColor": 15060644,
+    "troopSkillWeights": [
+      37,
+      49,
+      10,
+      3,
+      1
+    ],
+    "price": 95,
+    "biomes": [
+      "jungle",
+      "swamp",
+      "forest"
+    ],
+    "secondaryBiomes": [
+      "plains",
+      "coast",
+      "savanna"
+    ],
+    "recruitRequired": 0,
+    "camp": "contract",
+    "color": 8170142,
+    "secondaryColor": 3298124,
+    "architecture": "Raised market streets, flood courts and ventilated galleries",
+    "allegianceDiscount": 10,
+    "loot": [
+      "minecraft:bread",
+      "minecraft:wheat"
+    ]
+  },
+  "boreal": {
+    "name": "Boreal Directorate",
+    "description": "An industrial directorate that assigns labour and expands along the winter railway.",
+    "lore": "The northern works councils pooled their coal and grain during the Three Closed Winters. In the Rail Coup, the Railway Security Board made work permits and compulsory postings permanent. Eastern-style mechanized infantry and industrial engineers escort its survey trains into Northline valleys and former Crown timber concessions. The Directorate keeps its Maritime export treaty despite both disputes.",
+    "doctrine": "Railway security, mechanized infantry and artillery",
+    "accentColor": 11296854,
+    "troopSkillWeights": [
+      15,
+      52,
+      22,
+      9,
+      2
+    ],
+    "price": 100,
+    "biomes": [
+      "taiga",
+      "snow"
+    ],
+    "secondaryBiomes": [
+      "forest",
+      "hills"
+    ],
+    "color": 7702352,
+    "secondaryColor": 3818552,
+    "architecture": "Rail-side mills, slab courts and timber halls"
+  },
+  "orkhon": {
+    "name": "Orkhon Crown",
+    "description": "An expansionist steppe monarchy that governs conquered districts through imperial relay courts.",
+    "lore": "The Relay Empire grew out of elected rider councils. The Crown made the relay command hereditary when a succession war broke its southern well routes. It claims the breakaway Dunewatch stations, Boreal timber leases and the lower rivers now chartered by Maritime. Steppe institutions and East Asian court traditions frame professional mechanized guards, provincial surplus units and a modern Eastern arsenal.",
+    "doctrine": "Imperial mechanized guards and provincial garrisons",
+    "accentColor": 12887132,
+    "troopSkillWeights": [
+      25,
+      50,
+      15,
+      7,
+      3
+    ],
+    "biomes": [
+      "savanna",
+      "plains"
+    ],
+    "secondaryBiomes": [
+      "hills",
+      "mesa"
+    ],
+    "camp": "irregular",
+    "color": 10437437,
+    "secondaryColor": 3221287,
+    "architecture": "Walled axial courts, tiered roofs and terrace gates",
+    "allegianceDiscount": 10,
+    "price": 100
+  },
+  "insurgency": {
+    "name": "Insurgency",
+    "description": "A revolutionary federation of commons assemblies, defended by locally raised companies.",
+    "lore": "The Commons Rising began when the Tideward Union enclosed farmland and quarries to guarantee its port debts. Breakaway districts retained the Union's bridge mark, broken open to signify public passage. Assembly guides, reclaimed surplus and repair shops sustain mobile companies in old quarries and flooded valleys. Dunewatch gives the assemblies a market for salvage, while the Corps and Free Company still pursue their charter claims.",
+    "doctrine": "Decentralized mobile infantry and pass defence",
+    "accentColor": 14858629,
+    "troopSkillWeights": [
+      34,
+      44,
+      15,
+      6,
+      1
+    ],
+    "biomes": [
+      "hills",
+      "swamp"
+    ],
+    "secondaryBiomes": [
+      "forest",
+      "savanna",
+      "plains"
+    ],
+    "color": 12482139,
+    "secondaryColor": 5522999,
+    "architecture": "Stepped quarry terraces, canopy yards and reclaimed stores",
+    "allegianceDiscount": 10,
+    "price": 91
+  },
+  "free_company": {
+    "name": "Free Company",
+    "description": "A chartered military guild whose controlling shareholders govern depots and leased towns.",
+    "lore": "The Tideward Union spun its inland repair yards out to demobilized crews. The Free Company kept the Union's bridge device as a certificate of contract. Its chapters employ debt-bound labour and reserve security rights over cargo, roads and yards. Imported Western equipment sustains mobile reserves. The guild shares business with the Corps and the Crown and detains commons organizers on concession land.",
+    "doctrine": "Contract security and mobile reserve columns",
+    "accentColor": 14203506,
+    "troopSkillWeights": [
+      8,
+      53,
+      25,
+      10,
+      4
+    ],
+    "recruitRequired": 0,
+    "biomes": [
+      "plains",
+      "coast"
+    ],
+    "secondaryBiomes": [
+      "forest",
+      "hills"
+    ],
+    "color": 14203506,
+    "secondaryColor": 3160901,
+    "architecture": "Deep service bays, steel sheds and fenced freight courts",
+    "allegianceDiscount": 10,
+    "price": 112
+  },
+  "cinder_raiders": {
+    "name": "Cinder Raiders",
+    "description": "Nether pigman expeditionary companies operating forts and supply camps in the Overworld.",
+    "lore": "The Cinder Confederacy's bastions allot gold and furnace time by lineage marks stamped into gate plates. When Broken Gate prospectors found surface timber, cold water and workable metal, foundry captains chartered the expedition now called the Cinder Raiders. Pigman companies fortify portal routes, raid after dark, and rebuild captured Overworld equipment in their own workshops. Overworld states have no treaty or recruitment channel with them.",
+    "doctrine": "Night raids and fortified expeditionary columns",
+    "accentColor": 15895108,
+    "troopSkillWeights": [
+      38,
+      43,
+      13,
+      5,
+      1
+    ],
+    "biomes": [
+      "mesa",
+      "desert",
+      "hills"
+    ],
+    "secondaryBiomes": [
+      "taiga",
+      "snow",
+      "forest",
+      "plains",
+      "swamp",
+      "jungle",
+      "savanna",
+      "coast"
+    ],
+    "color": 10635061,
+    "secondaryColor": 3153698,
+    "architecture": "Nether-brick gatehouses, buttresses and iron gantries"
+  }
+}

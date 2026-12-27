@@ -1,7 +1,7 @@
 [
   {
     "id": "corps_nest_gunner",
-    "name": "Defense Corps Machine Gunner",
+    "name": "Royal Marine Machine Gunner",
     "faction": "maritime",
     "classification": "support",
     "behavior": "support",

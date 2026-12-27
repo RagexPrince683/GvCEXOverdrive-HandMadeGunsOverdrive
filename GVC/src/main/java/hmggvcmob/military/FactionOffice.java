@@ -19,8 +19,9 @@ import java.util.UUID;
 
 /** Server-side founding and management of profiles in the shared MilitaryRelations registry. */
 final class FactionOffice {
-    static final String[] EMBLEMS = {"independent", "defense", "insurgents", "company", "boreal", "northline", "orkhon", "dune", "cooperative"};
-    static final String[] UNIFORMS = {"free_company", "maritime", "insurgency", "boreal", "northline", "orkhon", "dunewatch"};
+    static final String[] EMBLEMS = {"independent", "defense", "insurgents", "company", "boreal", "northline", "orkhon", "dune", "cooperative", "maharlika", "qadir"};
+    static final String[] UNIFORMS = {"free_company", "maritime", "insurgency", "boreal", "northline", "orkhon", "dunewatch",
+            "crossroads", "maharlika", "qadir"};
     private static final Map<UUID, Confirmation> confirmations = new HashMap<>();
 
     private FactionOffice() {}
@@ -270,8 +271,9 @@ final class FactionOffice {
     }
 
     static void read(MilitaryEconomy economy, NBTTagCompound tag) {
-        economy.revisedDiplomacy = tag.getBoolean("RevisedDiplomacy");
-        MilitaryRelations.useWorldRelations(economy.revisedDiplomacy);
+        economy.diplomacyVersion = tag.hasKey("DiplomacyVersion", 3) ? tag.getInteger("DiplomacyVersion")
+                : tag.getBoolean("RevisedDiplomacy") ? 2 : 1;
+        MilitaryRelations.useWorldRelations(economy.diplomacyVersion);
         NBTTagList profiles = tag.getTagList("PlayerFactions", 10);
         for (int i = 0; i < profiles.tagCount(); i++) {
             NBTTagCompound row = profiles.getCompoundTagAt(i);
@@ -323,7 +325,8 @@ final class FactionOffice {
     }
 
     static void write(MilitaryEconomy economy, NBTTagCompound tag) {
-        tag.setBoolean("RevisedDiplomacy", economy.revisedDiplomacy);
+        tag.setBoolean("RevisedDiplomacy", economy.diplomacyVersion >= 2);
+        tag.setInteger("DiplomacyVersion", economy.diplomacyVersion);
         NBTTagList profiles = new NBTTagList();
         for (String id : MilitaryRelations.factions()) {
             if (!MilitaryRelations.dynamic(id)) continue;

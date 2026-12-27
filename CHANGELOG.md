@@ -1,5 +1,20 @@
 # Changelog
 
+2026-12-26 21:09 — Population, hair and headwear
+
+- Added synchronized founding-region portraits, civilian and service hair, occupational headgear and Cinder clan marks. Existing saves with original portraits retain the earlier selection.
+- Expanded native SkinKit review with population, headgear, deployment and prior-wardrobe controls, occupation tables and regional frequency reports.
+
+2026-12-26 19:36 — Regional clothing and occupational selection
+
+- Added district clothing pools, articulated panels, formal sleeves, hats and wraps, plus service details that respect saved equipment. New home contexts remember local infrastructure.
+- Extended the offline SkinKit catalog with job distributions, paired controls, garment details, poses and armour. Updated the faction architecture briefs and border guidance.
+
+2026-12-26 18:47 — Civilizations, homeland climates and campaigns
+
+- Recast the founding roster around two blocs, independent contracts and the Nether expedition. Added the island republic and valley front with their own sites, troops and merchants. Saved campaigns retain their founding diplomacy and player reputation.
+- Restricted procedural homelands, made enlistment affect enemy standing and differentiated military reserves, prices, training, uniforms, names, dialogue and heraldry. Added the SkinKit catalog adapter and founding matrix.
+
 2026-12-26 17:26 — Native architectural parts and compact street buildings
 
 - Register 65 architectural block IDs with shared finish slots, rotated models, chunk rendering, operative leaves and material recovery.

@@ -25,6 +25,9 @@ public final class MilitaryFieldManual {
                 page("orders", new ItemStack(Items.compass), ArmyCommandScreen.wheelKey(), ArmyCommandScreen.quickKey()),
                 page("formation", new ItemStack(Items.map)),
                 page("standing", new ItemStack(Items.paper)),
+                page("accord", new ItemStack(Items.compass)),
+                page("pact", new ItemStack(Items.iron_ingot)),
+                page("charters", new ItemStack(Items.paper)),
                 page("allegiance", new ItemStack(Items.emerald)),
                 page("capture", new ItemStack(Blocks.fence)),
                 page("campaign", new ItemStack(Items.gold_ingot)));

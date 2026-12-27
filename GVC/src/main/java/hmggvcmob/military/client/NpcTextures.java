@@ -26,15 +26,15 @@ import java.util.WeakHashMap;
 final class NpcTextures implements IResourceManagerReloadListener {
     static final NpcTextures INSTANCE = new NpcTextures();
     private static final int TEXTURE_LIMIT = 512;
-    private static final String[] MARITIME = {".2.", "222", ".2.", "121", "222"};
-    private static final String[] INSURGENCY = {".22", "22.", ".2.", "2.1", "..1"};
-    private static final String[] COMPANY = {"2.2", ".2.", "222", "121", ".1."};
-    private static final String[] COOPERATIVE = {".2.", "212", "121", "212", ".2."};
-    private static final String[] DUNE = {".2.", ".2.", "212", "111", "222"};
-    private static final String[] NORTH = {"2.2", "121", "212", ".2.", "222"};
-    private static final String[] BOARD = {"222", "212", "222", "1.1", "111"};
-    private static final String[] CROWN = {"2.2", "222", ".1.", "121", "222"};
-    private static final String[] CINDER = {"2.2", "212", "121", "222", "1.1"};
+    private static final String[] MARITIME = {"020", "222", "020", "121", "222"};
+    private static final String[] INSURGENCY = {"022", "210", "020", "202", "222"};
+    private static final String[] COMPANY = {"220", "022", "200", "122", "021"};
+    private static final String[] COOPERATIVE = {"020", "212", "202", "222", "202"};
+    private static final String[] DUNE = {"210", "222", "012", "020", "222"};
+    private static final String[] NORTH = {"202", "222", "101", "222", "202"};
+    private static final String[] BOARD = {"222", "101", "212", "212", "222"};
+    private static final String[] CROWN = {"020", "222", "121", "121", "020"};
+    private static final String[] CINDER = {"020", "210", "222", "121", "222"};
     private static final String[] CHARTER = {"222", "212", "212", "222", ".2."};
 
     private final Map<EntityLiving, Person> people = new WeakHashMap<>();
@@ -114,7 +114,7 @@ final class NpcTextures implements IResourceManagerReloadListener {
         BufferedImage sprite = new BufferedImage(NpcClothing.WIDTH, NpcClothing.HEIGHT, BufferedImage.TYPE_INT_ARGB);
         boolean child = person.category >= 2;
         NpcPortrait portrait = new NpcPortrait(person.category, person.face, person.details & ~7 | person.hairCut,
-                person.role >= 0, person.flair);
+                person.role >= 0, person.flair, person.population);
         int skin = person.pig ? CinderPortrait.hide(person.details) : portrait.skin;
         FieldAppearance.Face covering = FieldAppearance.face(person.look.field);
         String loweredMask = "field_" + covering.name().toLowerCase(java.util.Locale.ROOT);
@@ -125,9 +125,10 @@ final class NpcTextures implements IResourceManagerReloadListener {
         }
         if (person.pig) CinderPortrait.paint(sprite, person.category == 1, person.face, person.details);
         else if (NpcPortrait.valid(portraits)) portrait.paint(sprite, portraits, person.look.head == 2 || person.look.head == 3
-                || person.look.head == 7 || person.look.head == 8 || person.look.head == 9 || person.look.head == 10
+                || person.look.head == 7 || person.look.head == 8 || person.look.head == 9 || person.look.head >= 10
                 || covering == FieldAppearance.Face.BALACLAVA,
                 person.look.hoodDown && (!child || person.look.head == 0 && !person.look.pack));
+        if (person.population != null) person.population.paint(sprite, person.look, person.category);
         if (person.role >= 0) badge(sprite, person);
         if (person.category == 1 && !person.pig) NpcChest.texture(sprite);
         if (person.look.slim) NpcClothing.slimArms(sprite);
@@ -149,6 +150,10 @@ final class NpcTextures implements IResourceManagerReloadListener {
         }
     }
 
+    private static final String[] MAHARLIKA = {"202", "020", "022", "121", "222"};
+
+    private static final String[] QADIR = {"020", "222", "121", "222", "020"};
+
     private static void badge(BufferedImage image, Person person) {
         String[] symbol;
         switch (person.faction) {
@@ -161,6 +166,8 @@ final class NpcTextures implements IResourceManagerReloadListener {
             case "boreal": symbol = BOARD; break;
             case "orkhon": symbol = CROWN; break;
             case "cinder_raiders": symbol = CINDER; break;
+            case "maharlika": symbol = MAHARLIKA; break;
+            case "qadir": symbol = QADIR; break;
             default: symbol = CHARTER;
         }
         boolean dress = Wardrobe.serviceDress(person.role);
@@ -225,6 +232,7 @@ final class NpcTextures implements IResourceManagerReloadListener {
         final String faction, style, occupation, key;
         final Wardrobe.Look look;
         final boolean pig;
+        final PopulationLook population;
 
         Person(int context, int category, int face, int details, int role, int rank, int tint, String faction,
                String style, String occupation, Wardrobe.Look look, int selection) {
@@ -240,9 +248,12 @@ final class NpcTextures implements IResourceManagerReloadListener {
             this.occupation = occupation;
             this.look = look;
             this.selection = selection;
-            pig = "cinder_raiders".equals(style) || "cinder_raiders".equals(faction);
+            int birthplace = NpcAppearance.birthRegion(details);
+            population = birthplace > 0 && birthplace <= 12
+                    ? new PopulationLook(details, category, role, occupation, look) : null;
+            pig = population != null ? population.pig : "cinder_raiders".equals(style) || "cinder_raiders".equals(faction);
             anatomy = (details & 1) | ((category == 1 ? details >>> 2 & 1 : 1 ^ details >>> 2 & 1) << 1);
-            flair = pig ? 0 : NpcPortrait.flair(category, role >= 0, context);
+            flair = population != null ? population.flags(look) : pig ? 0 : NpcPortrait.flair(category, role >= 0, context);
             int originalCut = details & 7;
             hairCut = category == 3 && look.pack && (originalCut == 3 || originalCut == 4 || originalCut == 6)
                     ? 7 : originalCut;

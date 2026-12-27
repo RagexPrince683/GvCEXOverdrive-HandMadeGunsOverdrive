@@ -52,7 +52,7 @@ public final class AlignmentTitles {
     private static String prefix(String faction) {
         switch (faction) {
             case "maritime": case "insurgency": case "free_company": case "crossroads": case "dunewatch":
-            case "northline": case "boreal": case "orkhon": case "independent": return "gvc.alignment." + faction + ".";
+            case "northline": case "boreal": case "orkhon": case "maharlika": case "qadir": case "independent": return "gvc.alignment." + faction + ".";
             default: return "gvc.alignment.generic.";
         }
     }

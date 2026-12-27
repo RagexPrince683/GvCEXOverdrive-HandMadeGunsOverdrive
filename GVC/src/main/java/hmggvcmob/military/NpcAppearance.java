@@ -17,7 +17,42 @@ public final class NpcAppearance {
 
     private NpcAppearance() {}
 
-    public static int climate(int context) { return context & 15; }
+    // Saved wire IDs, independent of the campaign roster order. Zero is the original portrait.
+    public static final String PORTRAIT_TAG = "BirthPortrait";
+    public static final int PORTRAIT_MASK = 0x7fffff;
+
+    public static boolean outdoors(String job) {
+        return "farmer".equals(job) || "worker".equals(job) || "mechanic".equals(job);
+    }
+
+    public static int portrait(UUID identity, String homeland, boolean outdoor) {
+        int region;
+        switch (homeland == null ? "" : homeland) {
+            case "maritime": region = 1; break;
+            case "boreal": region = 2; break;
+            case "insurgency": region = 3; break;
+            case "orkhon": region = 4; break;
+            case "northline": region = 5; break;
+            case "free_company": region = 6; break;
+            case "crossroads": region = 7; break;
+            case "dunewatch": region = 8; break;
+            case "cinder_raiders": region = 9; break;
+            case "maharlika": region = 10; break;
+            case "qadir": region = 11; break;
+            default: region = 12;
+        }
+        return FactionUniforms.appearanceDetails(identity) | region << 16
+                | (identity.hashCode() & 3) << 20 | (outdoor ? 1 << 22 : 0);
+    }
+
+    public static int birthRegion(int details) { return details >>> 16 & 15; }
+
+
+    // Weather is 0..5. Bit 3 was clear in all existing WardrobeContext values.
+    private static final int AFFLUENT = 1 << 3;
+
+    public static int climate(int context) { return context & 7; }
+    public static boolean affluent(int context) { return (context & AFFLUENT) != 0; }
     public static int place(int context) { return context >>> 4 & 7; }
     public static boolean coast(int context) { return (context & COAST) != 0; }
     public static int region(int context) { return context >>> 8 & 127; }
@@ -34,7 +69,12 @@ public final class NpcAppearance {
         if (significance == SiteSignificance.PORT) layout = "PORT";
         if (significance == SiteSignificance.INDUSTRY) layout = "DEPOT";
         if (layout.isEmpty()) layout = post.archetype();
-        return at(world, post.flagPos[0], post.flagPos[1], post.flagPos[2], person, post.id, layout);
+        int context = at(world, post.flagPos[0], post.flagPos[1], post.flagPos[2], person, post.id, layout);
+        // A snapshot of local productive capacity, independent of the owner's balance,
+        // tax settings and temporary sieges. Clothing remains stable on deployment.
+        int infrastructure = Math.min(16, post.modularHousing) + Math.min(12, post.serviceRoles().size() * 2)
+                + Math.min(6, post.logisticalValue());
+        return infrastructure >= 16 ? context | AFFLUENT : context;
     }
 
     private static int at(World world, int x, int y, int z, UUID person, UUID settlement, String layout) {

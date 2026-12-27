@@ -259,6 +259,10 @@ public final class MilitaryVehicles {
         call(bridge.registerAttackListener, null, ATTACK_LISTENER);
         call(bridge.registerIncidentalCollision, null, INCIDENTAL_COLLISION);
         Settings settings = MilitarySites.read(directory, "ground-vehicles.json", Settings.class, new Settings(), true);
+        if (settings.factions != null) {
+            Settings expansion = MilitarySites.read(directory, "national-vehicles.json", Settings.class, new Settings(), true);
+            if (expansion.factions != null) expansion.factions.forEach(settings.factions::putIfAbsent);
+        }
         if (settings.camouflage != null) settings.camouflage.forEach((vehicle, skins) -> {
             if (vehicle != null && skins != null) camouflage.put(vehicle, skins);
         });

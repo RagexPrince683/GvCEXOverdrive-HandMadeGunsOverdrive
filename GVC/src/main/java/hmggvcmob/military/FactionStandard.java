@@ -51,7 +51,7 @@ public final class FactionStandard extends BlockContainer {
 
     static void recipes() {
         String[] factions = {"maritime", "boreal", "insurgency", "orkhon", "northline", "free_company",
-                "crossroads", "dunewatch", "cinder_raiders", "independent"};
+                "crossroads", "dunewatch", "cinder_raiders", "independent", "maharlika", "qadir"};
         int[] dyes = {4, 2, 3, 1, 12, 14, 6, 11, 0, 5};
         for (int i = 0; i < factions.length; i++) {
             for (int style = 0; style < STYLE.length; style++) {

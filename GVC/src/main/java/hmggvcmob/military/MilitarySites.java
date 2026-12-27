@@ -57,9 +57,10 @@ public final class MilitarySites implements IWorldGenerator {
         addDefinitions(read(directory, "supply-sites.json", Definition[].class, new Definition[0], true));
         addDefinitions(read(directory, "civilization-sites.json", Definition[].class, new Definition[0], true));
         Definition[] development = read(directory, "regional-development.json", Definition[].class, new Definition[0], true);
-        upgradeRegionalCapture(development);
+        upgradeRegionalDefaults(development);
         addDefinitions(development);
         addDefinitions(read(directory, "urban-sites.json", Definition[].class, new Definition[0], true));
+        addDefinitions(read(directory, "national-sites.json", Definition[].class, new Definition[0], true));
         overrides = read(directory, "regions.json", Overrides.class, new Overrides(), true);
         if (overrides.regions == null) overrides.regions = new RegionOverride[0];
         if (overrides.sites == null) overrides.sites = new FixedSite[0];
@@ -80,21 +81,27 @@ public final class MilitarySites implements IWorldGenerator {
                 DEFINITIONS.size(), overrides.regions.length, overrides.sites.length);
     }
 
-    private static void upgradeRegionalCapture(Definition[] configured) {
+    private static void upgradeRegionalDefaults(Definition[] configured) {
         // Old copied defaults disabled siege objectives on standing road watches and local works.
         // The versioned bundled entries identify the templates whose saved capture flags need updating.
         try (InputStream defaults = MilitarySites.class.getResourceAsStream("/assets/gvcmob/military/regional-development.json")) {
             if (defaults == null) return;
             Definition[] rules = new Gson().fromJson(new InputStreamReader(defaults, StandardCharsets.UTF_8), Definition[].class);
             for (Definition site : configured) {
-                if (site == null || site.captureVersion != 0) continue;
+                if (site == null) continue;
                 for (Definition rule : rules) {
-                    if (rule.captureVersion != 0 && rule.id.equals(site.id) && rule.layout.equals(site.layout)
-                            && rule.faction.equals(site.faction) && rule.classification == site.classification) {
+                    if (!rule.id.equals(site.id) || !rule.layout.equals(site.layout)
+                            || !rule.faction.equals(site.faction) || rule.classification != site.classification) continue;
+                    if (site.captureVersion == 0 && rule.captureVersion != 0) {
                         site.capture = rule.capture;
                         site.captureVersion = rule.captureVersion;
-                        break;
                     }
+                    // Migrate only exact copies of the former lowland market climate list.
+                    if ("crossroads".equals(site.faction)
+                            && Arrays.equals(site.biomes, new String[]{"plains", "forest", "coast", "swamp", "jungle", "hills"})) {
+                        site.biomes = rule.biomes;
+                    }
+                    break;
                 }
             }
         } catch (IOException | RuntimeException failure) {

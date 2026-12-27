@@ -86,6 +86,9 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         this.tenure = post == null ? 0 : post.tenure;
         this.territorialOwner = post == null ? null : post.owner;
         dataWatcher.updateObject(FACTION, definition.faction);
+        if (appearanceDetails() == 0) {
+            dataWatcher.updateObject(PORTRAIT, NpcAppearance.portrait(getUniqueID(), definition.faction, true));
+        }
         updateAppearance();
         setCustomNameTag(definition.name);
         getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(definition.health);
@@ -124,8 +127,8 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
     public int uniform() { return dataWatcher.getWatchableObjectInt(UNIFORM) & 255; }
     public int uniformColor() { return dataWatcher.getWatchableObjectInt(UNIFORM) >>> 8; }
     public int appearance() { return dataWatcher.getWatchableObjectByte(APPEARANCE) & 7; }
-    public int appearanceDetails() { return dataWatcher.getWatchableObjectInt(PORTRAIT) & 0xffff; }
-    public int appearanceRank() { return dataWatcher.getWatchableObjectInt(PORTRAIT) >>> 16 & 15; }
+    public int appearanceDetails() { return dataWatcher.getWatchableObjectInt(PORTRAIT) & NpcAppearance.PORTRAIT_MASK; }
+    public int appearanceRank() { return dataWatcher.getWatchableObjectInt(PORTRAIT) >>> 24 & 15; }
     public boolean femaleAppearance() { return (dataWatcher.getWatchableObjectByte(APPEARANCE) & 64) != 0; }
 
     public int uniformRole() {
@@ -151,7 +154,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         int cut = FactionUniforms.femaleAppearance(getUniqueID()) ? 64 : 0;
         dataWatcher.updateObject(APPEARANCE, (byte)(cut | role << 3 | Math.floorMod(getUniqueID().hashCode(), 8)));
         int rank = preset == null ? 0 : preset.rank;
-        dataWatcher.updateObject(PORTRAIT, FactionUniforms.appearanceDetails(getUniqueID()) | rank << 16);
+        dataWatcher.updateObject(PORTRAIT, appearanceDetails() | rank << 24);
     }
 
 
@@ -248,7 +251,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
                 : "veteran".equals(classification) ? 6 : 2;
         int cut = FactionUniforms.femaleAppearance(identity) ? 64 : 0;
         dataWatcher.updateObject(APPEARANCE, (byte)(cut | role << 3 | Math.floorMod(identity.hashCode(), 8)));
-        dataWatcher.updateObject(PORTRAIT, FactionUniforms.appearanceDetails(identity) | rank << 16);
+        dataWatcher.updateObject(PORTRAIT, NpcAppearance.portrait(identity, faction, true) | rank << 24);
         int color = MilitaryRelations.INDEPENDENT.equals(faction) ? TerritoryAtlas.powerColor(faction, null)
                 : MilitaryRelations.secondaryColor(faction);
         dataWatcher.updateObject(UNIFORM, color << 8);
@@ -633,6 +636,8 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         dataWatcher.updateObject(GROUND_OPERATOR, (byte)(groundVehicle != null && !groundPassenger ? 1 : 0));
         vehicleQualification = tag.getString("VehicleQualification");
         tenure = tag.getInteger("MilitaryTenure");
+        dataWatcher.updateObject(PORTRAIT, tag.hasKey(NpcAppearance.PORTRAIT_TAG)
+                ? tag.getInteger(NpcAppearance.PORTRAIT_TAG) : FactionUniforms.appearanceDetails(getUniqueID()));
         presetId = tag.getString("MilitaryPreset");
         preset = UnitPresets.get(presetId);
         String faction = tag.getString("MilitaryFaction");
@@ -680,6 +685,7 @@ public class EntityMilitaryUnit extends GVCEntityPMC implements NpcFirearmUser {
         }
         if (!vehicleQualification.isEmpty()) tag.setString("VehicleQualification", vehicleQualification);
         tag.setInteger("MilitaryTenure", tenure);
+        tag.setInteger(NpcAppearance.PORTRAIT_TAG, appearanceDetails());
         tag.setString("MilitaryPreset", presetId);
         tag.setString("MilitaryFaction", faction());
         tag.setBoolean("SecondaryActive", holdingSecondary);

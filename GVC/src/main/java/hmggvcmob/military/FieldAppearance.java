@@ -55,13 +55,15 @@ public final class FieldAppearance {
 
     private static final Map<String, Profile> PROFILES = new LinkedHashMap<>();
     static {
+        profile("qadir", Doctrine.IRREGULAR, 94, 14, 58, 18);
+        profile("maharlika", Doctrine.STANDARD, 8, 68, 9, 54);
         profile("maritime", Doctrine.STANDARD, 4, 48, 10, 42);
         profile("boreal", Doctrine.STANDARD, 3, 61, 14, 49);
         profile("orkhon", Doctrine.STANDARD, 11, 54, 11, 45);
         profile("northline", Doctrine.MODERATE, 27, 51, 17, 37);
         profile("dunewatch", Doctrine.MODERATE, 47, 36, 38, 27);
-        profile("crossroads", Doctrine.MODERATE, 59, 19, 11, 15);
-        profile("insurgency", Doctrine.IRREGULAR, 87, 28, 47, 25);
+        profile("crossroads", Doctrine.STANDARD, 6, 62, 16, 61);
+        profile("insurgency", Doctrine.STANDARD, 19, 53, 12, 31);
         profile("free_company", Doctrine.CONTRACTOR, 81, 40, 33, 55);
         profile("independent", Doctrine.MODERATE, 55, 30, 23, 32);
     }

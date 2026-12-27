@@ -369,7 +369,17 @@ final class MilitaryQuests {
         if (provider instanceof EntityMilitaryUnit && !MilitaryRelations.CINDER.equals(faction(provider))) {
             given = ((EntityMilitaryUnit)provider).femaleAppearance() ? WOMEN : MEN;
         }
-        return given[Math.floorMod(voice, given.length)] + " " + FAMILY[Math.floorMod(voice >>> 8, FAMILY.length)];
+        String id = faction(provider);
+        MilitaryRelations.Faction culture = MilitaryRelations.definition(id);
+        String[] family = FAMILY;
+        if (culture != null) {
+            if (given == MEN && culture.men.length > 0) given = culture.men;
+            if (given == WOMEN && culture.women.length > 0) given = culture.women;
+            if (culture.families.length > 0) family = culture.families;
+        }
+        String first = given[Math.floorMod(voice, given.length)];
+        String last = family[Math.floorMod(voice >>> 8, family.length)];
+        return "insurgency".equals(id) || "orkhon".equals(id) ? last + " " + first : first + " " + last;
     }
 
     static List<String> questEnemies(UUID player, String faction) {

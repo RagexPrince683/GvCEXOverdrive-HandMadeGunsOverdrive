@@ -22,6 +22,8 @@ final class NpcDialogue {
 
     static void load(Path directory) {
         settings = MilitarySites.read(directory, "dialogue.json", Settings.class, new Settings(), true);
+        Settings voices = MilitarySites.read(directory, "national-dialogue.json", Settings.class, new Settings(), true);
+        if (settings.pools != null && voices.pools != null) voices.pools.forEach(settings.pools::putIfAbsent);
         settings.talkCooldownTicks = MathHelper.clamp_int(settings.talkCooldownTicks, 20, 1200);
         clear();
     }
@@ -55,7 +57,9 @@ final class NpcDialogue {
         String climate = MilitarySites.biome(npc.worldObj, x, z);
         String layout = home == null ? "wilderness" : CivilianPopulation.layout(home).toLowerCase(java.util.Locale.ROOT);
         String controller = home == null ? faction : home.faction();
-        String opposing = MilitaryRelations.opponents(faction).stream().findFirst().orElse("");
+        List<String> enemies = MilitaryRelations.opponents(faction);
+        String opposing = !faction.equals(controller) && MilitaryRelations.atWar(faction, controller) ? controller
+                : enemies.isEmpty() ? "" : enemies.get(npc.worldObj.rand.nextInt(enemies.size()));
         boolean conflict = home != null && home.attacked || npc instanceof EntityMilitaryUnit
                 && ((EntityMilitaryUnit)npc).getAttackTarget() != null || npc instanceof EntityCivilian && ((EntityCivilian)npc).inDanger();
 

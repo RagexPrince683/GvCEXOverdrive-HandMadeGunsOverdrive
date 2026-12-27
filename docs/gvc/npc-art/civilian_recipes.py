@@ -3,6 +3,26 @@
 # Fixed cuts use the climate and real occupation rather than a global uniform.
 # Pool keys are activity (optional), age/profile, and climate.
 CIVILIAN = {
+    "maharlika": {
+        "adults.temperate": "pina_festival polo_chinos harbor_stripes city_denim",
+        "adults.tropical": "pina_festival island_print terrace_linen garden_overshirt ferry_bib",
+        "women.tropical": "island_sash boatneck_dress terrace_linen bright_sundress island_print",
+        "waterfront.adults.tropical": "ferry_bib levee_slicker deck_linen",
+        "farmer.adults.tropical": "terrace_linen farm_linen farm_hand",
+        "shopkeeper.adults.tropical": "pina_festival island_sash coop_market",
+        "professional.adults.tropical": "pina_festival polo_chinos",
+        "children.tropical": "kids_river kids_sports kids_farm",
+    },
+    "qadir": {
+        "adults.arid": "wadi_day cistern_shirt dye_vendor dune_button-down light_market",
+        "women.arid": "wadi_day well_wrap long_market_skirt robe_dress",
+        "adults.mountain": "trail_thermal trail_wool winter_coat",
+        "adults.temperate": "wadi_day city_denim cistern_shirt",
+        "market.adults.arid": "wadi_day dye_vendor dune_market_apron",
+        "farmer.adults.arid": "wadi_day farm_linen farm_hand",
+        "mechanic.adults.arid": "pump_mechanic mechanic works_vest",
+        "children.arid": "kids_well kids_farm kids_short",
+    },
     "maritime": {
         "adults.temperate": "city_denim harbor_stripes polo_chinos weekend_hoodie denim_jacket city_leather harbor_rollneck button_down deck_casual",
         "women.temperate": "city_denim harbor_stripes town_cardigan city_leather denim_dress harbor_rollneck harbor_skirt boatneck_dress polo_chinos weekend_hoodie",
@@ -71,6 +91,8 @@ CIVILIAN = {
         "children.cold": "kids_wool_jacket kids_hiker kids_rail_parka kids_knit",
     },
     "dunewatch": {
+        "mechanic.adults.arid": "pit_shift works_vest mechanic",
+        "works.adults.arid": "pit_shift works_vest",
         "adults.temperate": "cistern_house tunic_chinos vented_cloth linen_now garden_overshirt cistern_shirt dune_button-down",
         "women.temperate": "cistern_house vented_cloth linen_now garden_overshirt cistern_shirt robe_dress long_market_skirt",
         "adults.arid": "cistern_house well_wrap cistern_shirt vented_cloth linen_now dye_vendor desert_robe light_market",
@@ -86,6 +108,10 @@ CIVILIAN = {
         "girls.arid": "kids_well kids_short kids_sash_dress kids_bibs",
     },
     "crossroads": {
+        "professional.adults.arid": "diwan_coat dune_button-down formal_coat",
+        "shopkeeper.adults.arid": "diwan_coat dye_vendor dune_market_apron",
+        "women.arid": "well_wrap robe_dress long_market_skirt",
+        "market.adults.arid": "dye_vendor diwan_coat dune_market_apron",
         "adults.temperate": "island_print garden_overshirt farm_hand terrace_linen harbor_stripes city_denim polo_chinos coop_coverall coop_market",
         "women.temperate": "island_print garden_overshirt farm_hand terrace_linen bright_sundress river_skirt city_denim blouse_skirt coop_market",
         "adults.tropical": "island_print terrace_linen farm_hand levee_slicker coast_tank garden_overshirt light_sports breezy_linen colorful_shorts",
@@ -103,6 +129,9 @@ CIVILIAN = {
         "girls.tropical": "kids_river kids_short kids_farm kids_summer_dress",
     },
     "insurgency": {
+        "professional.adults.tropical": "cadre_daily polo_chinos",
+        "professional.adults.temperate": "cadre_daily city_denim",
+        "farm.adults.tropical": "cadre_daily farm_linen terrace_linen",
         "adults.temperate": "commons_tee flannel_denim city_leather woods_worker wool_knit work_jacket quarry_bib farm_bibs denim_jacket weekend_hoodie",
         "women.temperate": "commons_tee flannel_denim city_leather woods_worker quarry_bib denim_dress woods_skirt town_cardigan garden_dress",
         "adults.mountain": "woods_worker commons_hood rail_sweater_cold old_sheepskin trail_wool",
@@ -281,9 +310,45 @@ def add_civilian_recipes(outfit, pool, definitions, tiles):
         outfit(name, parts, hem=int(hem), flags=flags, head=head, extras=accessories, palette=palette)
         if "boot" in flags:
             definitions[name]["footwear"] = next(piece for piece in parts.split() if piece.endswith("boots"))
+    outfit("tide_office", "ports_clerk dress_trousers service_shoes", extras="watch glasses")
+    outfit("customs_survey", "pass_surveyor chinos work_boots", flags="boot", extras="watch")
+    outfit("union_shift", "union_rigger coverall_pants work_boots", flags="boot", extras="gloves cap")
+    outfit("clinic_visit", "wadi_medic chinos trainers", palette="medical")
+    outfit("souk_trader", "gulf_merchant loose_trousers sandals", extras="watch")
+    for code, climates, job, cuts in (
+            ("maritime", "temperate", "professional", "tide_office wool_suit button_down"),
+            ("northline", "mountain temperate", "professional", "customs_survey formal_coat"),
+            ("boreal", "temperate mountain", "worker", "rail_coveralls union_shift rail_welder"),
+            ("dunewatch", "arid", "worker", "pit_shift union_shift"),
+            ("maharlika", "tropical temperate", "worker", "ferry_bib levee_slicker coop_coverall"),
+            ("insurgency", "tropical temperate", "farmer", "cadre_daily farm_linen farm_hand"),
+            ("orkhon", "temperate", "professional", "relay_city_coat relay_day_wrap"),
+            ("free_company", "temperate", "professional", "chapter_shell depot_dispatch button_down"),
+            ("qadir", "arid", "worker", "pump_mechanic wadi_day"),
+            ("crossroads", "arid", "shopkeeper", "souk_trader diwan_coat dye_vendor"),
+            ("crossroads", "arid", "farmer", "well_work_tunic farm_linen"),
+            ("crossroads", "arid", "mechanic", "pump_mechanic mechanic"),
+    ):
+        for climate in climates.split():
+            CIVILIAN[code][job + ".adults." + climate] = cuts
+    outfit("pina_festival", "pina_shirt chinos service_shoes", extras="watch")
+    outfit("island_sash", "island_blouse light_linen sandals", extras="earrings")
+    outfit("ferry_bib", "tee cargo island_lifevest deck_shoes")
+    outfit("wadi_day", "wadi_tunic loose_trousers sandals")
+    outfit("pump_mechanic", "wadi_tunic cargo work_boots", flags="boot", extras="gloves")
+    outfit("diwan_coat", "oasis_caftan loose_trousers sandals", hem=4, extras="watch")
+    outfit("pit_shift", "mine_drill cargo work_boots", flags="boot", extras="cap gloves")
+    outfit("cadre_daily", "cadre_shirt chinos service_shoes")
     for existing, tailored in MEN.items():
         assert existing in definitions and tailored in definitions
         definitions[existing]["mens"] = tailored
+    # Merchants in the two coastal climates wear the same ceremonial shirt with different bottoms.
+    CIVILIAN["maharlika"]["shopkeeper.adults.temperate"] = "pina_festival dock_knit"
+    CIVILIAN["maharlika"]["farmer.adults.temperate"] = "farm_linen farm_hand terrace_linen"
+    CIVILIAN["qadir"]["shopkeeper.adults.arid"] = "wadi_day dye_vendor souk_trader"
+    CIVILIAN["crossroads"]["adults.arid"] = "diwan_coat well_work_tunic cistern_shirt souk_trader dye_vendor"
+    CIVILIAN["crossroads"]["worker.adults.arid"] = "works_vest union_shift mechanic"
+    CIVILIAN["crossroads"]["adults.temperate"] = "cistern_shirt market_camp dye_vendor button_down"
     for faction, pools in CIVILIAN.items():
         for key, directions in pools.items():
             pool("culture." + faction + "." + key, directions)

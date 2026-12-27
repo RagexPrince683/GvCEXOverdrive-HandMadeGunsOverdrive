@@ -194,116 +194,266 @@
     "field_gaiter_low": 191,
     "field_respirator_low": 192,
     "field_dust_wrap_low": 193,
-    "marine_patrol": 194,
-    "deck_jacket": 195,
-    "storm_shell": 196,
-    "bridge_coat": 197,
-    "bridge_overcoat": 198,
-    "marine_parka": 199,
-    "naval_coverall": 200,
-    "rail_jacket": 201,
-    "rail_sentry": 202,
-    "board_greatcoat": 203,
-    "rail_summer": 204,
-    "board_officer": 205,
-    "rail_coverall": 206,
-    "relay_jacket": 207,
-    "saddle_coat": 208,
-    "relay_summer": 209,
-    "crown_wrap": 210,
-    "banner_coat": 211,
-    "banner_winter": 212,
-    "tanker_wrap": 213,
-    "trail_shell": 214,
-    "pass_vest": 215,
-    "flannel": 216,
-    "pass_parka": 217,
-    "quilted_jacket": 218,
-    "covenant_jacket": 219,
-    "cistern_tunic": 220,
-    "dust_shirt": 221,
-    "vented_overcoat": 222,
-    "sash_shirt": 223,
-    "caravan_coat": 224,
-    "warden_officer": 225,
-    "well_coverall": 226,
-    "striped_overalls": 227,
-    "ferry_slicker": 228,
-    "blockprint": 229,
-    "harvest_overshirt": 230,
-    "sleeveless": 231,
-    "steward_jacket": 232,
-    "mill_jacket": 233,
-    "leather_work": 234,
-    "wool_hood": 235,
-    "range_shirt": 236,
-    "depot_bomber": 237,
-    "garage_suit": 238,
-    "chapter_blazer": 239,
-    "smelter_apron": 240,
-    "slag_coat": 241,
-    "forge_waistcoat": 242,
-    "ash_parka": 243,
-    "captain_coat": 244,
-    "smelter_coverall": 245,
-    "harbor_knit": 246,
-    "duffel_coat": 247,
-    "sheepskin": 248,
-    "foundry_apron": 249,
-    "board_clerk": 250,
-    "day_wrap": 251,
-    "rider_shirt": 252,
-    "collar_shirt": 253,
-    "court_coat": 254,
-    "lodge_knit": 255,
-    "board_overshirt": 256,
-    "button_camp": 257,
-    "print_camp": 258,
-    "linen_collar": 259,
-    "cistern_trade_shirt": 260,
-    "deck_trousers": 261,
-    "board_trousers": 262,
-    "insulated_trousers": 263,
-    "riding_trousers": 264,
-    "light_linen": 265,
-    "loose_trousers": 266,
-    "trail_trousers": 267,
-    "brush_trousers": 268,
-    "tanker_trousers": 269,
-    "patched_canvas": 270,
-    "dock_cargo": 271,
-    "armored_trousers": 272,
-    "foundry_trousers": 273,
-    "ribbed_tank": 274,
-    "board_shorts": 275,
-    "tailored_shorts": 276,
-    "knee_cargos": 277,
-    "beach_sandals": 278,
-    "canvas_sneakers": 279,
-    "deck_shoes": 280,
-    "service_shoes": 281,
-    "light_boots": 282,
-    "desert_boots": 283,
-    "patrol_boots": 284,
-    "mountain_boots": 285,
-    "commercial_boots": 286,
-    "levee_boots": 287,
-    "tall_service_boots": 288,
-    "winter_patrol_boots": 289,
-    "forge_boots": 290,
-    "repairs_boots": 291,
-    "panel_skirt": 292,
-    "woven_skirt": 293,
-    "pleated_wool": 294,
-    "boat_dress": 295,
-    "sun_pleats": 296,
-    "garden_day": 297,
-    "robe_day": 298,
-    "field_naval_cap": 299,
-    "field_fur_cap": 300,
-    "field_visor_helmet": 301,
-    "field_headband": 302,
-    "field_bill": 303
+    "ports_clerk": 194,
+    "pass_surveyor": 195,
+    "union_rigger": 196,
+    "wadi_medic": 197,
+    "gulf_merchant": 198,
+    "pina_shirt": 199,
+    "island_blouse": 200,
+    "wadi_tunic": 201,
+    "oasis_caftan": 202,
+    "mine_drill": 203,
+    "cadre_shirt": 204,
+    "island_lifevest": 205,
+    "marine_patrol": 206,
+    "deck_jacket": 207,
+    "storm_shell": 208,
+    "bridge_coat": 209,
+    "bridge_overcoat": 210,
+    "marine_parka": 211,
+    "naval_coverall": 212,
+    "rail_jacket": 213,
+    "rail_sentry": 214,
+    "board_greatcoat": 215,
+    "rail_summer": 216,
+    "board_officer": 217,
+    "rail_coverall": 218,
+    "relay_jacket": 219,
+    "saddle_coat": 220,
+    "relay_summer": 221,
+    "crown_wrap": 222,
+    "banner_coat": 223,
+    "banner_winter": 224,
+    "tanker_wrap": 225,
+    "trail_shell": 226,
+    "pass_vest": 227,
+    "flannel": 228,
+    "pass_parka": 229,
+    "quilted_jacket": 230,
+    "covenant_jacket": 231,
+    "cistern_tunic": 232,
+    "dust_shirt": 233,
+    "vented_overcoat": 234,
+    "sash_shirt": 235,
+    "caravan_coat": 236,
+    "warden_officer": 237,
+    "well_coverall": 238,
+    "striped_overalls": 239,
+    "ferry_slicker": 240,
+    "blockprint": 241,
+    "harvest_overshirt": 242,
+    "sleeveless": 243,
+    "steward_jacket": 244,
+    "mill_jacket": 245,
+    "leather_work": 246,
+    "wool_hood": 247,
+    "range_shirt": 248,
+    "depot_bomber": 249,
+    "garage_suit": 250,
+    "chapter_blazer": 251,
+    "smelter_apron": 252,
+    "slag_coat": 253,
+    "forge_waistcoat": 254,
+    "ash_parka": 255,
+    "captain_coat": 256,
+    "smelter_coverall": 257,
+    "harbor_knit": 258,
+    "duffel_coat": 259,
+    "sheepskin": 260,
+    "foundry_apron": 261,
+    "board_clerk": 262,
+    "day_wrap": 263,
+    "rider_shirt": 264,
+    "collar_shirt": 265,
+    "court_coat": 266,
+    "lodge_knit": 267,
+    "board_overshirt": 268,
+    "button_camp": 269,
+    "print_camp": 270,
+    "linen_collar": 271,
+    "cistern_trade_shirt": 272,
+    "deck_trousers": 273,
+    "board_trousers": 274,
+    "insulated_trousers": 275,
+    "riding_trousers": 276,
+    "light_linen": 277,
+    "loose_trousers": 278,
+    "trail_trousers": 279,
+    "brush_trousers": 280,
+    "tanker_trousers": 281,
+    "patched_canvas": 282,
+    "dock_cargo": 283,
+    "armored_trousers": 284,
+    "foundry_trousers": 285,
+    "ribbed_tank": 286,
+    "board_shorts": 287,
+    "tailored_shorts": 288,
+    "knee_cargos": 289,
+    "beach_sandals": 290,
+    "canvas_sneakers": 291,
+    "deck_shoes": 292,
+    "service_shoes": 293,
+    "light_boots": 294,
+    "desert_boots": 295,
+    "patrol_boots": 296,
+    "mountain_boots": 297,
+    "commercial_boots": 298,
+    "levee_boots": 299,
+    "tall_service_boots": 300,
+    "winter_patrol_boots": 301,
+    "forge_boots": 302,
+    "repairs_boots": 303,
+    "panel_skirt": 304,
+    "woven_skirt": 305,
+    "pleated_wool": 306,
+    "boat_dress": 307,
+    "sun_pleats": 308,
+    "garden_day": 309,
+    "robe_day": 310,
+    "field_naval_cap": 311,
+    "field_fur_cap": 312,
+    "field_visor_helmet": 313,
+    "field_headband": 314,
+    "field_bill": 315,
+    "reef_field": 316,
+    "reef_light": 317,
+    "reef_winter": 318,
+    "reef_service": 319,
+    "reef_crew": 320,
+    "reef_kit": 321,
+    "wadi_field": 322,
+    "wadi_light": 323,
+    "wadi_winter": 324,
+    "wadi_service": 325,
+    "wadi_crew": 326,
+    "wadi_kit": 327,
+    "court_field": 328,
+    "court_light": 329,
+    "court_winter": 330,
+    "court_service": 331,
+    "court_crew": 332,
+    "court_kit": 333,
+    "paddy_field": 334,
+    "paddy_light": 335,
+    "paddy_winter": 336,
+    "paddy_service": 337,
+    "paddy_crew": 338,
+    "paddy_kit": 339,
+    "clinic_maharlika": 340,
+    "clinic_qadir": 341,
+    "clinic_maritime": 342,
+    "clinic_insurgency": 343,
+    "clinic_free_company": 344,
+    "clinic_crossroads": 345,
+    "clinic_dunewatch": 346,
+    "clinic_northline": 347,
+    "clinic_boreal": 348,
+    "clinic_orkhon": 349,
+    "clinic_cinder_raiders": 350,
+    "crown_check_vest": 351,
+    "crown_thobe": 352,
+    "cut_port_dispatch": 353,
+    "cut_school_coat": 354,
+    "cut_terrace_jumper": 355,
+    "cut_bay_bolero": 356,
+    "cut_quay_short": 357,
+    "cut_canal_zip": 358,
+    "cut_palm_jacket": 359,
+    "cut_relay_office": 360,
+    "cut_rail_apron": 361,
+    "cut_pit_rigger": 362,
+    "cut_storeman": 363,
+    "cut_canal_wrap": 364,
+    "cut_grain_merchant": 365,
+    "cut_valley_jacket": 366,
+    "cut_industrial_smock": 367,
+    "cut_convoy_harness": 368,
+    "cut_winter_shift": 369,
+    "cut_barong": 370,
+    "cut_dock_barong": 371,
+    "cut_camisa_saya": 372,
+    "cut_butterfly_terno": 373,
+    "cut_tapis": 374,
+    "cut_mestiza": 375,
+    "cut_market_panuelo": 376,
+    "cut_sail_dress": 377,
+    "cut_floral_shift": 378,
+    "cut_boardwalk": 379,
+    "cut_alley_parka": 380,
+    "cut_harbour_suit": 381,
+    "cut_linen_blazer": 382,
+    "cut_island_house": 383,
+    "cut_rice_crew": 384,
+    "cut_boatwright": 385,
+    "cut_quay_vendor": 386,
+    "cut_boatman": 387,
+    "cut_provincial_deel": 388,
+    "cut_relay_deel": 389,
+    "cut_kimonos": 390,
+    "cut_hakama": 391,
+    "cut_haori": 392,
+    "cut_festival_yukata": 393,
+    "cut_relay_shearling": 394,
+    "cut_stablehand": 395,
+    "cut_rice_smock": 396,
+    "cut_ao_dai": 397,
+    "cut_metro_ao": 398,
+    "cut_ao_ba_ba": 399,
+    "cut_rice_straw": 400,
+    "cut_canal_tunic": 401,
+    "cut_cadre_suit": 402,
+    "cut_tricycle_jacket": 403,
+    "cut_co_op": 404,
+    "cut_wadi_thawb": 405,
+    "cut_wadi_tatreez": 406,
+    "cut_loose_sirwal": 407,
+    "cut_pump_hand": 408,
+    "cut_fig_harvest": 409,
+    "cut_council_robe": 410,
+    "cut_woven_veil": 411,
+    "cut_check_vest": 412,
+    "cut_wadi_coat": 413,
+    "cut_wadi_shop": 414,
+    "cut_wadi_student": 415,
+    "cut_thobe": 416,
+    "cut_summer_thobe": 417,
+    "cut_bisht": 418,
+    "cut_diwan_abaya": 419,
+    "cut_pearl_abaya": 420,
+    "cut_souq": 421,
+    "cut_fuel_agent": 422,
+    "cut_pearl_blazer": 423,
+    "cut_pearl_tailoring": 424,
+    "cut_well_keeper": 425,
+    "cut_harbour_duffel": 426,
+    "cut_channel_smock": 427,
+    "cut_naval_knit": 428,
+    "cut_press_operator": 429,
+    "cut_pioneer_coat": 430,
+    "cut_linen_chore": 431,
+    "cut_lease_rider": 432,
+    "cut_drill_shirt": 433,
+    "cut_range_jacket": 434,
+    "cut_guild_loden": 435,
+    "cut_pass_vest": 436,
+    "cut_ridge_shell": 437,
+    "cut_courier_shell": 438,
+    "cut_contract_office": 439,
+    "cut_depot_polo": 440,
+    "cut_reef_marine": 441,
+    "cut_reef_dress": 442,
+    "cut_banner_deel": 443,
+    "cut_palace_wrap": 444,
+    "cut_cooperative_drill": 445,
+    "cut_guard_tunic": 446,
+    "cut_brigade_smock": 447,
+    "cut_rail_tabs": 448,
+    "cut_pass_sapper": 449,
+    "cut_range_section": 450,
+    "cut_fleet_blues": 451,
+    "cut_contract_rig": 452,
+    "cut_furnace_apron": 453
   },
   "outfits": {
     "city_denim": {
@@ -2911,6 +3061,1117 @@
       "hem": 4,
       "head": 3,
       "flags": ""
+    },
+    "tide_office": {
+      "parts": [
+        "ports_clerk",
+        "dress_trousers",
+        "service_shoes"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "accessories": [
+        "watch",
+        "glasses"
+      ]
+    },
+    "customs_survey": {
+      "parts": [
+        "pass_surveyor",
+        "chinos",
+        "work_boots"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "boot",
+      "accessories": [
+        "watch"
+      ]
+    },
+    "union_shift": {
+      "parts": [
+        "union_rigger",
+        "coverall_pants",
+        "work_boots"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "boot",
+      "accessories": [
+        "gloves",
+        "cap"
+      ]
+    },
+    "clinic_visit": {
+      "parts": [
+        "wadi_medic",
+        "chinos",
+        "trainers"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "medical"
+    },
+    "souk_trader": {
+      "parts": [
+        "gulf_merchant",
+        "loose_trousers",
+        "sandals"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "accessories": [
+        "watch"
+      ]
+    },
+    "pina_festival": {
+      "parts": [
+        "pina_shirt",
+        "chinos",
+        "service_shoes"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "accessories": [
+        "watch"
+      ]
+    },
+    "island_sash": {
+      "parts": [
+        "island_blouse",
+        "light_linen",
+        "sandals"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "accessories": [
+        "earrings"
+      ]
+    },
+    "ferry_bib": {
+      "parts": [
+        "tee",
+        "cargo",
+        "island_lifevest",
+        "deck_shoes"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "wadi_day": {
+      "parts": [
+        "wadi_tunic",
+        "loose_trousers",
+        "sandals"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "pump_mechanic": {
+      "parts": [
+        "wadi_tunic",
+        "cargo",
+        "work_boots"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "boot",
+      "accessories": [
+        "gloves"
+      ]
+    },
+    "diwan_coat": {
+      "parts": [
+        "oasis_caftan",
+        "loose_trousers",
+        "sandals"
+      ],
+      "hem": 4,
+      "head": 0,
+      "flags": "",
+      "accessories": [
+        "watch"
+      ]
+    },
+    "pit_shift": {
+      "parts": [
+        "mine_drill",
+        "cargo",
+        "work_boots"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "boot",
+      "accessories": [
+        "cap",
+        "gloves"
+      ]
+    },
+    "cadre_daily": {
+      "parts": [
+        "cadre_shirt",
+        "chinos",
+        "service_shoes"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "local_port_dispatch": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_port_dispatch"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "local_school_coat": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_school_coat"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "local_quay_short": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_quay_short"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "local_terrace_jumper": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_terrace_jumper"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "local_bay_bolero": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_bay_bolero"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "local_palm_jacket": {
+      "parts": [
+        "chinos",
+        "work_boots",
+        "cut_palm_jacket"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "boot",
+      "footwear": "work_boots"
+    },
+    "local_relay_office": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_relay_office"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "local_press_operator": {
+      "parts": [
+        "cargo",
+        "work_boots",
+        "cut_press_operator"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "boot",
+      "palette": "souk",
+      "footwear": "work_boots"
+    },
+    "local_canal_zip": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_canal_zip"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "local_grain_merchant": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_grain_merchant"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "local_canal_wrap": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_canal_wrap"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "local_tricycle_jacket": {
+      "parts": [
+        "jeans",
+        "trainers",
+        "cut_tricycle_jacket"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "rice"
+    },
+    "local_valley_jacket": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_valley_jacket"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "local_storeman": {
+      "parts": [
+        "chinos",
+        "work_boots",
+        "cut_storeman"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "boot",
+      "footwear": "work_boots"
+    },
+    "local_wadi_shop": {
+      "parts": [
+        "chinos",
+        "sandals",
+        "cut_wadi_shop"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "wadis"
+    },
+    "local_industrial_smock": {
+      "parts": [
+        "chinos",
+        "work_boots",
+        "cut_industrial_smock"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "boot",
+      "footwear": "work_boots"
+    },
+    "local_well_keeper": {
+      "parts": [
+        "chinos",
+        "sandals",
+        "cut_well_keeper"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "",
+      "palette": "souk"
+    },
+    "local_fuel_agent": {
+      "parts": [
+        "dress_trousers",
+        "service_shoes",
+        "cut_fuel_agent"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "",
+      "palette": "souk"
+    },
+    "local_souq": {
+      "parts": [
+        "loose_trousers",
+        "sandals",
+        "cut_souq"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "",
+      "palette": "souk"
+    },
+    "local_winter_shift": {
+      "parts": [
+        "insulated_trousers",
+        "winter_patrol_boots",
+        "cut_winter_shift"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "boot",
+      "footwear": "winter_patrol_boots"
+    },
+    "local_relay_shearling": {
+      "parts": [
+        "insulated_trousers",
+        "winter_patrol_boots",
+        "cut_relay_shearling"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "boot",
+      "palette": "lacquer",
+      "footwear": "winter_patrol_boots"
+    },
+    "local_boardwalk": {
+      "parts": [
+        "tailored_shorts",
+        "trainers",
+        "cut_boardwalk"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "strait"
+    },
+    "local_alley_parka": {
+      "parts": [
+        "jeans",
+        "trainers",
+        "cut_alley_parka"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "lacquer"
+    },
+    "local_sail_dress": {
+      "parts": [
+        "chinos",
+        "trainers",
+        "cut_sail_dress"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "strait"
+    },
+    "local_floral_shift": {
+      "parts": [
+        "chinos",
+        "trainers",
+        "cut_floral_shift"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "strait"
+    },
+    "local_dock_barong": {
+      "parts": [
+        "chinos",
+        "sandals",
+        "cut_dock_barong"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "pina"
+    },
+    "local_linen_blazer": {
+      "parts": [
+        "chinos",
+        "sandals",
+        "cut_linen_blazer"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "strait"
+    },
+    "local_island_house": {
+      "parts": [
+        "chinos",
+        "sandals",
+        "cut_island_house"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "strait"
+    },
+    "local_camisa_saya": {
+      "parts": [
+        "chinos",
+        "sandals",
+        "cut_camisa_saya"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "festival"
+    },
+    "local_boatman": {
+      "parts": [
+        "tailored_shorts",
+        "work_boots",
+        "cut_boatman"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "boot",
+      "palette": "strait",
+      "footwear": "work_boots"
+    },
+    "local_tapis": {
+      "parts": [
+        "chinos",
+        "sandals",
+        "cut_tapis"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "strait"
+    },
+    "local_harbour_suit": {
+      "parts": [
+        "dress_trousers",
+        "service_shoes",
+        "cut_harbour_suit"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "lacquer"
+    },
+    "local_barong": {
+      "parts": [
+        "chinos",
+        "sandals",
+        "cut_barong"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "pina"
+    },
+    "local_quay_vendor": {
+      "parts": [
+        "chinos",
+        "sandals",
+        "cut_quay_vendor"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "strait"
+    },
+    "local_market_panuelo": {
+      "parts": [
+        "chinos",
+        "sandals",
+        "cut_market_panuelo"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "festival"
+    },
+    "local_rice_crew": {
+      "parts": [
+        "cargo",
+        "work_boots",
+        "cut_rice_crew"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "boot",
+      "palette": "strait",
+      "footwear": "work_boots"
+    },
+    "local_boatwright": {
+      "parts": [
+        "cargo",
+        "work_boots",
+        "cut_boatwright"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "boot",
+      "palette": "strait",
+      "footwear": "work_boots"
+    },
+    "local_butterfly_terno": {
+      "parts": [
+        "loose_trousers",
+        "sandals",
+        "cut_butterfly_terno"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "festival"
+    },
+    "local_mestiza": {
+      "parts": [
+        "chinos",
+        "sandals",
+        "cut_mestiza"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "festival"
+    },
+    "local_haori": {
+      "parts": [
+        "jeans",
+        "service_shoes",
+        "cut_haori"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "lacquer"
+    },
+    "local_relay_deel": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_relay_deel"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "lacquer"
+    },
+    "local_provincial_deel": {
+      "parts": [
+        "loose_trousers",
+        "service_shoes",
+        "cut_provincial_deel"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "",
+      "palette": "lacquer"
+    },
+    "local_stablehand": {
+      "parts": [
+        "chinos",
+        "work_boots",
+        "cut_stablehand"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "boot",
+      "palette": "lacquer",
+      "footwear": "work_boots"
+    },
+    "local_hakama": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_hakama"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "lacquer"
+    },
+    "local_rice_smock": {
+      "parts": [
+        "chinos",
+        "work_boots",
+        "cut_rice_smock"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "boot",
+      "palette": "lacquer",
+      "footwear": "work_boots"
+    },
+    "local_festival_yukata": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_festival_yukata"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "lacquer"
+    },
+    "local_kimonos": {
+      "parts": [
+        "loose_trousers",
+        "service_shoes",
+        "cut_kimonos"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "lacquer"
+    },
+    "local_co_op": {
+      "parts": [
+        "chinos",
+        "sandals",
+        "cut_co_op"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "rice"
+    },
+    "local_ao_ba_ba": {
+      "parts": [
+        "chinos",
+        "sandals",
+        "cut_ao_ba_ba"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "rice"
+    },
+    "local_metro_ao": {
+      "parts": [
+        "chinos",
+        "sandals",
+        "cut_metro_ao"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "lotus"
+    },
+    "local_rice_straw": {
+      "parts": [
+        "chinos",
+        "work_boots",
+        "cut_rice_straw"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "boot",
+      "palette": "rice",
+      "footwear": "work_boots"
+    },
+    "local_canal_tunic": {
+      "parts": [
+        "chinos",
+        "sandals",
+        "cut_canal_tunic"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "",
+      "palette": "rice"
+    },
+    "local_cadre_suit": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_cadre_suit"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "",
+      "palette": "rice"
+    },
+    "local_ao_dai": {
+      "parts": [
+        "loose_trousers",
+        "sandals",
+        "cut_ao_dai"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "lotus"
+    },
+    "local_wadi_student": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_wadi_student"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "",
+      "palette": "wadis"
+    },
+    "local_check_vest": {
+      "parts": [
+        "chinos",
+        "sandals",
+        "cut_check_vest"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "",
+      "palette": "wadis"
+    },
+    "local_loose_sirwal": {
+      "parts": [
+        "loose_trousers",
+        "sandals",
+        "cut_loose_sirwal"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "",
+      "palette": "wadis"
+    },
+    "local_woven_veil": {
+      "parts": [
+        "chinos",
+        "sandals",
+        "cut_woven_veil"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "",
+      "palette": "loom"
+    },
+    "local_fig_harvest": {
+      "parts": [
+        "cargo",
+        "work_boots",
+        "cut_fig_harvest"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "boot",
+      "palette": "wadis",
+      "footwear": "work_boots"
+    },
+    "local_wadi_tatreez": {
+      "parts": [
+        "loose_trousers",
+        "sandals",
+        "cut_wadi_tatreez"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "loom"
+    },
+    "local_council_robe": {
+      "parts": [
+        "loose_trousers",
+        "sandals",
+        "cut_council_robe"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "",
+      "palette": "wadis"
+    },
+    "local_pump_hand": {
+      "parts": [
+        "cargo",
+        "work_boots",
+        "cut_pump_hand"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "boot",
+      "palette": "wadis",
+      "footwear": "work_boots"
+    },
+    "local_wadi_thawb": {
+      "parts": [
+        "loose_trousers",
+        "sandals",
+        "cut_wadi_thawb"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "",
+      "palette": "loom"
+    },
+    "local_pearl_blazer": {
+      "parts": [
+        "chinos",
+        "sandals",
+        "cut_pearl_blazer"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "",
+      "palette": "pearl"
+    },
+    "local_summer_thobe": {
+      "parts": [
+        "loose_trousers",
+        "sandals",
+        "cut_summer_thobe"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "souk"
+    },
+    "local_thobe": {
+      "parts": [
+        "loose_trousers",
+        "sandals",
+        "cut_thobe"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "",
+      "palette": "souk"
+    },
+    "local_pearl_abaya": {
+      "parts": [
+        "loose_trousers",
+        "sandals",
+        "cut_pearl_abaya"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "",
+      "palette": "pearl"
+    },
+    "local_pearl_tailoring": {
+      "parts": [
+        "chinos",
+        "sandals",
+        "cut_pearl_tailoring"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "",
+      "palette": "pearl"
+    },
+    "local_diwan_abaya": {
+      "parts": [
+        "loose_trousers",
+        "sandals",
+        "cut_diwan_abaya"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "",
+      "palette": "pearl"
+    },
+    "local_drill_shirt": {
+      "parts": [
+        "chinos",
+        "work_boots",
+        "cut_drill_shirt"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "boot",
+      "palette": "souk",
+      "footwear": "work_boots"
+    },
+    "local_bisht": {
+      "parts": [
+        "loose_trousers",
+        "sandals",
+        "cut_bisht"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "",
+      "palette": "pearl"
+    },
+    "local_naval_knit": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_naval_knit"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "local_harbour_duffel": {
+      "parts": [
+        "insulated_trousers",
+        "winter_patrol_boots",
+        "cut_harbour_duffel"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "boot",
+      "footwear": "winter_patrol_boots"
+    },
+    "local_channel_smock": {
+      "parts": [
+        "chinos",
+        "work_boots",
+        "cut_channel_smock"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "boot",
+      "footwear": "work_boots"
+    },
+    "local_range_jacket": {
+      "parts": [
+        "cargo",
+        "service_shoes",
+        "cut_range_jacket"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": ""
+    },
+    "local_lease_rider": {
+      "parts": [
+        "jeans",
+        "work_boots",
+        "cut_lease_rider"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "boot",
+      "footwear": "work_boots"
+    },
+    "local_pit_rigger": {
+      "parts": [
+        "chinos",
+        "work_boots",
+        "cut_pit_rigger"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "boot",
+      "footwear": "work_boots"
+    },
+    "local_pioneer_coat": {
+      "parts": [
+        "insulated_trousers",
+        "winter_patrol_boots",
+        "cut_pioneer_coat"
+      ],
+      "hem": 0,
+      "head": 11,
+      "flags": "boot",
+      "footwear": "winter_patrol_boots"
+    },
+    "local_linen_chore": {
+      "parts": [
+        "jeans",
+        "service_shoes",
+        "cut_linen_chore"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "local_rail_apron": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_rail_apron"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "local_guild_loden": {
+      "parts": [
+        "insulated_trousers",
+        "winter_patrol_boots",
+        "cut_guild_loden"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "boot",
+      "footwear": "winter_patrol_boots"
+    },
+    "local_pass_vest": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_pass_vest"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "local_ridge_shell": {
+      "parts": [
+        "insulated_trousers",
+        "winter_patrol_boots",
+        "cut_ridge_shell"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": "boot",
+      "footwear": "winter_patrol_boots"
+    },
+    "local_contract_office": {
+      "parts": [
+        "dress_trousers",
+        "service_shoes",
+        "cut_contract_office"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "local_courier_shell": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_courier_shell"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "local_depot_polo": {
+      "parts": [
+        "chinos",
+        "trainers",
+        "cut_depot_polo"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
+    },
+    "local_convoy_harness": {
+      "parts": [
+        "chinos",
+        "service_shoes",
+        "cut_convoy_harness"
+      ],
+      "hem": 0,
+      "head": 0,
+      "flags": ""
     }
   },
   "pools": {
@@ -3443,6 +4704,121 @@
       "cast_apron",
       "foundry_coat"
     ],
+    "culture.maharlika.adults.temperate": [
+      "pina_festival",
+      "polo_chinos",
+      "harbor_stripes",
+      "city_denim"
+    ],
+    "culture.maharlika.adults.tropical": [
+      "pina_festival",
+      "island_print",
+      "terrace_linen",
+      "garden_overshirt",
+      "ferry_bib"
+    ],
+    "culture.maharlika.women.tropical": [
+      "island_sash",
+      "boatneck_dress",
+      "terrace_linen",
+      "bright_sundress",
+      "island_print"
+    ],
+    "culture.maharlika.waterfront.adults.tropical": [
+      "ferry_bib",
+      "levee_slicker",
+      "deck_linen"
+    ],
+    "culture.maharlika.farmer.adults.tropical": [
+      "terrace_linen",
+      "farm_linen",
+      "farm_hand"
+    ],
+    "culture.maharlika.shopkeeper.adults.tropical": [
+      "pina_festival",
+      "island_sash",
+      "coop_market"
+    ],
+    "culture.maharlika.professional.adults.tropical": [
+      "pina_festival",
+      "polo_chinos"
+    ],
+    "culture.maharlika.children.tropical": [
+      "kids_river",
+      "kids_sports",
+      "kids_farm"
+    ],
+    "culture.maharlika.worker.adults.tropical": [
+      "ferry_bib",
+      "levee_slicker",
+      "coop_coverall"
+    ],
+    "culture.maharlika.worker.adults.temperate": [
+      "ferry_bib",
+      "levee_slicker",
+      "coop_coverall"
+    ],
+    "culture.maharlika.shopkeeper.adults.temperate": [
+      "pina_festival",
+      "dock_knit"
+    ],
+    "culture.maharlika.farmer.adults.temperate": [
+      "farm_linen",
+      "farm_hand",
+      "terrace_linen"
+    ],
+    "culture.qadir.adults.arid": [
+      "wadi_day",
+      "cistern_shirt",
+      "dye_vendor",
+      "dune_button-down",
+      "light_market"
+    ],
+    "culture.qadir.women.arid": [
+      "wadi_day",
+      "well_wrap",
+      "long_market_skirt",
+      "robe_dress"
+    ],
+    "culture.qadir.adults.mountain": [
+      "trail_thermal",
+      "trail_wool",
+      "winter_coat"
+    ],
+    "culture.qadir.adults.temperate": [
+      "wadi_day",
+      "city_denim",
+      "cistern_shirt"
+    ],
+    "culture.qadir.market.adults.arid": [
+      "wadi_day",
+      "dye_vendor",
+      "dune_market_apron"
+    ],
+    "culture.qadir.farmer.adults.arid": [
+      "wadi_day",
+      "farm_linen",
+      "farm_hand"
+    ],
+    "culture.qadir.mechanic.adults.arid": [
+      "pump_mechanic",
+      "mechanic",
+      "works_vest"
+    ],
+    "culture.qadir.children.arid": [
+      "kids_well",
+      "kids_farm",
+      "kids_short"
+    ],
+    "culture.qadir.worker.adults.arid": [
+      "pump_mechanic",
+      "wadi_day"
+    ],
+    "culture.qadir.shopkeeper.adults.arid": [
+      "wadi_day",
+      "dye_vendor",
+      "souk_trader"
+    ],
     "culture.maritime.adults.temperate": [
       "city_denim",
       "harbor_stripes",
@@ -3566,6 +4942,11 @@
       "school_dress",
       "weekend_hoodie"
     ],
+    "culture.maritime.professional.adults.temperate": [
+      "tide_office",
+      "wool_suit",
+      "button_down"
+    ],
     "culture.boreal.adults.temperate": [
       "mill_hand",
       "rail_coveralls",
@@ -3659,6 +5040,16 @@
       "kids_wool_jacket",
       "kids_winter_skirt"
     ],
+    "culture.boreal.worker.adults.temperate": [
+      "rail_coveralls",
+      "union_shift",
+      "rail_welder"
+    ],
+    "culture.boreal.worker.adults.mountain": [
+      "rail_coveralls",
+      "union_shift",
+      "rail_welder"
+    ],
     "culture.orkhon.adults.temperate": [
       "steppe_coat",
       "relay_day_wrap",
@@ -3739,9 +5130,7 @@
     ],
     "culture.orkhon.professional.adults.temperate": [
       "relay_city_coat",
-      "court_shirt",
-      "wool_suit",
-      "waistcoat"
+      "relay_day_wrap"
     ],
     "culture.orkhon.professional.women.temperate": [
       "relay_city_coat",
@@ -3868,6 +5257,23 @@
       "kids_rail_parka",
       "kids_knit"
     ],
+    "culture.northline.professional.adults.mountain": [
+      "customs_survey",
+      "formal_coat"
+    ],
+    "culture.northline.professional.adults.temperate": [
+      "customs_survey",
+      "formal_coat"
+    ],
+    "culture.dunewatch.mechanic.adults.arid": [
+      "pit_shift",
+      "works_vest",
+      "mechanic"
+    ],
+    "culture.dunewatch.works.adults.arid": [
+      "pit_shift",
+      "works_vest"
+    ],
     "culture.dunewatch.adults.temperate": [
       "cistern_house",
       "tunic_chinos",
@@ -3961,16 +5367,35 @@
       "kids_sash_dress",
       "kids_bibs"
     ],
+    "culture.dunewatch.worker.adults.arid": [
+      "pit_shift",
+      "union_shift"
+    ],
+    "culture.crossroads.professional.adults.arid": [
+      "diwan_coat",
+      "dune_button-down",
+      "formal_coat"
+    ],
+    "culture.crossroads.shopkeeper.adults.arid": [
+      "souk_trader",
+      "diwan_coat",
+      "dye_vendor"
+    ],
+    "culture.crossroads.women.arid": [
+      "well_wrap",
+      "robe_dress",
+      "long_market_skirt"
+    ],
+    "culture.crossroads.market.adults.arid": [
+      "dye_vendor",
+      "diwan_coat",
+      "dune_market_apron"
+    ],
     "culture.crossroads.adults.temperate": [
-      "island_print",
-      "garden_overshirt",
-      "farm_hand",
-      "terrace_linen",
-      "harbor_stripes",
-      "city_denim",
-      "polo_chinos",
-      "coop_coverall",
-      "coop_market"
+      "cistern_shirt",
+      "market_camp",
+      "dye_vendor",
+      "button_down"
     ],
     "culture.crossroads.women.temperate": [
       "island_print",
@@ -4006,11 +5431,11 @@
       "boatneck_dress"
     ],
     "culture.crossroads.adults.arid": [
-      "island_print",
-      "colorful_shorts",
-      "terrace_linen",
-      "coast_tank",
-      "market_apron"
+      "diwan_coat",
+      "well_work_tunic",
+      "cistern_shirt",
+      "souk_trader",
+      "dye_vendor"
     ],
     "culture.crossroads.adults.cold": [
       "levee_slicker_cold",
@@ -4071,6 +5496,32 @@
       "kids_short",
       "kids_farm",
       "kids_summer_dress"
+    ],
+    "culture.crossroads.farmer.adults.arid": [
+      "well_work_tunic",
+      "farm_linen"
+    ],
+    "culture.crossroads.mechanic.adults.arid": [
+      "pump_mechanic",
+      "mechanic"
+    ],
+    "culture.crossroads.worker.adults.arid": [
+      "works_vest",
+      "union_shift",
+      "mechanic"
+    ],
+    "culture.insurgency.professional.adults.tropical": [
+      "cadre_daily",
+      "polo_chinos"
+    ],
+    "culture.insurgency.professional.adults.temperate": [
+      "cadre_daily",
+      "city_denim"
+    ],
+    "culture.insurgency.farm.adults.tropical": [
+      "cadre_daily",
+      "farm_linen",
+      "terrace_linen"
     ],
     "culture.insurgency.adults.temperate": [
       "commons_tee",
@@ -4163,6 +5614,16 @@
       "kids_summer_dress",
       "weekend_hoodie"
     ],
+    "culture.insurgency.farmer.adults.tropical": [
+      "cadre_daily",
+      "farm_linen",
+      "farm_hand"
+    ],
+    "culture.insurgency.farmer.adults.temperate": [
+      "cadre_daily",
+      "farm_linen",
+      "farm_hand"
+    ],
     "culture.free_company.adults.temperate": [
       "depot_casual",
       "contractor_polo",
@@ -4230,10 +5691,9 @@
       "short_shop_jacket"
     ],
     "culture.free_company.professional.adults.temperate": [
-      "mercantile_blazer",
-      "wool_suit",
-      "quartermaster_shirt",
-      "contractor_polo"
+      "chapter_shell",
+      "depot_dispatch",
+      "button_down"
     ],
     "culture.free_company.professional.women.temperate": [
       "mercantile_blazer",
@@ -4249,6 +5709,43 @@
     ]
   },
   "cultures": {
+    "maharlika": {
+      "colors": [
+        "3e8595 2e4d63 fad68a 3a3335 c3af94",
+        "b56650 435473 e3c074 3a3335 c3af94",
+        "618686 424155 f0d483 3a3335 c3af94",
+        "4c6694 393b5e e6af69 3a3335 c3af94",
+        "cab594 5a7275 34557c 3a3335 c3af94"
+      ],
+      "tradition": {
+        "temperate": "harbor",
+        "tropical": "cooperative"
+      },
+      "traditionWeight": 42,
+      "localWeight": 33,
+      "workWeight": 87,
+      "beachWeight": 13,
+      "accessoryWeight": 28
+    },
+    "qadir": {
+      "colors": [
+        "997956 684239 efa869 3a3335 c3af94",
+        "875550 3e423f d8c395 3a3335 c3af94",
+        "65574d 4e5950 af6745 3a3335 c3af94",
+        "b29d79 62464b 873536 3a3335 c3af94",
+        "70817b 584748 e3ad73 3a3335 c3af94"
+      ],
+      "tradition": {
+        "temperate": "cistern",
+        "arid": "cistern",
+        "mountain": "assemblies"
+      },
+      "traditionWeight": 48,
+      "localWeight": 26,
+      "workWeight": 91,
+      "beachWeight": 0,
+      "accessoryWeight": 20
+    },
     "maritime": {
       "colors": [
         "266784 465c77 e6c46e 3a3335 c3af94",
@@ -4318,9 +5815,9 @@
         "d8a45b 725447 a5d99c 3a3335 c3af94"
       ],
       "tradition": {
-        "temperate": "cooperative",
+        "temperate": "cistern",
         "tropical": "cooperative",
-        "arid": "cooperative"
+        "arid": "cistern"
       },
       "traditionWeight": 54,
       "localWeight": 31,
@@ -4446,9 +5943,117 @@
     "foundry": [
       "572a35 352d36 bf9448 3a3335 c3af94",
       "663736 484149 d8a45d 3a3335 c3af94"
+    ],
+    "pina": [
+      "f4ead3 34445b bd8342 3a3335 c3af94",
+      "efe4c5 435871 907249 3a3335 c3af94",
+      "f8f2de 54433c c89452 3a3335 c3af94",
+      "d6e4e2 314457 558275 3a3335 c3af94"
+    ],
+    "festival": [
+      "f2c9a9 aa3055 ffd580 3a3335 c3af94",
+      "227982 183a5b f9b969 3a3335 c3af94",
+      "a83b63 552043 f6c966 3a3335 c3af94",
+      "ebe4c9 af4b30 ebb44c 3a3335 c3af94",
+      "67498d 303762 ebb167 3a3335 c3af94"
+    ],
+    "strait": [
+      "30889e 234560 ffb643 3a3335 c3af94",
+      "29416e 485072 eb735d 3a3335 c3af94",
+      "6f9c8e 364844 f3dc79 3a3335 c3af94",
+      "cd5b57 3a4369 ffc366 3a3335 c3af94",
+      "f8ce6b 674047 238c9b 3a3335 c3af94"
+    ],
+    "lacquer": [
+      "4b4557 852e39 fbd394 3a3335 c3af94",
+      "295c67 242d45 dc9433 3a3335 c3af94",
+      "772632 583854 f3c052 3a3335 c3af94",
+      "2e435e 404461 e1d1ac 3a3335 c3af94",
+      "396760 424552 e39d57 3a3335 c3af94"
+    ],
+    "rice": [
+      "683744 283d42 c59175 3a3335 c3af94",
+      "295358 243846 cf9e71 3a3335 c3af94",
+      "896345 474338 a4ba96 3a3335 c3af94",
+      "41735a 253a36 d9ab65 3a3335 c3af94",
+      "884037 362f3b e3a882 3a3335 c3af94"
+    ],
+    "lotus": [
+      "8b2557 f2d6c2 e9b852 3a3335 c3af94",
+      "128486 ebe5ce ffc575 3a3335 c3af94",
+      "e1b255 673b55 f8ece5 3a3335 c3af94",
+      "815f96 e7dbe6 ffdbc4 3a3335 c3af94",
+      "923336 252c51 ffb751 3a3335 c3af94"
+    ],
+    "souk": [
+      "ebe6d4 dcc395 aa7845 3a3335 c3af94",
+      "f8f0dc 9d743b d7ab48 3a3335 c3af94",
+      "e7e0cb 5b6b66 ac914f 3a3335 c3af94",
+      "f9f5eb 8d9694 b7995c 3a3335 c3af94"
+    ],
+    "pearl": [
+      "212432 3f3846 f1b966 3a3335 c3af94",
+      "221f2c 483f43 cba762 3a3335 c3af94",
+      "102931 31515b c6b993 3a3335 c3af94",
+      "251c23 462d39 f5ce76 3a3335 c3af94",
+      "275260 212c39 f1d69e 3a3335 c3af94"
+    ],
+    "wadis": [
+      "a47559 53443d e2cfaf 3a3335 c3af94",
+      "857963 64453b bb5846 3a3335 c3af94",
+      "5a5153 3d3542 eed5b1 3a3335 c3af94",
+      "b19568 5e4f44 853532 3a3335 c3af94",
+      "9a5446 594541 e5b686 3a3335 c3af94"
+    ],
+    "loom": [
+      "582b3e 953f30 e7b68b 3a3335 c3af94",
+      "39514a 843835 f3d6b6 3a3335 c3af94",
+      "302f36 9e4138 d39472 3a3335 c3af94",
+      "773e37 342931 e9bd85 3a3335 c3af94",
+      "594777 733a33 e3cfac 3a3335 c3af94"
     ]
   },
   "uniforms": {
+    "maharlika": {
+      "field": "reef_field",
+      "kit": "reef_kit",
+      "winter": "reef_winter",
+      "light": "reef_light",
+      "crew": "reef_crew",
+      "service": "reef_service",
+      "head": "helmet",
+      "desert": "patrol_hat",
+      "colors": {
+        "temperate": "486767 32494b ebce81 3a3335 c3af94",
+        "mountain": "486767 32494b ebce81 3a3335 c3af94",
+        "cold": "687e85 435663 ebca77 3a3335 c3af94",
+        "arid": "867654 625e44 e7b455 3a3335 c3af94",
+        "tropical": "426856 304638 f3bd55 3a3335 c3af94",
+        "nether": "867654 625e44 e7b455 3a3335 c3af94"
+      },
+      "detail": "cut_reef_marine",
+      "command": "cut_reef_dress"
+    },
+    "qadir": {
+      "field": "wadi_field",
+      "kit": "wadi_kit",
+      "winter": "wadi_winter",
+      "light": "wadi_light",
+      "crew": "wadi_crew",
+      "service": "wadi_service",
+      "head": "desert_wrap",
+      "desert": "desert_wrap",
+      "colors": {
+        "temperate": "907052 604b3e b85640 3a3335 c3af94",
+        "mountain": "907052 604b3e b85640 3a3335 c3af94",
+        "cold": "625c59 403937 c38552 3a3335 c3af94",
+        "arid": "aa9169 865736 9d3636 3a3335 c3af94",
+        "tropical": "776e53 51533d d88758 3a3335 c3af94",
+        "nether": "aa9169 865736 9d3636 3a3335 c3af94"
+      },
+      "detail": "cut_brigade_smock",
+      "command": "cut_brigade_smock"
+    },
     "maritime": {
       "field": "naval_field",
       "kit": "naval_kit",
@@ -4465,17 +6070,19 @@
         "arid": "a38a61 887966 b6d5c8 3a3335 c3af94",
         "tropical": "527060 434e41 b7d8c2 3a3335 c3af94",
         "nether": "a38a61 887966 b6d5c8 3a3335 c3af94"
-      }
+      },
+      "detail": "cut_fleet_blues",
+      "command": "cut_fleet_blues"
     },
     "insurgency": {
-      "field": "surplus_field",
-      "kit": "surplus_kit",
-      "winter": "surplus_winter",
-      "light": "surplus_light",
-      "crew": "surplus_crew",
-      "service": "surplus_service",
+      "field": "paddy_field",
+      "kit": "paddy_kit",
+      "winter": "paddy_winter",
+      "light": "paddy_light",
+      "crew": "paddy_crew",
+      "service": "paddy_service",
       "head": "patrol_hat",
-      "desert": "desert_wrap",
+      "desert": "field_cap",
       "colors": {
         "temperate": "626244 5b4a3c be574b 3a3335 c3af94",
         "mountain": "626244 5b4a3c be574b 3a3335 c3af94",
@@ -4483,7 +6090,9 @@
         "arid": "a07951 695644 c56046 3a3335 c3af94",
         "tropical": "646748 464c38 bc5b48 3a3335 c3af94",
         "nether": "a07951 695644 c56046 3a3335 c3af94"
-      }
+      },
+      "detail": "cut_cooperative_drill",
+      "command": "cut_cadre_suit"
     },
     "free_company": {
       "field": "contractor_field",
@@ -4501,25 +6110,29 @@
         "arid": "9c825d 625f57 d8ad6d 3a3335 c3af94",
         "tropical": "507167 465153 c1ac75 3a3335 c3af94",
         "nether": "9c825d 625f57 d8ad6d 3a3335 c3af94"
-      }
+      },
+      "detail": "cut_contract_rig",
+      "command": "cut_contract_office"
     },
     "crossroads": {
-      "field": "levee_field",
-      "kit": "levee_kit",
-      "winter": "levee_winter",
-      "light": "levee_light",
-      "crew": "levee_crew",
-      "service": "levee_service",
-      "head": "field_cap",
-      "desert": "patrol_hat",
+      "field": "court_field",
+      "kit": "court_kit",
+      "winter": "court_winter",
+      "light": "court_light",
+      "crew": "court_crew",
+      "service": "court_service",
+      "head": "crew_helmet",
+      "desert": "desert_wrap",
       "colors": {
-        "temperate": "527b65 625e41 e1be69 3a3335 c3af94",
-        "mountain": "527b65 625e41 e1be69 3a3335 c3af94",
+        "temperate": "727858 494938 efcb78 3a3335 c3af94",
+        "mountain": "727858 494938 efcb78 3a3335 c3af94",
         "cold": "4f6c66 535e51 d6bb73 3a3335 c3af94",
         "arid": "9e9162 6a654a e0bd5f 3a3335 c3af94",
         "tropical": "41776c 55684b ead072 3a3335 c3af94",
         "nether": "9e9162 6a654a e0bd5f 3a3335 c3af94"
-      }
+      },
+      "detail": "cut_guard_tunic",
+      "command": "cut_guard_tunic"
     },
     "dunewatch": {
       "field": "warden_field",
@@ -4537,7 +6150,9 @@
         "arid": "b1976b 886c4c db8c62 3a3335 c3af94",
         "tropical": "7e7852 5c6246 d99068 3a3335 c3af94",
         "nether": "b1976b 886c4c db8c62 3a3335 c3af94"
-      }
+      },
+      "detail": "cut_range_section",
+      "command": "cut_range_jacket"
     },
     "northline": {
       "field": "alpine_field",
@@ -4555,7 +6170,9 @@
         "arid": "928969 62614f a8d0d6 3a3335 c3af94",
         "tropical": "426f6a 3c5d60 bdd5db 3a3335 c3af94",
         "nether": "928969 62614f a8d0d6 3a3335 c3af94"
-      }
+      },
+      "detail": "cut_pass_sapper",
+      "command": "cut_guild_loden"
     },
     "boreal": {
       "field": "board_field",
@@ -4573,7 +6190,9 @@
         "arid": "8d8468 6a6552 c28069 3a3335 c3af94",
         "tropical": "576555 455449 ba6359 3a3335 c3af94",
         "nether": "8d8468 6a6552 c28069 3a3335 c3af94"
-      }
+      },
+      "detail": "cut_rail_tabs",
+      "command": "cut_rail_tabs"
     },
     "orkhon": {
       "field": "imperial_field",
@@ -4591,7 +6210,9 @@
         "arid": "978056 746349 e3ae60 3a3335 c3af94",
         "tropical": "4e6e5d 425b50 dcc475 3a3335 c3af94",
         "nether": "978056 746349 e3ae60 3a3335 c3af94"
-      }
+      },
+      "detail": "cut_banner_deel",
+      "command": "cut_palace_wrap"
     },
     "cinder_raiders": {
       "field": "foundry_field",
@@ -4609,7 +6230,1200 @@
         "arid": "743c3e 473239 df9548 3a3335 c3af94",
         "tropical": "642f3e 413540 dea353 3a3335 c3af94",
         "nether": "743c3e 473239 df9548 3a3335 c3af94"
-      }
+      },
+      "detail": "cut_furnace_apron",
+      "command": "cut_furnace_apron"
+    }
+  },
+  "districts": {
+    "maharlika": {
+      "men.city": [
+        "local_boardwalk",
+        "local_alley_parka",
+        "local_dock_barong",
+        "local_linen_blazer",
+        "local_port_dispatch",
+        "local_quay_short"
+      ],
+      "men.village": [
+        "local_island_house",
+        "local_boatman",
+        "local_boardwalk",
+        "local_dock_barong"
+      ],
+      "men.professional": [
+        "local_harbour_suit",
+        "local_linen_blazer",
+        "local_dock_barong",
+        "local_barong",
+        "local_port_dispatch"
+      ],
+      "men.shopkeeper": [
+        "local_quay_vendor",
+        "local_dock_barong",
+        "local_alley_parka",
+        "local_port_dispatch"
+      ],
+      "men.farmer": [
+        "local_rice_crew",
+        "local_boatman",
+        "local_dock_barong",
+        "local_palm_jacket"
+      ],
+      "men.worker": [
+        "local_boatwright",
+        "local_boatman",
+        "local_quay_vendor",
+        "local_palm_jacket",
+        "local_port_dispatch"
+      ],
+      "men.ceremony": [
+        "local_barong"
+      ],
+      "women.city": [
+        "local_boardwalk",
+        "local_alley_parka",
+        "local_sail_dress",
+        "local_floral_shift",
+        "local_dock_barong",
+        "local_linen_blazer",
+        "local_port_dispatch",
+        "local_school_coat",
+        "local_quay_short"
+      ],
+      "women.village": [
+        "local_island_house",
+        "local_camisa_saya",
+        "local_boatman",
+        "local_boardwalk",
+        "local_floral_shift",
+        "local_tapis",
+        "local_dock_barong",
+        "local_terrace_jumper",
+        "local_bay_bolero"
+      ],
+      "women.professional": [
+        "local_harbour_suit",
+        "local_linen_blazer",
+        "local_dock_barong",
+        "local_port_dispatch",
+        "local_school_coat"
+      ],
+      "women.shopkeeper": [
+        "local_quay_vendor",
+        "local_market_panuelo",
+        "local_dock_barong",
+        "local_alley_parka",
+        "local_bay_bolero",
+        "local_port_dispatch"
+      ],
+      "women.farmer": [
+        "local_rice_crew",
+        "local_tapis",
+        "local_boatman",
+        "local_dock_barong",
+        "local_terrace_jumper",
+        "local_palm_jacket"
+      ],
+      "women.worker": [
+        "local_boatwright",
+        "local_boatman",
+        "local_quay_vendor",
+        "local_palm_jacket",
+        "local_port_dispatch"
+      ],
+      "women.ceremony": [
+        "local_butterfly_terno",
+        "local_mestiza"
+      ]
+    },
+    "orkhon": {
+      "men.city": [
+        "local_haori",
+        "local_relay_deel",
+        "local_alley_parka",
+        "local_harbour_suit",
+        "local_relay_office"
+      ],
+      "men.village": [
+        "local_provincial_deel",
+        "local_relay_deel",
+        "local_haori",
+        "local_stablehand"
+      ],
+      "men.professional": [
+        "local_haori",
+        "local_relay_deel",
+        "local_hakama",
+        "local_relay_office"
+      ],
+      "men.shopkeeper": [
+        "local_relay_deel",
+        "local_haori",
+        "local_provincial_deel",
+        "local_relay_office"
+      ],
+      "men.farmer": [
+        "local_stablehand",
+        "local_rice_smock",
+        "local_relay_deel"
+      ],
+      "men.worker": [
+        "local_stablehand",
+        "local_haori",
+        "local_press_operator"
+      ],
+      "men.ceremony": [
+        "local_hakama"
+      ],
+      "women.city": [
+        "local_haori",
+        "local_relay_deel",
+        "local_alley_parka",
+        "local_harbour_suit",
+        "local_relay_office"
+      ],
+      "women.village": [
+        "local_relay_deel",
+        "local_haori",
+        "local_stablehand"
+      ],
+      "women.professional": [
+        "local_haori",
+        "local_relay_deel",
+        "local_hakama",
+        "local_relay_office"
+      ],
+      "women.shopkeeper": [
+        "local_relay_deel",
+        "local_haori",
+        "local_relay_office"
+      ],
+      "women.farmer": [
+        "local_stablehand",
+        "local_rice_smock",
+        "local_relay_deel"
+      ],
+      "women.worker": [
+        "local_stablehand",
+        "local_haori",
+        "local_press_operator"
+      ],
+      "women.ceremony": [
+        "local_hakama",
+        "local_festival_yukata",
+        "local_kimonos"
+      ],
+      "mechanic": [
+        "local_press_operator",
+        "local_rail_apron",
+        "local_stablehand"
+      ],
+      "winter": [
+        "local_relay_shearling",
+        "local_winter_shift"
+      ]
+    },
+    "insurgency": {
+      "men.city": [
+        "local_tricycle_jacket",
+        "local_co_op",
+        "local_ao_ba_ba",
+        "local_canal_zip"
+      ],
+      "men.village": [
+        "local_ao_ba_ba",
+        "local_rice_straw",
+        "local_canal_tunic",
+        "local_co_op"
+      ],
+      "men.professional": [
+        "local_cadre_suit",
+        "local_co_op",
+        "local_grain_merchant",
+        "local_tricycle_jacket"
+      ],
+      "men.shopkeeper": [
+        "local_co_op",
+        "local_canal_tunic",
+        "local_ao_ba_ba",
+        "local_grain_merchant",
+        "local_canal_wrap"
+      ],
+      "men.farmer": [
+        "local_rice_straw",
+        "local_canal_tunic",
+        "local_ao_ba_ba"
+      ],
+      "men.worker": [
+        "local_cadre_suit",
+        "local_co_op",
+        "local_canal_zip",
+        "local_palm_jacket"
+      ],
+      "men.ceremony": [
+        "local_cadre_suit"
+      ],
+      "women.city": [
+        "local_tricycle_jacket",
+        "local_co_op",
+        "local_ao_ba_ba",
+        "local_metro_ao",
+        "local_canal_zip"
+      ],
+      "women.village": [
+        "local_ao_ba_ba",
+        "local_rice_straw",
+        "local_canal_tunic",
+        "local_co_op"
+      ],
+      "women.professional": [
+        "local_cadre_suit",
+        "local_co_op",
+        "local_metro_ao",
+        "local_grain_merchant",
+        "local_tricycle_jacket"
+      ],
+      "women.shopkeeper": [
+        "local_co_op",
+        "local_canal_tunic",
+        "local_ao_ba_ba",
+        "local_grain_merchant",
+        "local_canal_wrap"
+      ],
+      "women.farmer": [
+        "local_rice_straw",
+        "local_canal_tunic",
+        "local_ao_ba_ba"
+      ],
+      "women.worker": [
+        "local_cadre_suit",
+        "local_co_op",
+        "local_canal_zip",
+        "local_palm_jacket"
+      ],
+      "women.ceremony": [
+        "local_ao_dai",
+        "local_cadre_suit"
+      ],
+      "mechanic": [
+        "local_industrial_smock",
+        "local_palm_jacket",
+        "local_cadre_suit",
+        "local_co_op"
+      ]
+    },
+    "qadir": {
+      "men.city": [
+        "local_wadi_student",
+        "local_check_vest",
+        "local_loose_sirwal",
+        "local_wadi_shop",
+        "local_valley_jacket"
+      ],
+      "men.village": [
+        "local_fig_harvest",
+        "local_loose_sirwal",
+        "local_check_vest"
+      ],
+      "men.professional": [
+        "local_council_robe",
+        "local_check_vest",
+        "local_wadi_student",
+        "local_wadi_shop"
+      ],
+      "men.shopkeeper": [
+        "local_wadi_shop",
+        "local_loose_sirwal",
+        "local_valley_jacket"
+      ],
+      "men.farmer": [
+        "local_fig_harvest",
+        "local_loose_sirwal",
+        "local_pump_hand"
+      ],
+      "men.worker": [
+        "local_pump_hand",
+        "local_check_vest",
+        "local_storeman"
+      ],
+      "men.ceremony": [
+        "local_council_robe"
+      ],
+      "women.city": [
+        "local_wadi_student",
+        "local_check_vest",
+        "local_wadi_shop",
+        "local_woven_veil",
+        "local_valley_jacket"
+      ],
+      "women.village": [
+        "local_fig_harvest",
+        "local_woven_veil",
+        "local_wadi_tatreez",
+        "local_check_vest"
+      ],
+      "women.professional": [
+        "local_council_robe",
+        "local_check_vest",
+        "local_wadi_student",
+        "local_wadi_shop"
+      ],
+      "women.shopkeeper": [
+        "local_wadi_shop",
+        "local_woven_veil",
+        "local_valley_jacket"
+      ],
+      "women.farmer": [
+        "local_fig_harvest",
+        "local_pump_hand"
+      ],
+      "women.worker": [
+        "local_pump_hand",
+        "local_check_vest",
+        "local_storeman"
+      ],
+      "women.ceremony": [
+        "local_council_robe",
+        "local_wadi_thawb"
+      ]
+    },
+    "crossroads": {
+      "men.city": [
+        "local_summer_thobe",
+        "local_thobe",
+        "local_fuel_agent",
+        "local_souq"
+      ],
+      "men.village": [
+        "local_summer_thobe",
+        "local_thobe",
+        "local_well_keeper"
+      ],
+      "men.professional": [
+        "local_fuel_agent",
+        "local_thobe"
+      ],
+      "men.shopkeeper": [
+        "local_souq",
+        "local_thobe",
+        "local_fuel_agent"
+      ],
+      "men.farmer": [
+        "local_well_keeper",
+        "local_summer_thobe",
+        "local_canal_wrap"
+      ],
+      "men.worker": [
+        "local_press_operator",
+        "local_drill_shirt",
+        "local_industrial_smock"
+      ],
+      "men.ceremony": [
+        "local_bisht"
+      ],
+      "women.city": [
+        "local_pearl_blazer",
+        "local_pearl_abaya",
+        "local_pearl_tailoring"
+      ],
+      "women.village": [
+        "local_pearl_abaya",
+        "local_well_keeper"
+      ],
+      "women.professional": [
+        "local_pearl_blazer",
+        "local_pearl_tailoring"
+      ],
+      "women.shopkeeper": [
+        "local_diwan_abaya",
+        "local_pearl_abaya"
+      ],
+      "women.farmer": [
+        "local_well_keeper",
+        "local_canal_wrap"
+      ],
+      "women.worker": [
+        "local_press_operator",
+        "local_drill_shirt",
+        "local_industrial_smock"
+      ],
+      "women.ceremony": [
+        "local_diwan_abaya"
+      ]
+    },
+    "maritime": {
+      "city": [
+        "local_naval_knit",
+        "local_harbour_duffel"
+      ],
+      "village": [
+        "local_channel_smock"
+      ],
+      "worker": [
+        "local_channel_smock",
+        "local_boatwright",
+        "local_harbour_duffel"
+      ],
+      "farmer": [
+        "local_channel_smock"
+      ],
+      "shopkeeper": [
+        "local_naval_knit",
+        "local_harbour_duffel"
+      ],
+      "professional": [
+        "local_naval_knit",
+        "local_harbour_duffel"
+      ],
+      "mechanic": [
+        "local_channel_smock",
+        "local_boatwright",
+        "local_press_operator"
+      ]
+    },
+    "dunewatch": {
+      "city": [
+        "local_range_jacket",
+        "local_drill_shirt"
+      ],
+      "village": [
+        "local_lease_rider",
+        "local_drill_shirt"
+      ],
+      "worker": [
+        "local_drill_shirt",
+        "local_lease_rider",
+        "local_pit_rigger",
+        "local_industrial_smock"
+      ],
+      "farmer": [
+        "local_lease_rider",
+        "local_drill_shirt"
+      ],
+      "shopkeeper": [
+        "local_range_jacket",
+        "local_drill_shirt"
+      ],
+      "professional": [
+        "local_range_jacket",
+        "local_drill_shirt"
+      ],
+      "mechanic": [
+        "local_industrial_smock",
+        "local_lease_rider",
+        "local_pit_rigger"
+      ]
+    },
+    "boreal": {
+      "city": [
+        "local_pioneer_coat",
+        "local_linen_chore"
+      ],
+      "village": [
+        "local_linen_chore"
+      ],
+      "worker": [
+        "local_press_operator",
+        "local_linen_chore",
+        "local_rail_apron"
+      ],
+      "farmer": [
+        "local_linen_chore"
+      ],
+      "shopkeeper": [
+        "local_pioneer_coat",
+        "local_linen_chore"
+      ],
+      "professional": [
+        "local_pioneer_coat",
+        "local_linen_chore"
+      ],
+      "mechanic": [
+        "local_press_operator",
+        "local_rail_apron",
+        "local_linen_chore"
+      ],
+      "winter": [
+        "local_winter_shift",
+        "rail_greatcoat",
+        "rail_welder"
+      ]
+    },
+    "northline": {
+      "city": [
+        "local_guild_loden",
+        "local_pass_vest"
+      ],
+      "village": [
+        "local_ridge_shell",
+        "local_pass_vest"
+      ],
+      "worker": [
+        "local_ridge_shell",
+        "local_press_operator"
+      ],
+      "farmer": [
+        "local_ridge_shell",
+        "local_pass_vest"
+      ],
+      "shopkeeper": [
+        "local_guild_loden",
+        "local_pass_vest"
+      ],
+      "professional": [
+        "local_guild_loden",
+        "local_pass_vest"
+      ],
+      "mechanic": [
+        "local_guild_loden",
+        "local_ridge_shell",
+        "local_storeman"
+      ],
+      "winter": [
+        "local_ridge_shell",
+        "local_guild_loden",
+        "local_winter_shift"
+      ]
+    },
+    "free_company": {
+      "city": [
+        "local_contract_office",
+        "local_courier_shell"
+      ],
+      "village": [
+        "local_depot_polo"
+      ],
+      "worker": [
+        "local_courier_shell",
+        "local_depot_polo",
+        "local_convoy_harness",
+        "local_storeman"
+      ],
+      "farmer": [
+        "local_depot_polo"
+      ],
+      "shopkeeper": [
+        "local_contract_office",
+        "local_courier_shell"
+      ],
+      "professional": [
+        "local_contract_office",
+        "local_courier_shell"
+      ],
+      "mechanic": [
+        "local_convoy_harness",
+        "local_storeman",
+        "local_courier_shell"
+      ]
+    }
+  },
+  "cuts": {
+    "port_dispatch": {
+      "sleeve": "elbow",
+      "hem": "vent",
+      "hat": "",
+      "belt": ""
+    },
+    "school_coat": {
+      "sleeve": "elbow",
+      "hem": "pleat",
+      "hat": "",
+      "belt": ""
+    },
+    "terrace_jumper": {
+      "sleeve": "elbow",
+      "hem": "flare",
+      "hat": "",
+      "belt": "pina"
+    },
+    "bay_bolero": {
+      "sleeve": "puff",
+      "hem": "wrap",
+      "hat": "",
+      "belt": "weft"
+    },
+    "quay_short": {
+      "sleeve": "short",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "canal_zip": {
+      "sleeve": "elbow",
+      "hem": "short",
+      "hat": "",
+      "belt": ""
+    },
+    "palm_jacket": {
+      "sleeve": "elbow",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "relay_office": {
+      "sleeve": "straight",
+      "hem": "vent",
+      "hat": "",
+      "belt": "horse"
+    },
+    "rail_apron": {
+      "sleeve": "box",
+      "hem": "short",
+      "hat": "",
+      "belt": "mill"
+    },
+    "pit_rigger": {
+      "sleeve": "elbow",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "storeman": {
+      "sleeve": "straight",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "canal_wrap": {
+      "sleeve": "elbow",
+      "hem": "short",
+      "hat": "",
+      "belt": ""
+    },
+    "grain_merchant": {
+      "sleeve": "straight",
+      "hem": "vent",
+      "hat": "",
+      "belt": ""
+    },
+    "valley_jacket": {
+      "sleeve": "elbow",
+      "hem": "vent",
+      "hat": "",
+      "belt": "woven"
+    },
+    "industrial_smock": {
+      "sleeve": "elbow",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "convoy_harness": {
+      "sleeve": "straight",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "winter_shift": {
+      "sleeve": "box",
+      "hem": "short",
+      "hat": "fur",
+      "belt": "pass"
+    },
+    "barong": {
+      "sleeve": "straight",
+      "hem": "vent",
+      "hat": "",
+      "belt": ""
+    },
+    "dock_barong": {
+      "sleeve": "elbow",
+      "hem": "short",
+      "hat": "",
+      "belt": ""
+    },
+    "camisa_saya": {
+      "sleeve": "puff",
+      "hem": "flare",
+      "hat": "",
+      "belt": "pina"
+    },
+    "butterfly_terno": {
+      "sleeve": "wing",
+      "hem": "train",
+      "hat": "",
+      "belt": "pina"
+    },
+    "tapis": {
+      "sleeve": "elbow",
+      "hem": "wrap",
+      "hat": "",
+      "belt": "weft"
+    },
+    "mestiza": {
+      "sleeve": "wing",
+      "hem": "flare",
+      "hat": "",
+      "belt": "pina"
+    },
+    "market_panuelo": {
+      "sleeve": "puff",
+      "hem": "wrap",
+      "hat": "",
+      "belt": "weft"
+    },
+    "sail_dress": {
+      "sleeve": "elbow",
+      "hem": "pleat",
+      "hat": "",
+      "belt": ""
+    },
+    "floral_shift": {
+      "sleeve": "short",
+      "hem": "pleat",
+      "hat": "",
+      "belt": ""
+    },
+    "boardwalk": {
+      "sleeve": "short",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "alley_parka": {
+      "sleeve": "box",
+      "hem": "short",
+      "hat": "",
+      "belt": ""
+    },
+    "harbour_suit": {
+      "sleeve": "straight",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "linen_blazer": {
+      "sleeve": "elbow",
+      "hem": "short",
+      "hat": "",
+      "belt": ""
+    },
+    "island_house": {
+      "sleeve": "short",
+      "hem": "wrap",
+      "hat": "",
+      "belt": ""
+    },
+    "rice_crew": {
+      "sleeve": "elbow",
+      "hem": "",
+      "hat": "straw",
+      "belt": "weft"
+    },
+    "boatwright": {
+      "sleeve": "elbow",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "quay_vendor": {
+      "sleeve": "elbow",
+      "hem": "vent",
+      "hat": "",
+      "belt": ""
+    },
+    "boatman": {
+      "sleeve": "short",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "provincial_deel": {
+      "sleeve": "straight",
+      "hem": "overlap",
+      "hat": "crown",
+      "belt": "horse"
+    },
+    "relay_deel": {
+      "sleeve": "box",
+      "hem": "vent",
+      "hat": "",
+      "belt": "horse"
+    },
+    "kimonos": {
+      "sleeve": "wide",
+      "hem": "train",
+      "hat": "",
+      "belt": "obi"
+    },
+    "hakama": {
+      "sleeve": "wide",
+      "hem": "pleat",
+      "hat": "",
+      "belt": "obi"
+    },
+    "haori": {
+      "sleeve": "wide",
+      "hem": "short",
+      "hat": "",
+      "belt": "obi"
+    },
+    "festival_yukata": {
+      "sleeve": "wide",
+      "hem": "flare",
+      "hat": "",
+      "belt": "obi"
+    },
+    "relay_shearling": {
+      "sleeve": "box",
+      "hem": "overlap",
+      "hat": "fur",
+      "belt": "horse"
+    },
+    "stablehand": {
+      "sleeve": "elbow",
+      "hem": "short",
+      "hat": "",
+      "belt": "horse"
+    },
+    "rice_smock": {
+      "sleeve": "elbow",
+      "hem": "short",
+      "hat": "straw",
+      "belt": ""
+    },
+    "ao_dai": {
+      "sleeve": "straight",
+      "hem": "slits",
+      "hat": "",
+      "belt": ""
+    },
+    "metro_ao": {
+      "sleeve": "elbow",
+      "hem": "vent",
+      "hat": "",
+      "belt": ""
+    },
+    "ao_ba_ba": {
+      "sleeve": "elbow",
+      "hem": "short",
+      "hat": "",
+      "belt": ""
+    },
+    "rice_straw": {
+      "sleeve": "elbow",
+      "hem": "short",
+      "hat": "cone",
+      "belt": ""
+    },
+    "canal_tunic": {
+      "sleeve": "elbow",
+      "hem": "vent",
+      "hat": "cone",
+      "belt": ""
+    },
+    "cadre_suit": {
+      "sleeve": "straight",
+      "hem": "",
+      "hat": "cadre",
+      "belt": ""
+    },
+    "tricycle_jacket": {
+      "sleeve": "straight",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "co_op": {
+      "sleeve": "straight",
+      "hem": "short",
+      "hat": "",
+      "belt": ""
+    },
+    "wadi_thawb": {
+      "sleeve": "straight",
+      "hem": "train",
+      "hat": "veil",
+      "belt": "woven"
+    },
+    "wadi_tatreez": {
+      "sleeve": "box",
+      "hem": "overlap",
+      "hat": "",
+      "belt": "woven"
+    },
+    "loose_sirwal": {
+      "sleeve": "elbow",
+      "hem": "baggy",
+      "hat": "checked",
+      "belt": "woven"
+    },
+    "pump_hand": {
+      "sleeve": "elbow",
+      "hem": "baggy",
+      "hat": "",
+      "belt": ""
+    },
+    "fig_harvest": {
+      "sleeve": "elbow",
+      "hem": "vent",
+      "hat": "wrap",
+      "belt": "woven"
+    },
+    "council_robe": {
+      "sleeve": "straight",
+      "hem": "overlap",
+      "hat": "turban",
+      "belt": "woven"
+    },
+    "woven_veil": {
+      "sleeve": "straight",
+      "hem": "wrap",
+      "hat": "veil",
+      "belt": "woven"
+    },
+    "check_vest": {
+      "sleeve": "straight",
+      "hem": "short",
+      "hat": "checked",
+      "belt": ""
+    },
+    "wadi_coat": {
+      "sleeve": "box",
+      "hem": "overlap",
+      "hat": "turban",
+      "belt": "woven"
+    },
+    "wadi_shop": {
+      "sleeve": "elbow",
+      "hem": "short",
+      "hat": "",
+      "belt": ""
+    },
+    "wadi_student": {
+      "sleeve": "straight",
+      "hem": "",
+      "hat": "veil",
+      "belt": ""
+    },
+    "thobe": {
+      "sleeve": "straight",
+      "hem": "straight",
+      "hat": "ghutra",
+      "belt": ""
+    },
+    "summer_thobe": {
+      "sleeve": "elbow",
+      "hem": "straight",
+      "hat": "",
+      "belt": ""
+    },
+    "bisht": {
+      "sleeve": "wide",
+      "hem": "overlap",
+      "hat": "ghutra",
+      "belt": ""
+    },
+    "diwan_abaya": {
+      "sleeve": "wide",
+      "hem": "train",
+      "hat": "silk",
+      "belt": ""
+    },
+    "pearl_abaya": {
+      "sleeve": "straight",
+      "hem": "straight",
+      "hat": "silk",
+      "belt": ""
+    },
+    "souq": {
+      "sleeve": "straight",
+      "hem": "straight",
+      "hat": "turban",
+      "belt": ""
+    },
+    "fuel_agent": {
+      "sleeve": "straight",
+      "hem": "",
+      "hat": "ghutra",
+      "belt": ""
+    },
+    "pearl_blazer": {
+      "sleeve": "box",
+      "hem": "vent",
+      "hat": "silk",
+      "belt": ""
+    },
+    "pearl_tailoring": {
+      "sleeve": "straight",
+      "hem": "pleat",
+      "hat": "",
+      "belt": ""
+    },
+    "well_keeper": {
+      "sleeve": "elbow",
+      "hem": "vent",
+      "hat": "wrap",
+      "belt": ""
+    },
+    "harbour_duffel": {
+      "sleeve": "box",
+      "hem": "short",
+      "hat": "",
+      "belt": ""
+    },
+    "channel_smock": {
+      "sleeve": "elbow",
+      "hem": "short",
+      "hat": "",
+      "belt": ""
+    },
+    "naval_knit": {
+      "sleeve": "straight",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "press_operator": {
+      "sleeve": "straight",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "pioneer_coat": {
+      "sleeve": "box",
+      "hem": "short",
+      "hat": "fur",
+      "belt": "mill"
+    },
+    "linen_chore": {
+      "sleeve": "elbow",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "lease_rider": {
+      "sleeve": "elbow",
+      "hem": "short",
+      "hat": "stock",
+      "belt": ""
+    },
+    "drill_shirt": {
+      "sleeve": "elbow",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "range_jacket": {
+      "sleeve": "straight",
+      "hem": "",
+      "hat": "stock",
+      "belt": ""
+    },
+    "guild_loden": {
+      "sleeve": "straight",
+      "hem": "short",
+      "hat": "",
+      "belt": "pass"
+    },
+    "pass_vest": {
+      "sleeve": "straight",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "ridge_shell": {
+      "sleeve": "box",
+      "hem": "short",
+      "hat": "",
+      "belt": ""
+    },
+    "courier_shell": {
+      "sleeve": "straight",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "contract_office": {
+      "sleeve": "straight",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "depot_polo": {
+      "sleeve": "elbow",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "reef_marine": {
+      "sleeve": "elbow",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "reef_dress": {
+      "sleeve": "straight",
+      "hem": "",
+      "hat": "",
+      "belt": "pina"
+    },
+    "banner_deel": {
+      "sleeve": "straight",
+      "hem": "split",
+      "hat": "",
+      "belt": "horse"
+    },
+    "palace_wrap": {
+      "sleeve": "straight",
+      "hem": "split",
+      "hat": "",
+      "belt": "obi"
+    },
+    "cooperative_drill": {
+      "sleeve": "elbow",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "guard_tunic": {
+      "sleeve": "straight",
+      "hem": "split",
+      "hat": "",
+      "belt": "court"
+    },
+    "brigade_smock": {
+      "sleeve": "elbow",
+      "hem": "split",
+      "hat": "",
+      "belt": "woven"
+    },
+    "rail_tabs": {
+      "sleeve": "straight",
+      "hem": "",
+      "hat": "",
+      "belt": "mill"
+    },
+    "pass_sapper": {
+      "sleeve": "straight",
+      "hem": "",
+      "hat": "",
+      "belt": "pass"
+    },
+    "range_section": {
+      "sleeve": "elbow",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "fleet_blues": {
+      "sleeve": "straight",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "contract_rig": {
+      "sleeve": "straight",
+      "hem": "",
+      "hat": "",
+      "belt": ""
+    },
+    "furnace_apron": {
+      "sleeve": "straight",
+      "hem": "split",
+      "hat": "",
+      "belt": "smith"
     }
   }
 }

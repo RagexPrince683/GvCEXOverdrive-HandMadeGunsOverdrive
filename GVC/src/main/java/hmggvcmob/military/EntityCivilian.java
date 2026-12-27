@@ -81,10 +81,11 @@ public final class EntityCivilian extends EntityCreature {
         settlement = post.id;
         slot = residentSlot;
         dataWatcher.updateObject(24, post.civilization());
+        String job = category >= 2 ? "child" : adultOccupation(post, residentSlot);
         int identity = getUniqueID().hashCode();
         dataWatcher.updateObject(25, category | (identity & 15) << 2 | homeClimate(post) << 6
-                | FactionUniforms.appearanceDetails(getUniqueID()) << 9);
-        dataWatcher.updateObject(26, category >= 2 ? "child" : adultOccupation(post, residentSlot));
+                | NpcAppearance.portrait(getUniqueID(), post.civilization(), NpcAppearance.outdoors(job)) << 9);
+        dataWatcher.updateObject(26, job);
         dataWatcher.updateObject(27, NpcAppearance.atHome(worldObj, post, getUniqueID()));
         resize();
         setCustomNameTag(MilitaryQuests.providerName(this));
@@ -95,7 +96,7 @@ public final class EntityCivilian extends EntityCreature {
         placedFromEgg = true;
         dataWatcher.updateObject(24, faction);
         dataWatcher.updateObject(25, category | (getUniqueID().hashCode() & 7) << 2
-                | FactionUniforms.appearanceDetails(getUniqueID()) << 9);
+                | NpcAppearance.portrait(getUniqueID(), faction, false) << 9);
         dataWatcher.updateObject(26, category >= 2 ? "child" : "resident");
         dataWatcher.updateObject(27, NpcAppearance.atPosition(this));
         resize();
@@ -288,8 +289,9 @@ public final class EntityCivilian extends EntityCreature {
         settlement = MilitaryEconomy.parseUuid(tag.getString("Settlement"));
         slot = tag.getInteger("CivilianSlot");
         dataWatcher.updateObject(24, tag.getString("Civilization"));
-        dataWatcher.updateObject(25, (tag.getInteger("Appearance") & 511)
-                | FactionUniforms.appearanceDetails(getUniqueID()) << 9);
+        int saved = tag.getInteger("Appearance");
+        if (saved >>> 9 == 0) saved |= FactionUniforms.appearanceDetails(getUniqueID()) << 9;
+        dataWatcher.updateObject(25, saved);
         checkSavedClimate = climate() == 0;
         dataWatcher.updateObject(26, tag.getString("Occupation"));
         dataWatcher.updateObject(27, tag.getInteger(NpcAppearance.TAG));

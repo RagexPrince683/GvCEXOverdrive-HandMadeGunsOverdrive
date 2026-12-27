@@ -4,7 +4,7 @@ apply from: rootProject.file('gradle/overdrive-version.gradle')
 
 task verifySiteLocalization {
     def assets = file('src/main/resources/assets/gvcmob')
-    def definitions = ['sites', 'fieldworks', 'supply-sites', 'civilization-sites', 'regional-development', 'urban-sites']
+    def definitions = ['sites', 'fieldworks', 'supply-sites', 'civilization-sites', 'regional-development', 'urban-sites', 'national-sites']
             .collect { new File(assets, "military/${it}.json") }
     def language = new File(assets, 'lang/en_US.lang')
     inputs.files(definitions + [language])

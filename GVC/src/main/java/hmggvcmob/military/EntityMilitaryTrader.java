@@ -34,6 +34,9 @@ public final class EntityMilitaryTrader extends EntityCreature {
     }
 
     void bind(Occupation post, Occupation.TraderLocation location) {
+        if (postId == null && wardrobeContext() == 0) {
+            dataWatcher.updateObject(PORTRAIT, NpcAppearance.portrait(getUniqueID(), post.civilization(), false));
+        }
         postId = post.id;
         station = location.key;
         updateIdentity(post.traderFaction(location), location.role, post);
@@ -43,6 +46,7 @@ public final class EntityMilitaryTrader extends EntityCreature {
 
     void placeFromEgg(String faction, String role) {
         placedFromEgg = true;
+        dataWatcher.updateObject(PORTRAIT, NpcAppearance.portrait(getUniqueID(), faction, false));
         updateIdentity(faction, role, null);
         dataWatcher.updateObject(CLOTHING, appearanceCode(FactionUniforms.variant(
                 MilitarySites.biome(worldObj, (int)Math.floor(posX), (int)Math.floor(posZ)), getUniqueID())));
@@ -105,7 +109,6 @@ public final class EntityMilitaryTrader extends EntityCreature {
     }
 
     private byte appearanceCode(int climate) {
-        dataWatcher.updateObject(PORTRAIT, FactionUniforms.appearanceDetails(getUniqueID()));
         int cut = FactionUniforms.femaleAppearance(getUniqueID()) ? 128 : 0;
         return (byte)(cut | Math.floorMod(getUniqueID().hashCode(), 8) << 4 | climate & 15);
     }
@@ -246,6 +249,8 @@ public final class EntityMilitaryTrader extends EntityCreature {
         if (placedFromEgg) updateIdentity(tag.getString("PlacedFaction"), tag.getString("PlacedRole"), null);
         postId = MilitaryEconomy.parseUuid(tag.getString("MilitaryPost"));
         if (tag.hasKey("MilitaryStation", 8)) station = tag.getString("MilitaryStation");
+        dataWatcher.updateObject(PORTRAIT, tag.hasKey(NpcAppearance.PORTRAIT_TAG)
+                ? tag.getInteger(NpcAppearance.PORTRAIT_TAG) : FactionUniforms.appearanceDetails(getUniqueID()));
         dataWatcher.updateObject(CLOTHING, appearanceCode(tag.getByte("Clothing")));
         dataWatcher.updateObject(WARDROBE, tag.getInteger(NpcAppearance.TAG));
         dataWatcher.updateObject(ORIGIN, tag.getString("WardrobeOrigin"));
@@ -268,6 +273,7 @@ public final class EntityMilitaryTrader extends EntityCreature {
         }
         if (postId != null) tag.setString("MilitaryPost", postId.toString());
         tag.setString("MilitaryStation", station);
+        tag.setInteger(NpcAppearance.PORTRAIT_TAG, appearanceDetails());
         tag.setByte("Clothing", (byte)clothing());
         tag.setInteger(NpcAppearance.TAG, wardrobeContext());
         tag.setString("WardrobeOrigin", culturalOrigin());

@@ -189,6 +189,8 @@ final class QuestOperations {
         quest.giver = "${giver}";
         quest.description = "${factionName}" + (draft.site == null ? "" : " · ${destination}");
         if (!draft.giverRole.isEmpty()) quest.description += "\n${giverRoleName}${giverPost}";
+        MilitaryRelations.Faction sponsor = MilitaryRelations.definition(draft.faction);
+        if (!legacy && sponsor != null && !sponsor.description.isEmpty()) quest.description += "\n" + sponsor.description;
         quest.introduction = "gvc.operations.brief." + draft.type.name().toLowerCase(Locale.ROOT);
         quest.acceptanceCondition = legacy ? null : ACCEPT;
         quest.dialogueOnly = !legacy;

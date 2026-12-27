@@ -44,7 +44,8 @@ public final class MilitaryRelations {
     private static final Map<String, Map<String, Integer>> RELATIONS = new HashMap<>();
     private static final Map<String, Map<String, Integer>> CONFIGURED_RELATIONS = new HashMap<>();
     private static final Map<String, Map<String, Integer>> LEGACY_RELATIONS = new HashMap<>();
-    private static boolean revisedFoundingRelations = true;
+    private static final Map<String, Map<String, Integer>> PRE_BLOC_RELATIONS = new HashMap<>();
+    private static Map<String, Map<String, Integer>> founding = CONFIGURED_RELATIONS;
     private static final Map<String, List<String>> OPPOSITION = new HashMap<>();
     private static final NavigableMap<Integer, Standing> STANDINGS = new TreeMap<>();
     private static volatile List<String> ids = Collections.emptyList();
@@ -63,8 +64,6 @@ public final class MilitaryRelations {
         definition("insurgency").loot = new String[]{"minecraft:bread", "minecraft:coal"};
         definition("free_company").loot = new String[]{"minecraft:iron_ingot", "GVCGuns:HealthPack"};
         definition("cinder_raiders").loot = new String[]{"minecraft:gold_nugget", "minecraft:coal", "minecraft:leather"};
-        definition("crossroads").loot = new String[]{"minecraft:bread", "minecraft:wheat"};
-        definition("dunewatch").loot = new String[]{"minecraft:paper", "minecraft:bread"};
         definition("northline").loot = new String[]{"minecraft:coal", "minecraft:cooked_beef"};
         definition("maritime").firearmClasses = new String[]{"ASSAULT_RIFLE", "MACHINE_GUN", "SHOTGUN", "SPECIAL"};
         definition("insurgency").firearmClasses = new String[]{"ASSAULT_RIFLE", "SHOTGUN", "SPECIAL"};
@@ -77,7 +76,8 @@ public final class MilitaryRelations {
                     JSON.toJson(FACTIONS.values().toArray(new Faction[0]), writer);
                 }
             }
-            JsonObject legacyProfiles = legacyProfiles();
+            JsonObject legacyProfiles = legacyProfiles("phase5-faction-defaults.json");
+            JsonObject previous = legacyProfiles("pre-bloc-defaults.json");
             try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
                 JsonElement definitions = new JsonParser().parse(reader);
                 if (!definitions.isJsonArray()) throw new IllegalArgumentException("Expected a faction array");
@@ -89,8 +89,14 @@ public final class MilitaryRelations {
                     JsonObject merged = builtin == null ? new JsonObject() : JSON.toJsonTree(builtin).getAsJsonObject();
                     JsonObject oldDefaults = builtin == null || fields.has("secondaryBiomes") || !legacyProfiles.has(builtin.id)
                             ? new JsonObject() : legacyProfiles.getAsJsonObject(builtin.id);
+                    JsonElement diplomacy = fields.get("diplomacyDefaults");
+                    boolean oldRoster = diplomacy == null || "1".equals(diplomacy.toString()) || "2".equals(diplomacy.toString());
+                    JsonObject preBloc = builtin != null && previous.has(builtin.id) && oldRoster
+                            ? previous.getAsJsonObject(builtin.id) : new JsonObject();
                     for (Map.Entry<String, JsonElement> field : fields.entrySet()) {
-                        if (!field.getValue().equals(oldDefaults.get(field.getKey()))) merged.add(field.getKey(), field.getValue());
+                        if (builtin != null && "diplomacyDefaults".equals(field.getKey())) continue;
+                        if (!field.getValue().equals(oldDefaults.get(field.getKey()))
+                                && !field.getValue().equals(preBloc.get(field.getKey()))) merged.add(field.getKey(), field.getValue());
                     }
                     Faction definition;
                     try {
@@ -110,7 +116,8 @@ public final class MilitaryRelations {
                     if (definition.valid() && !dynamicId(definition.id)
                             && (FACTIONS.size() < MAX_FACTIONS || FACTIONS.containsKey(definition.id))) {
 
-                        if ("free_company".equals(definition.id) && Integer.valueOf(2).equals(definition.entryTier)) definition.entryTier = null;
+                        if ("free_company".equals(definition.id) && Integer.valueOf(2).equals(definition.entryTier)
+                                && builtin != null && !fields.has("secondaryBiomes")) definition.entryTier = builtin.entryTier;
                         FACTIONS.put(definition.id, definition);
                     } else {
                         FMLLog.warning("[GVC military] Ignored invalid or excess faction entry in %s", file);
@@ -121,22 +128,23 @@ public final class MilitaryRelations {
             FMLLog.warning("[GVC military] Cannot load factions from %s: %s", file, failure.getMessage());
         }
         ids = Collections.unmodifiableList(new ArrayList<>(FACTIONS.keySet()));
-        loadRelations(entries, false, LEGACY_RELATIONS);
-        loadRelations(entries, true, CONFIGURED_RELATIONS);
+        loadRelations(entries, 1, LEGACY_RELATIONS);
+        loadRelations(entries, 2, PRE_BLOC_RELATIONS);
+        loadRelations(entries, 3, CONFIGURED_RELATIONS);
         for (String id : ids) updateOpponents(id);
     }
 
-    private static JsonObject legacyProfiles() throws IOException {
-        try (InputStream stream = MilitaryRelations.class.getResourceAsStream("/assets/gvcmob/military/phase5-faction-defaults.json")) {
+    private static JsonObject legacyProfiles(String file) throws IOException {
+        try (InputStream stream = MilitaryRelations.class.getResourceAsStream("/assets/gvcmob/military/" + file)) {
             if (stream == null) return new JsonObject();
             return new JsonParser().parse(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
         }
     }
 
-    private static void loadRelations(String[] entries, boolean revised, Map<String, Map<String, Integer>> defaults) {
+    private static void loadRelations(String[] entries, int version, Map<String, Map<String, Integer>> defaults) {
         RELATIONS.clear();
         for (String id : ids) RELATIONS.put(id, new HashMap<>());
-        CivilizationRoster.relations(revised);
+        CivilizationRoster.relations(version);
         for (Faction faction : FACTIONS.values()) {
             if (faction.relations == null) continue;
             for (Map.Entry<String, Integer> relation : faction.relations.entrySet()) {
@@ -175,7 +183,7 @@ public final class MilitaryRelations {
     }
 
     static void clearPlayerFactions() {
-        useWorldRelations(true);
+        useWorldRelations(3);
     }
 
     static void removePlayerFaction(String id) {
@@ -224,11 +232,11 @@ public final class MilitaryRelations {
         return sovereign(allegiance(player));
     }
 
-    static void useWorldRelations(boolean revised) {
-        revisedFoundingRelations = revised;
+    static void useWorldRelations(int version) {
+        founding = version >= 3 ? CONFIGURED_RELATIONS : version == 2 ? PRE_BLOC_RELATIONS : LEGACY_RELATIONS;
         FACTIONS.keySet().removeIf(MilitaryRelations::dynamicId);
         RELATIONS.clear();
-        (revised ? CONFIGURED_RELATIONS : LEGACY_RELATIONS).forEach((id, relations) -> RELATIONS.put(id, new HashMap<>(relations)));
+        founding.forEach((id, relations) -> RELATIONS.put(id, new HashMap<>(relations)));
         OPPOSITION.clear();
         UnitPresets.clearPlayerFactions();
         ids = Collections.unmodifiableList(new ArrayList<>(FACTIONS.keySet()));
@@ -372,7 +380,6 @@ public final class MilitaryRelations {
 
     static boolean foundingWar(String first, String second) {
         if (first.equals(second) || first.isEmpty() || second.isEmpty()) return false;
-        Map<String, Map<String, Integer>> founding = revisedFoundingRelations ? CONFIGURED_RELATIONS : LEGACY_RELATIONS;
         return permanentlyHostile(first) || permanentlyHostile(second)
                 || founding.getOrDefault(first, Collections.emptyMap()).getOrDefault(second, 0) <= HOSTILE;
     }
@@ -470,7 +477,9 @@ public final class MilitaryRelations {
     static int effectiveStanding(UUID player, String faction) {
         int personal = reputation(player, faction);
         String pledge = allegiance(player);
-        if (!dynamic(pledge) || pledge.equals(faction)) return personal;
+        if (pledge.isEmpty() || pledge.equals(faction)) return personal;
+        // An enlistment makes the player a combatant. It never grants personal trade or rank credit.
+        if (!dynamic(pledge) && !atWar(pledge, faction)) return personal;
         int relation = factionRelation(pledge, faction);
         Faction other = definition(faction);
         if (relation <= -10 && other != null) return Math.min(personal, Math.min(relation, other.hostileBelow));
@@ -595,6 +604,7 @@ public final class MilitaryRelations {
             row.setTag("SecondaryBiomes", biomeList(faction.secondaryBiomes));
             describeIdentity(row, id);
             row.setString("Doctrine", faction.doctrine);
+            row.setInteger("ReservePercent", faction.reservePercent);
             MilitaryVehicles.equipmentSummary(id, row);
             row.setString("Architecture", faction.architecture);
             row.setInteger("Color", faction.color);
@@ -691,7 +701,9 @@ public final class MilitaryRelations {
         int[] troopSkillWeights = {22, 56, 16, 5, 1};
         Map<String, Integer> relations = new LinkedHashMap<>();
         int regionalWeight = 8, price = 100, frontierReachPercent = 100;
-        int diplomacyDefaults = 2;
+        String[] men = {}, women = {}, families = {}, places = {}, districts = {};
+        int reservePercent = 100;
+        int diplomacyDefaults = 3;
         int initialReputation = 0, hostileBelow = -10, tradeRequired = -9, recruitRequired = 0;
         int allegianceRequired = 1000, allegianceDiscount = 10, color = 0xD8BA72;
         Integer pledgeAlignment;
@@ -700,8 +712,15 @@ public final class MilitaryRelations {
         double gainMultiplier = 1, lossMultiplier = 1;
         boolean enabled = true, pledging = true, settlementCapture = true, memberInfrastructure = true;
 
+        private static boolean validNames(String[] pool) {
+            return pool != null && pool.length <= 128 && java.util.Arrays.stream(pool).allMatch(value ->
+                    value != null && !value.trim().isEmpty() && value.length() <= 32);
+        }
+
         boolean valid() {
-            return validId(id) && name != null && !name.trim().isEmpty() && name.length() <= 48
+            return reservePercent >= 50 && reservePercent <= 150
+                    && validNames(men) && validNames(women) && validNames(families) && validNames(places) && validNames(districts)
+                    && validId(id) && name != null && !name.trim().isEmpty() && name.length() <= 48
                     && description != null && description.length() <= 256 && validCampProfile(camp)
                     && validId(insignia) && architecture != null && architecture.length() <= 64
                     && doctrine != null && doctrine.length() <= 64 && lore != null && lore.length() <= 900

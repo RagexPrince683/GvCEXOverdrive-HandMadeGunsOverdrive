@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="155" viewBox="0 0 640 155">
+  <title>Qadir Liberation Front</title>
+  <svg id="insignia" x="0" y="0" width="128" height="128" viewBox="0 0 100 100">
+    <path fill="#241b2d" stroke="#fff5db" stroke-width="3" d="M50 2L94 20V62L83 79L50 98L17 79L6 62V20Z"/>
+    <path fill="#c3223b" stroke="#ffce66" stroke-width="2" d="M50 8L88 23V59L77 76L50 91L23 76L12 59V23Z"/>
+    <path fill="#00775a" stroke="none" stroke-width="1" d="M50 10L86 28V61L75 74L50 89L25 74L14 61V28Z"/>
+    <g transform="translate(50 44) scale(0.7800) rotate(0) translate(-50 -50)">
+    <path fill="#fff5db" stroke="none" stroke-width="1" d="M48 8H52V14H60V20H72V26H81V35H87V47H91V85H79V50H75V40H70V34H61V28H54V23H46V28H39V34H30V40H25V50H21V85H9V47H13V35H19V26H28V20H40V14H48Z"/>
+    </g>
+    <g transform="translate(50 50) scale(0.5700) rotate(0) translate(-50 -50)">
+    <path fill="#ffce66" stroke="none" stroke-width="1" d="M45 6H55V17H67V25H75V34H25V25H33V17H45Z M18 69H82V76H63V84H56V93H44V84H37V76H18Z M26 36H34V67H26Z M66 36H74V67H66Z"/>
+    <path fill="#241b2d" stroke="none" stroke-width="1" d="M42 28H58V36H65V44H72V60H65V68H58V75H42V68H35V60H28V44H35V36H42Z"/>
+    <path fill="#43eac5" stroke="none" stroke-width="1" d="M45 33H55V40H61V47H67V57H61V63H54V69H45V63H39V57H33V47H39V40H45Z"/>
+    <path fill="#fff5db" stroke="none" stroke-width="1" d="M38 48H45V41H53V46H48V51H42V56H38Z"/>
+    <path fill="#00775a" stroke="none" stroke-width="1" d="M61 52H67V57H61V63H54V69H47V63H54V57H61Z"/>
+    </g>
+    <path fill="#241b2d" stroke="none" stroke-width="1" d="M19 64L50 80L81 64V70L50 86L19 70Z"/>
+    <path fill="#fff5db" stroke="none" stroke-width="1" d="M50.00,73.00 51.19,77.81 56.00,79.00 51.19,80.19 50.00,85.00 48.81,80.19 44.00,79.00 48.81,77.81Z"/>
+  </svg>
+  <svg id="military" x="150" y="5" width="64" height="64" viewBox="0 0 100 100">
+    <g transform="translate(50 50) scale(0.9400) rotate(0) translate(-50 -50)">
+    <path fill="#241b2d" stroke="none" stroke-width="1" d="M50 0L100 50L50 100L0 50Z"/>
+    </g>
+    <g transform="translate(50 50) scale(0.8600) rotate(0) translate(-50 -50)">
+    <path fill="#ffce66" stroke="none" stroke-width="1" d="M50 0L100 50L50 100L0 50Z"/>
+    </g>
+    <g transform="translate(50 50) scale(0.7800) rotate(0) translate(-50 -50)">
+    <path fill="#241b2d" stroke="none" stroke-width="1" d="M50 0L100 50L50 100L0 50Z"/>
+    </g>
+    <g transform="translate(50 50) scale(0.7600) rotate(0) translate(-50 -50)">
+    <path fill="#ffce66" stroke="none" stroke-width="1" d="M45 6H55V17H67V25H75V34H25V25H33V17H45Z M18 69H82V76H63V84H56V93H44V84H37V76H18Z M26 36H34V67H26Z M66 36H74V67H66Z"/>
+    <path fill="#241b2d" stroke="none" stroke-width="1" d="M42 28H58V36H65V44H72V60H65V68H58V75H42V68H35V60H28V44H35V36H42Z"/>
+    <path fill="#43eac5" stroke="none" stroke-width="1" d="M45 33H55V40H61V47H67V57H61V63H54V69H45V63H39V57H33V47H39V40H45Z"/>
+    <path fill="#fff5db" stroke="none" stroke-width="1" d="M38 48H45V41H53V46H48V51H42V56H38Z"/>
+    <path fill="#00775a" stroke="none" stroke-width="1" d="M61 52H67V57H61V63H54V69H47V63H54V57H61Z"/>
+    </g>
+  </svg>
+  <svg id="icon" x="240" y="5" width="32" height="32" viewBox="0 0 100 100">
+    <path fill="#241b2d" stroke="#fff5db" stroke-width="4" d="M50 2L98 50L50 98L2 50Z"/>
+    <path fill="#ffce66" stroke="none" stroke-width="1" d="M43 17H57V25H65V34H74V41H26V34H35V25H43Z M23 60H77V70H59V79H41V70H23Z"/>
+    <rect x="36" y="43" width="28" height="15" fill="#43eac5"/>
+  </svg>
+  <svg id="map" x="287" y="5" width="16" height="16" viewBox="0 0 100 100">
+    <path fill="#241b2d" stroke="#fff5db" stroke-width="4" d="M50 2L98 50L50 98L2 50Z"/>
+    <path fill="#ffce66" stroke="none" stroke-width="1" d="M43 17H57V25H65V34H74V41H26V34H35V25H43Z M23 60H77V70H59V79H41V70H23Z"/>
+    <rect x="36" y="43" width="28" height="15" fill="#43eac5"/>
+  </svg>
+  <svg id="flag" x="329" y="0" width="120" height="72" viewBox="0 0 150 90">
+    <rect x="0" y="0" width="150" height="90" fill="#00775a"/>
+    <rect x="0" y="30" width="150" height="31" fill="#fff5db"/>
+    <rect x="0" y="61" width="150" height="29" fill="#241b2d"/>
+    <path fill="#fff5db" stroke="none" stroke-width="1" d="M0 0H13L57 45L13 90H0Z"/>
+    <path fill="#c3223b" stroke="none" stroke-width="1" d="M0 0H6L51 45L6 90H0Z"/>
+    <path fill="#fff5db" stroke="none" stroke-width="1" d="M19.00,32.00 21.64,38.63 28.19,35.81 25.37,42.36 32.00,45.00 25.37,47.64 28.19,54.19 21.64,51.37 19.00,58.00 16.36,51.37 9.81,54.19 12.63,47.64 6.00,45.00 12.63,42.36 9.81,35.81 16.36,38.63Z"/>
+    <circle cx="19" cy="45" r="5" fill="#c3223b" stroke="none" stroke-width="1"/>
+    <circle cx="19" cy="45" r="3" fill="#fff5db" stroke="none" stroke-width="1"/>
+    <g transform="translate(92 45) scale(0.8400) rotate(0) translate(-50 -50)">
+    <path fill="#241b2d" stroke="none" stroke-width="1" d="M50 0L100 50L50 100L0 50Z"/>
+    </g>
+    <g transform="translate(92 45) scale(0.7600) rotate(0) translate(-50 -50)">
+    <path fill="#ffce66" stroke="none" stroke-width="1" d="M50 0L100 50L50 100L0 50Z"/>
+    </g>
+    <g transform="translate(92 45) scale(0.6800) rotate(0) translate(-50 -50)">
+    <path fill="#241b2d" stroke="none" stroke-width="1" d="M50 0L100 50L50 100L0 50Z"/>
+    </g>
+    <g transform="translate(92 45) scale(0.6100) rotate(0) translate(-50 -50)">
+    <path fill="#ffce66" stroke="none" stroke-width="1" d="M45 6H55V17H67V25H75V34H25V25H33V17H45Z M18 69H82V76H63V84H56V93H44V84H37V76H18Z M26 36H34V67H26Z M66 36H74V67H66Z"/>
+    <path fill="#241b2d" stroke="none" stroke-width="1" d="M42 28H58V36H65V44H72V60H65V68H58V75H42V68H35V60H28V44H35V36H42Z"/>
+    <path fill="#43eac5" stroke="none" stroke-width="1" d="M45 33H55V40H61V47H67V57H61V63H54V69H45V63H39V57H33V47H39V40H45Z"/>
+    <path fill="#fff5db" stroke="none" stroke-width="1" d="M38 48H45V41H53V46H48V51H42V56H38Z"/>
+    <path fill="#00775a" stroke="none" stroke-width="1" d="M61 52H67V57H61V63H54V69H47V63H54V57H61Z"/>
+    </g>
+    <path fill="#ffce66" stroke="none" stroke-width="1" d="M61.00,42.00 61.59,44.41 64.00,45.00 61.59,45.59 61.00,48.00 60.41,45.59 58.00,45.00 60.41,44.41Z"/>
+    <path fill="#ffce66" stroke="none" stroke-width="1" d="M123.00,42.00 123.59,44.41 126.00,45.00 123.59,45.59 123.00,48.00 122.41,45.59 120.00,45.00 122.41,44.41Z"/>
+  </svg>
+  <svg id="banner" x="476" y="0" width="60" height="100" viewBox="0 0 60 100">
+    <path fill="#241b2d" stroke="none" stroke-width="1" d="M0 0H60V88L30 100L0 88Z"/>
+    <path fill="#00775a" stroke="none" stroke-width="1" d="M0 0H60V22L30 37L0 22Z"/>
+    <path fill="#c3223b" stroke="none" stroke-width="1" d="M0 0H60V8L30 23L0 8Z"/>
+    <path fill="#fff5db" stroke="none" stroke-width="1" d="M30.00,4.00 31.62,8.08 35.66,6.34 33.92,10.38 38.00,12.00 33.92,13.62 35.66,17.66 31.62,15.92 30.00,20.00 28.38,15.92 24.34,17.66 26.08,13.62 22.00,12.00 26.08,10.38 24.34,6.34 28.38,8.08Z"/>
+    <path fill="#fff5db" stroke="none" stroke-width="1" d="M0 29L30 44L60 29V36L30 51L0 36Z"/>
+    <g transform="translate(30 54) scale(0.5400) rotate(0) translate(-50 -50)">
+    <path fill="#ffce66" stroke="none" stroke-width="1" d="M50 0L100 50L50 100L0 50Z"/>
+    </g>
+    <g transform="translate(30 54) scale(0.4900) rotate(0) translate(-50 -50)">
+    <path fill="#241b2d" stroke="none" stroke-width="1" d="M50 0L100 50L50 100L0 50Z"/>
+    </g>
+    <g transform="translate(30 54) scale(0.4500) rotate(0) translate(-50 -50)">
+    <path fill="#ffce66" stroke="none" stroke-width="1" d="M45 6H55V17H67V25H75V34H25V25H33V17H45Z M18 69H82V76H63V84H56V93H44V84H37V76H18Z M26 36H34V67H26Z M66 36H74V67H66Z"/>
+    <path fill="#241b2d" stroke="none" stroke-width="1" d="M42 28H58V36H65V44H72V60H65V68H58V75H42V68H35V60H28V44H35V36H42Z"/>
+    <path fill="#43eac5" stroke="none" stroke-width="1" d="M45 33H55V40H61V47H67V57H61V63H54V69H45V63H39V57H33V47H39V40H45Z"/>
+    <path fill="#fff5db" stroke="none" stroke-width="1" d="M38 48H45V41H53V46H48V51H42V56H38Z"/>
+    <path fill="#00775a" stroke="none" stroke-width="1" d="M61 52H67V57H61V63H54V69H47V63H54V57H61Z"/>
+    </g>
+    <path fill="#c3223b" stroke="none" stroke-width="1" d="M0 74L30 85L60 74V79L30 90L0 79Z"/>
+    <path fill="#fff5db" stroke="none" stroke-width="1" d="M0 81L30 92L60 81V83L30 95L0 83Z"/>
+  </svg>
+  <svg id="subdued" x="566" y="5" width="64" height="64" viewBox="0 0 100 100">
+    <path fill="#384439" stroke="#cecdbc" stroke-width="4" d="M50 2L98 50L50 98L2 50Z"/>
+    <path fill="#b9aa83" stroke="none" stroke-width="1" d="M43 17H57V25H65V34H74V41H26V34H35V25H43Z M23 60H77V70H59V79H41V70H23Z"/>
+    <rect x="36" y="43" width="28" height="15" fill="#e9e9d1"/>
+  </svg>
+</svg>

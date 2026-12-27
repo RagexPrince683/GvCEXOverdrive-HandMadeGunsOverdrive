@@ -37,7 +37,7 @@ public final class MilitaryEconomy extends WorldSavedData {
     public static final long MAX_BALANCE = 9_000_000_000_000_000L;
     static final String NAME = "GVC_MilitaryAccounts";
     private static final int HISTORY_LIMIT = 32;
-    boolean revisedDiplomacy = true;
+    int diplomacyVersion = 3;
     final NBTTagCompound diplomaticOverrides = new NBTTagCompound();
     final TerritorialRestitution restitution = new TerritorialRestitution(this);
     final SettlementRevenue revenue = new SettlementRevenue(this);

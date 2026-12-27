@@ -1,0 +1,381 @@
+{
+  "pools": {
+    "faction.maritime.friendly": [
+      "gvc.dialogue.nation.maritime.friendly"
+    ],
+    "faction.maritime.trade": [
+      "gvc.dialogue.nation.maritime.trade"
+    ],
+    "faction.maritime.officer.daily": [
+      "gvc.dialogue.nation.maritime.officer.daily"
+    ],
+    "faction.northline.friendly": [
+      "gvc.dialogue.nation.northline.friendly"
+    ],
+    "faction.northline.trade": [
+      "gvc.dialogue.nation.northline.trade"
+    ],
+    "faction.northline.officer.daily": [
+      "gvc.dialogue.nation.northline.officer.daily"
+    ],
+    "faction.dunewatch.friendly": [
+      "gvc.dialogue.nation.dunewatch.friendly"
+    ],
+    "faction.dunewatch.trade": [
+      "gvc.dialogue.nation.dunewatch.trade"
+    ],
+    "faction.dunewatch.officer.daily": [
+      "gvc.dialogue.nation.dunewatch.officer.daily"
+    ],
+    "faction.maharlika.daily": [
+      "gvc.dialogue.nation.maharlika.daily"
+    ],
+    "faction.maharlika.friendly": [
+      "gvc.dialogue.nation.maharlika.friendly"
+    ],
+    "faction.maharlika.trade": [
+      "gvc.dialogue.nation.maharlika.trade"
+    ],
+    "faction.maharlika.officer.daily": [
+      "gvc.dialogue.nation.maharlika.officer.daily"
+    ],
+    "faction.crossroads.friendly": [
+      "gvc.dialogue.nation.crossroads.friendly"
+    ],
+    "faction.crossroads.trade": [
+      "gvc.dialogue.nation.crossroads.trade"
+    ],
+    "faction.crossroads.officer.daily": [
+      "gvc.dialogue.nation.crossroads.officer.daily"
+    ],
+    "faction.boreal.friendly": [
+      "gvc.dialogue.nation.boreal.friendly"
+    ],
+    "faction.boreal.trade": [
+      "gvc.dialogue.nation.boreal.trade"
+    ],
+    "faction.boreal.officer.daily": [
+      "gvc.dialogue.nation.boreal.officer.daily"
+    ],
+    "faction.orkhon.friendly": [
+      "gvc.dialogue.nation.orkhon.friendly"
+    ],
+    "faction.orkhon.trade": [
+      "gvc.dialogue.nation.orkhon.trade"
+    ],
+    "faction.orkhon.officer.daily": [
+      "gvc.dialogue.nation.orkhon.officer.daily"
+    ],
+    "faction.insurgency.friendly": [
+      "gvc.dialogue.nation.insurgency.friendly"
+    ],
+    "faction.insurgency.trade": [
+      "gvc.dialogue.nation.insurgency.trade"
+    ],
+    "faction.insurgency.officer.daily": [
+      "gvc.dialogue.nation.insurgency.officer.daily"
+    ],
+    "faction.qadir.daily": [
+      "gvc.dialogue.nation.qadir.daily"
+    ],
+    "faction.qadir.friendly": [
+      "gvc.dialogue.nation.qadir.friendly"
+    ],
+    "faction.qadir.trade": [
+      "gvc.dialogue.nation.qadir.trade"
+    ],
+    "faction.qadir.officer.daily": [
+      "gvc.dialogue.nation.qadir.officer.daily"
+    ],
+    "faction.free_company.friendly": [
+      "gvc.dialogue.nation.free_company.friendly"
+    ],
+    "faction.free_company.trade": [
+      "gvc.dialogue.nation.free_company.trade"
+    ],
+    "faction.free_company.officer.daily": [
+      "gvc.dialogue.nation.free_company.officer.daily"
+    ],
+    "faction.cinder_raiders.daily": [
+      "gvc.dialogue.nation.cinder_raiders.daily"
+    ],
+    "faction.cinder_raiders.friendly": [
+      "gvc.dialogue.nation.cinder_raiders.friendly"
+    ],
+    "faction.cinder_raiders.trade": [
+      "gvc.dialogue.nation.cinder_raiders.trade"
+    ],
+    "faction.cinder_raiders.officer.daily": [
+      "gvc.dialogue.nation.cinder_raiders.officer.daily"
+    ],
+    "faction.qadir.mechanic.daily": [
+      "gvc.dialogue.nation.qadir.mechanic.daily"
+    ],
+    "faction.qadir.shopkeeper.daily": [
+      "gvc.dialogue.nation.qadir.shopkeeper.daily"
+    ],
+    "faction.qadir.professional.daily": [
+      "gvc.dialogue.nation.qadir.professional.daily"
+    ],
+    "faction.qadir.medical.daily": [
+      "gvc.dialogue.nation.qadir.medical.daily"
+    ],
+    "faction.maharlika.mechanic.daily": [
+      "gvc.dialogue.nation.maharlika.mechanic.daily"
+    ],
+    "faction.maharlika.shopkeeper.daily": [
+      "gvc.dialogue.nation.maharlika.shopkeeper.daily"
+    ],
+    "faction.maharlika.professional.daily": [
+      "gvc.dialogue.nation.maharlika.professional.daily"
+    ],
+    "faction.maharlika.medical.daily": [
+      "gvc.dialogue.nation.maharlika.medical.daily"
+    ],
+    "faction.maritime.rival_border": [
+      "gvc.dialogue.nation.maritime.soldier.rival_border"
+    ],
+    "faction.northline.rival_border": [
+      "gvc.dialogue.nation.northline.soldier.rival_border"
+    ],
+    "faction.dunewatch.rival_border": [
+      "gvc.dialogue.nation.dunewatch.soldier.rival_border"
+    ],
+    "faction.maharlika.rival_border": [
+      "gvc.dialogue.nation.maharlika.soldier.rival_border"
+    ],
+    "faction.crossroads.rival_border": [
+      "gvc.dialogue.nation.crossroads.soldier.rival_border"
+    ],
+    "faction.boreal.rival_border": [
+      "gvc.dialogue.nation.boreal.soldier.rival_border"
+    ],
+    "faction.orkhon.rival_border": [
+      "gvc.dialogue.nation.orkhon.soldier.rival_border"
+    ],
+    "faction.insurgency.rival_border": [
+      "gvc.dialogue.nation.insurgency.soldier.rival_border"
+    ],
+    "faction.qadir.rival_border": [
+      "gvc.dialogue.nation.qadir.soldier.rival_border"
+    ],
+    "faction.free_company.rival_border": [
+      "gvc.dialogue.nation.free_company.soldier.rival_border"
+    ],
+    "faction.cinder_raiders.rival_border": [
+      "gvc.dialogue.nation.cinder_raiders.soldier.rival_border"
+    ],
+    "faction.maritime.officer.friendly": [
+      "gvc.dialogue.nation.maritime.officer.daily"
+    ],
+    "faction.maritime.resident.friendly": [
+      "gvc.dialogue.nation.maritime.friendly"
+    ],
+    "faction.maritime.general.trade": [
+      "gvc.dialogue.nation.maritime.trade"
+    ],
+    "faction.maritime.resources.trade": [
+      "gvc.dialogue.nation.maritime.trade"
+    ],
+    "faction.maritime.daily": [
+      "gvc.dialogue.line.faction.maritime.daily.1",
+      "gvc.dialogue.line.faction.maritime.daily.2"
+    ],
+    "faction.maritime.farmer.daily": [
+      "gvc.dialogue.line.faction.maritime.daily.1"
+    ],
+    "faction.maritime.shopkeeper.daily": [
+      "gvc.dialogue.nation.maritime.trade"
+    ],
+    "faction.northline.officer.friendly": [
+      "gvc.dialogue.nation.northline.officer.daily"
+    ],
+    "faction.northline.resident.friendly": [
+      "gvc.dialogue.nation.northline.friendly"
+    ],
+    "faction.northline.general.trade": [
+      "gvc.dialogue.nation.northline.trade"
+    ],
+    "faction.northline.resources.trade": [
+      "gvc.dialogue.nation.northline.trade"
+    ],
+    "faction.northline.daily": [
+      "gvc.dialogue.line.faction.northline.daily.1",
+      "gvc.dialogue.line.faction.northline.daily.2"
+    ],
+    "faction.northline.farmer.daily": [
+      "gvc.dialogue.line.faction.northline.daily.1"
+    ],
+    "faction.northline.shopkeeper.daily": [
+      "gvc.dialogue.nation.northline.trade"
+    ],
+    "faction.dunewatch.officer.friendly": [
+      "gvc.dialogue.nation.dunewatch.officer.daily"
+    ],
+    "faction.dunewatch.resident.friendly": [
+      "gvc.dialogue.nation.dunewatch.friendly"
+    ],
+    "faction.dunewatch.general.trade": [
+      "gvc.dialogue.nation.dunewatch.trade"
+    ],
+    "faction.dunewatch.resources.trade": [
+      "gvc.dialogue.nation.dunewatch.trade"
+    ],
+    "faction.dunewatch.daily": [
+      "gvc.dialogue.line.faction.dunewatch.daily.1",
+      "gvc.dialogue.line.faction.dunewatch.daily.2"
+    ],
+    "faction.dunewatch.farmer.daily": [
+      "gvc.dialogue.line.faction.dunewatch.daily.1"
+    ],
+    "faction.dunewatch.shopkeeper.daily": [
+      "gvc.dialogue.nation.dunewatch.trade"
+    ],
+    "faction.maharlika.officer.friendly": [
+      "gvc.dialogue.nation.maharlika.officer.daily"
+    ],
+    "faction.maharlika.resident.friendly": [
+      "gvc.dialogue.nation.maharlika.friendly"
+    ],
+    "faction.maharlika.general.trade": [
+      "gvc.dialogue.nation.maharlika.trade"
+    ],
+    "faction.maharlika.resources.trade": [
+      "gvc.dialogue.nation.maharlika.trade"
+    ],
+    "faction.crossroads.officer.friendly": [
+      "gvc.dialogue.nation.crossroads.officer.daily"
+    ],
+    "faction.crossroads.resident.friendly": [
+      "gvc.dialogue.nation.crossroads.friendly"
+    ],
+    "faction.crossroads.general.trade": [
+      "gvc.dialogue.nation.crossroads.trade"
+    ],
+    "faction.crossroads.resources.trade": [
+      "gvc.dialogue.nation.crossroads.trade"
+    ],
+    "faction.crossroads.daily": [
+      "gvc.dialogue.line.faction.crossroads.daily.1",
+      "gvc.dialogue.line.faction.crossroads.daily.2"
+    ],
+    "faction.crossroads.farmer.daily": [
+      "gvc.dialogue.line.faction.crossroads.daily.1"
+    ],
+    "faction.crossroads.shopkeeper.daily": [
+      "gvc.dialogue.nation.crossroads.trade"
+    ],
+    "faction.boreal.officer.friendly": [
+      "gvc.dialogue.nation.boreal.officer.daily"
+    ],
+    "faction.boreal.resident.friendly": [
+      "gvc.dialogue.nation.boreal.friendly"
+    ],
+    "faction.boreal.general.trade": [
+      "gvc.dialogue.nation.boreal.trade"
+    ],
+    "faction.boreal.resources.trade": [
+      "gvc.dialogue.nation.boreal.trade"
+    ],
+    "faction.boreal.daily": [
+      "gvc.dialogue.line.faction.boreal.daily.1",
+      "gvc.dialogue.line.faction.boreal.daily.2"
+    ],
+    "faction.boreal.farmer.daily": [
+      "gvc.dialogue.line.faction.boreal.daily.1"
+    ],
+    "faction.boreal.shopkeeper.daily": [
+      "gvc.dialogue.nation.boreal.trade"
+    ],
+    "faction.orkhon.officer.friendly": [
+      "gvc.dialogue.nation.orkhon.officer.daily"
+    ],
+    "faction.orkhon.resident.friendly": [
+      "gvc.dialogue.nation.orkhon.friendly"
+    ],
+    "faction.orkhon.general.trade": [
+      "gvc.dialogue.nation.orkhon.trade"
+    ],
+    "faction.orkhon.resources.trade": [
+      "gvc.dialogue.nation.orkhon.trade"
+    ],
+    "faction.orkhon.daily": [
+      "gvc.dialogue.line.faction.orkhon.daily.1",
+      "gvc.dialogue.line.faction.orkhon.daily.2"
+    ],
+    "faction.orkhon.farmer.daily": [
+      "gvc.dialogue.line.faction.orkhon.daily.1"
+    ],
+    "faction.orkhon.shopkeeper.daily": [
+      "gvc.dialogue.nation.orkhon.trade"
+    ],
+    "faction.insurgency.officer.friendly": [
+      "gvc.dialogue.nation.insurgency.officer.daily"
+    ],
+    "faction.insurgency.resident.friendly": [
+      "gvc.dialogue.nation.insurgency.friendly"
+    ],
+    "faction.insurgency.general.trade": [
+      "gvc.dialogue.nation.insurgency.trade"
+    ],
+    "faction.insurgency.resources.trade": [
+      "gvc.dialogue.nation.insurgency.trade"
+    ],
+    "faction.insurgency.daily": [
+      "gvc.dialogue.line.faction.insurgency.daily.1",
+      "gvc.dialogue.line.faction.insurgency.daily.2"
+    ],
+    "faction.insurgency.farmer.daily": [
+      "gvc.dialogue.line.faction.insurgency.daily.1"
+    ],
+    "faction.insurgency.shopkeeper.daily": [
+      "gvc.dialogue.nation.insurgency.trade"
+    ],
+    "faction.qadir.officer.friendly": [
+      "gvc.dialogue.nation.qadir.officer.daily"
+    ],
+    "faction.qadir.resident.friendly": [
+      "gvc.dialogue.nation.qadir.friendly"
+    ],
+    "faction.qadir.general.trade": [
+      "gvc.dialogue.nation.qadir.trade"
+    ],
+    "faction.qadir.resources.trade": [
+      "gvc.dialogue.nation.qadir.trade"
+    ],
+    "faction.free_company.officer.friendly": [
+      "gvc.dialogue.nation.free_company.officer.daily"
+    ],
+    "faction.free_company.resident.friendly": [
+      "gvc.dialogue.nation.free_company.friendly"
+    ],
+    "faction.free_company.general.trade": [
+      "gvc.dialogue.nation.free_company.trade"
+    ],
+    "faction.free_company.resources.trade": [
+      "gvc.dialogue.nation.free_company.trade"
+    ],
+    "faction.free_company.daily": [
+      "gvc.dialogue.line.faction.free_company.daily.1",
+      "gvc.dialogue.line.faction.free_company.daily.2"
+    ],
+    "faction.free_company.farmer.daily": [
+      "gvc.dialogue.line.faction.free_company.daily.1"
+    ],
+    "faction.free_company.shopkeeper.daily": [
+      "gvc.dialogue.nation.free_company.trade"
+    ],
+    "faction.cinder_raiders.officer.friendly": [
+      "gvc.dialogue.nation.cinder_raiders.officer.daily"
+    ],
+    "faction.cinder_raiders.resident.friendly": [
+      "gvc.dialogue.nation.cinder_raiders.friendly"
+    ],
+    "faction.cinder_raiders.general.trade": [
+      "gvc.dialogue.nation.cinder_raiders.trade"
+    ],
+    "faction.cinder_raiders.resources.trade": [
+      "gvc.dialogue.nation.cinder_raiders.trade"
+    ]
+  }
+}

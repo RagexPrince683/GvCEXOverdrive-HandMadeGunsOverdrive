@@ -17,68 +17,148 @@ import javax.imageio.ImageIO;
 
 @SideOnly(Side.CLIENT)
 public enum FactionInsignia {
-    DEFENSE(0x74996D, 0xECDCB5, new String[]{
-            "..#######..",
-            ".#aaaaaaa#.",
-            "#aaabbbaaa#",
-            "#aaabbbaaa#",
-            "#aabbbbbaa#",
-            "#aaabbbaaa#",
-            "#aaabbbaaa#",
-            ".#aaaaaaa#.",
-            "..#aaaaa#..",
-            "...#aaa#...",
-            "....###...."
+    DEFENSE(0x12284e, 0xfff6d8, new String[]{
+            "...bbabb...",
+            "..baabaab..",
+            ".baaaaaaab.",
+            "baaaabaaaab",
+            "babbbbbbbab",
+            "aabaabaabaa",
+            "baabababaab",
+            "baabbbbbaab",
+            ".baaabaaab.",
+            "..baaaaab..",
+            "...bbabb..."
     }),
-    INSURGENTS(0xB85C4E, 0xF2D39C, new String[]{
-            ".....#.....",
-            "....#a#....",
-            "....#a#....",
-            "...#aba#...",
-            "...#bba#...",
-            "..#abbaa#..",
-            "..#aabba#..",
-            ".#aaabaaa#.",
-            ".#abbbbaa#.",
-            "#aaaaaaaaa#",
-            "###########"
+    INSURGENTS(0xb41f30, 0xffe06d, new String[]{
+            "....bbb....",
+            "...bbbbb...",
+            ".baaabaaab.",
+            "babbababbab",
+            "babbbbbbbab",
+            ".aabababaa.",
+            ".bbbababbb.",
+            ".babbbbbab.",
+            ".baaabaaab.",
+            "..bbaaabb..",
+            "....bbb...."
     }),
-    COMPANY(0xD3AB63, 0xF6E0AC, new String[]{
-            ".....#.....",
-            "....#a#....",
-            "...#aba#...",
-            "..#abbaa#..",
-            ".#abbabba#.",
-            "#aabbabbaa#",
-            ".#abbabba#.",
-            "..#ababa#..",
-            "...#aba#...",
-            "....#a#....",
-            ".....#....."
+    COMPANY(0x222a36, 0xffc044, new String[]{
+            "...........",
+            "..aaaaaaa..",
+            ".aaaaaaaaa.",
+            "baabbbbbaab",
+            "aaabbbbbaaa",
+            "aaaaaaaaaaa",
+            "aaaaaaaaaaa",
+            "baabaaabaab",
+            ".aaaaaaaaa.",
+            "..aaaaaaa..",
+            "..........."
     }),
-    RAIDERS(0xA24735, 0xF28A44, new String[]{
-            "##.......##", "#a#.....#a#", ".#a#...#a#.", "..#a#.#a#..", "...#aba#...",
-            "....#b#....", "...#aba#...", "..#a#.#a#..", ".#a#...#a#.", "#a#.....#a#", "##.......##"
+    RAIDERS(0x84172f, 0xffba3d, new String[]{
+            "...........",
+            ".aa.....aa.",
+            "aaaaaaaaaaa",
+            "aaaabbbaaaa",
+            "aaaaabaaaaa",
+            "aaaaaaaaaaa",
+            "aaaaabaaaaa",
+            "aaabababaaa",
+            "aaaaabaaaaa",
+            "..aaaaaaa..",
+            ".....a....."
     }),
-    COOPERATIVE(0x7CAA9E, 0xFFEEBB, new String[]{
-            "...#####...", "..#aaaaa#..", ".#aabbbaa#.", "#aabaaabaa#", "#abaaaaaba#",
-            "#ababbaba#", "#abaaaaaba#", "#aabaaabaa#", ".#aabbbaa#.", "..#aaaaa#..", "...#####..."
+    COOPERATIVE(0x006143, 0xffce61, new String[]{
+            ".....b.....",
+            "...bbabb...",
+            "..baabaab..",
+            "bbaabbbaabb",
+            "baaabbbaaab",
+            "bbbaaaaabbb",
+            "bbbbaaabbbb",
+            "babbbbbbbab",
+            "baabbbbbaab",
+            "baaabbbaaab",
+            "..........."
     }),
-    DUNE(0xD3A066, 0xFFF1C7, new String[]{
-            ".....#.....", "...##a##...", "..#aabaa#..", ".#aabbbaa#.", "#aabbbbbaa#",
-            "#aaaaaaaaa#", "#abbaaaaaa#", "#aaabbaaaa#", ".#aaaabba#.", "..#aaaaa#..", "...#####..."
+    DUNE(0xa63622, 0xffe074, new String[]{
+            ".....b.....",
+            "...baabb...",
+            "..baabaab..",
+            "bbaabbbaabb",
+            "baabbbbbaab",
+            "baaabbbaaab",
+            ".aaaabaaaa.",
+            ".baaabaaab.",
+            ".bbbbbbbbb.",
+            ".baaaaaaab.",
+            "..bbbbbbb.."
     }),
-    NORTHLINE(0x91AFD9, 0xF3F2EA, new String[]{
-            ".....#.....", "....#b#....", "...#bbb#...", "...#aba#...", "..#aabaa#..",
-            "..#abbba#..", ".#aabaaab#.", ".#aaaaaab#.", "#aaaaaaaab#", "#aaaaaaaaa#", "###########"
+    NORTHLINE(0x185e96, 0xfff8e3, new String[]{
+            ".....b.....",
+            "....bab....",
+            "....aaa....",
+            "...babab...",
+            "...abbbb...",
+            "..babbbba..",
+            ".babbbbaab.",
+            ".aaabbaaaa.",
+            "baaaaaaaaab",
+            ".baaaaaaab.",
+            "..bbbbbbb.."
     }),
-    BOREAL(0x758750, 0xE1D6AA, new String[]{
-            "....###....", "...#aba#...", "..#abbba#..", "...#aba#...", "..#abbba#..",
-            ".#abbaabba#", "..#abbba#..", ".#abbaabba#", "#aaabBbaa##", "....#a#....", "....###...."
+    BOREAL(0xab2031, 0xffda76, new String[]{
+            "...........",
+            ".aaaaaaaaa.",
+            "aaaaabaaaaa",
+            "aabbbbbbbaa",
+            "aababbbabaa",
+            "aababbbabaa",
+            "aababababaa",
+            "aaabaaabaaa",
+            "aaabbabbaaa",
+            ".aaaaaaaaa.",
+            "..........."
     }),
-    ORKHON(0x9F433D, 0xC4A45C, new String[]{
-            ".....#.....", "....#b#....", "..###b###..", ".#bbbbbbb#.", "##aaaaaaa##",
-            "..###a###..", ".#bbbbbbb#.", "##aaaaaaa##", "...#aaa#...", "...#bbb#...", "...#####..."
+    ORKHON(0x202f6a, 0xffc755, new String[]{
+            "...........",
+            "..bbaaabb..",
+            ".baaaaaaab.",
+            ".baabbbaab.",
+            ".baabbbbab.",
+            ".baabbbbab.",
+            "..aabbbbbb.",
+            "..aabbaab..",
+            "...baaaa...",
+            "....bab....",
+            "..........."
+    }),
+    MAHARLIKA(0x0c5679, 0xffdb67, new String[]{
+            "...bbbbb...",
+            "..baabaab..",
+            ".baaabaaab.",
+            "baababaaaab",
+            "baabababaab",
+            "babbababaab",
+            "babbbbbbbbb",
+            "babbbbbbbab",
+            ".bbbaaabbb.",
+            "..babbbbb..",
+            "...bbbbb..."
+    }),
+    QADIR(0x241b2d, 0xffce66, new String[]{
+            ".....b.....",
+            "....bab....",
+            "...bbbbb...",
+            "..baaaaab..",
+            ".babbbbbab.",
+            "baaabbbaaab",
+            ".babbbbbab.",
+            "..baabaab..",
+            "...bbbbb...",
+            "....bab....",
+            ".....b....."
     }),
     INDEPENDENT(0x899CA8, 0xEEEBDD, new String[]{
             "..#######..",
@@ -124,10 +204,13 @@ public enum FactionInsignia {
             case "company": return COMPANY;
             case "raiders": return RAIDERS;
             case "cooperative": return COOPERATIVE;
+            case "dune":
             case "dunewatch": return DUNE;
             case "northline": return NORTHLINE;
             case "boreal": return BOREAL;
             case "orkhon": return ORKHON;
+            case "maharlika": return MAHARLIKA;
+            case "qadir": return QADIR;
             default: return INDEPENDENT;
         }
     }

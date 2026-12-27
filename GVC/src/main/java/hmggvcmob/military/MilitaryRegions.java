@@ -128,7 +128,7 @@ public final class MilitaryRegions extends WorldSavedData {
         Region existing = regions.get(key);
         if (existing == null) return surveys.computeIfAbsent(key, id -> survey(world, id));
         if (existing.name.isEmpty()) {
-            existing.name = name(world, key);
+            existing.name = name(world, key, existing.civilization);
             markDirty();
         }
         return existing;
@@ -464,12 +464,17 @@ public final class MilitaryRegions extends WorldSavedData {
         String authored = MilitarySites.authoredFaction(world, cx, cz);
         if (authored != null) first = authored;
         Region result = new Region(first, second, core[4]);
-        result.name = name(world, key);
+        result.name = name(world, key, first);
         return result;
     }
 
-    private static String name(World world, long key) {
+    private static String name(World world, long key, String civilization) {
         java.util.Random random = MilitarySites.random(world, x(key), z(key), SALT ^ key ^ 0x72BE318FC1EBEDFDL);
+        MilitaryRelations.Faction culture = MilitaryRelations.definition(civilization);
+        if (culture != null && culture.places.length > 0 && culture.districts.length > 0) {
+            return culture.places[random.nextInt(culture.places.length)] + " "
+                    + culture.districts[random.nextInt(culture.districts.length)];
+        }
         return NAME_STEMS[random.nextInt(NAME_STEMS.length)] + NAME_ENDS[random.nextInt(NAME_ENDS.length)] + " "
                 + NAME_DISTRICTS[random.nextInt(NAME_DISTRICTS.length)];
     }
@@ -501,7 +506,7 @@ public final class MilitaryRegions extends WorldSavedData {
     }
 
     private void refreshSupply(World world, long key, Region region) {
-        int budget = populationLimit(region);
+        int budget = supplyBudget(region);
         int[] capacity = capacity(world, budget);
         long now = world.getTotalWorldTime();
         if (!region.partitioned) {
@@ -549,7 +554,14 @@ public final class MilitaryRegions extends WorldSavedData {
     }
 
     int[] supplyLimits(World world, long key) {
-        return capacity(world, populationLimit(world, key));
+        return capacity(world, supplyBudget(original(world, key)));
+    }
+
+    // Change only the bank of replacements, preserving the live population ceiling.
+    private static int supplyBudget(Region region) {
+        int limit = populationLimit(region);
+        MilitaryRelations.Faction profile = MilitaryRelations.definition(region.civilization);
+        return profile == null || limit < 4 ? limit : Math.max(4, limit * profile.reservePercent / 100);
     }
 
     int populationLimit(World world, long key) {

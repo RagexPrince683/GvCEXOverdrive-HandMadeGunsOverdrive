@@ -28,7 +28,7 @@ public final class FactionOfficeScreen extends GvcoDestinationScreen {
     private static final int ROW_HEIGHT = 14;
     private static final String[] TABS = {"found", "members", "diplomacy", "crew", "restitution", "service"};
     private static final String[] EMBLEMS = {"independent", "defense", "insurgents", "company", "boreal", "northline", "orkhon", "dune", "cooperative"};
-    private static final String[] UNIFORMS = {"free_company", "maritime", "insurgency", "boreal", "northline", "orkhon", "dunewatch"};
+    private static final String[] UNIFORMS = {"free_company", "maritime", "insurgency", "boreal", "northline", "orkhon", "dunewatch", "crossroads", "maharlika", "qadir"};
     private static final String[] POLICIES = {"DISALLOWED", "ALLOWED", "ENCOURAGED"};
     private static WeakReference<WorldClient> cachedWorld = new WeakReference<>(null);
     private static FactionOfficeScreen cachedOffice;

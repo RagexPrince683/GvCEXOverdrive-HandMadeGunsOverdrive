@@ -36,6 +36,7 @@ public final class UnitPresets {
         load(directory, "field-unit-presets.json");
         load(directory, "civilization-units.json");
         load(directory, "cinder-organized-units.json");
+        load(directory, "national-units.json");
         FMLLog.info("[GVC military] Loaded %d military presets", PRESETS.size());
     }
 

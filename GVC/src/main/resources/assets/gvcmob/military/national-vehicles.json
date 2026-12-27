@@ -1,0 +1,215 @@
+{
+  "factions": {
+    "maharlika": {
+      "civilian": [
+        {
+          "id": "w123",
+          "tier": "reserve",
+          "weight": 4
+        },
+        {
+          "id": "ford_f150",
+          "tier": "common",
+          "weight": 7
+        },
+        {
+          "id": "dodge_ram_1500",
+          "tier": "common",
+          "weight": 5
+        }
+      ],
+      "military_transport": [
+        {
+          "id": "growler",
+          "tier": "common",
+          "weight": 8
+        },
+        {
+          "id": "m151",
+          "tier": "reserve",
+          "weight": 2
+        }
+      ],
+      "truck": [
+        {
+          "id": "hemtt",
+          "tier": "standard",
+          "weight": 6
+        },
+        {
+          "id": "m1083a1p2_fmtv",
+          "tier": "common",
+          "weight": 8
+        },
+        {
+          "id": "m1089a1p2_fmtv",
+          "tier": "standard",
+          "weight": 4
+        }
+      ],
+      "armored_car": [
+        {
+          "id": "humveewithm240",
+          "tier": "common",
+          "weight": 8
+        },
+        {
+          "id": "humveewithweaponrws",
+          "tier": "standard",
+          "weight": 6
+        },
+        {
+          "id": "mxtmv",
+          "tier": "standard",
+          "weight": 8
+        }
+      ],
+      "apc": [
+        {
+          "id": "strykericv",
+          "tier": "standard",
+          "weight": 8
+        },
+        {
+          "id": "aav7",
+          "tier": "standard",
+          "weight": 5
+        },
+        {
+          "id": "m113m2",
+          "tier": "reserve",
+          "weight": 5
+        }
+      ],
+      "ifv": [
+        {
+          "id": "bradley",
+          "tier": "standard",
+          "weight": 9
+        },
+        {
+          "id": "bradleym2",
+          "tier": "reserve",
+          "weight": 6
+        },
+        {
+          "id": "lav3",
+          "tier": "standard",
+          "weight": 6
+        }
+      ],
+      "light_tank": [
+        {
+          "id": "m551-sheridan",
+          "tier": "reserve",
+          "weight": 6
+        }
+      ],
+      "static_artillery": [
+        {
+          "id": "m777",
+          "tier": "advanced",
+          "weight": 8
+        },
+        {
+          "id": "m101",
+          "tier": "reserve",
+          "weight": 4
+        }
+      ],
+      "anti_air": [
+        {
+          "id": "m163",
+          "tier": "reserve",
+          "weight": 7
+        },
+        {
+          "id": "imshorad",
+          "tier": "advanced",
+          "weight": 6
+        },
+        {
+          "id": "lav_ad",
+          "tier": "standard",
+          "weight": 5
+        }
+      ]
+    },
+    "qadir": {
+      "civilian": [
+        {
+          "id": "2102",
+          "tier": "common",
+          "weight": 6
+        },
+        {
+          "id": "toyota_unarmed",
+          "tier": "common",
+          "weight": 8
+        }
+      ],
+      "military_transport": [
+        {
+          "id": "uaz-469k-m-2",
+          "tier": "common",
+          "weight": 8
+        }
+      ],
+      "truck": [
+        {
+          "id": "ural4320",
+          "tier": "common",
+          "weight": 8
+        }
+      ],
+      "technical": [
+        {
+          "id": "toyota_dshk",
+          "tier": "common",
+          "weight": 10
+        },
+        {
+          "id": "uaz_kpvt",
+          "tier": "common",
+          "weight": 8
+        },
+        {
+          "id": "toyota_ub32",
+          "tier": "standard",
+          "weight": 4
+        }
+      ],
+      "legacy_tank": [
+        {
+          "id": "t55",
+          "tier": "reserve",
+          "weight": 8
+        },
+        {
+          "id": "t62",
+          "tier": "reserve",
+          "weight": 6
+        }
+      ],
+      "emplacement": [
+        {
+          "id": "dshk",
+          "tier": "common",
+          "weight": 10
+        },
+        {
+          "id": "spg-9",
+          "tier": "reserve",
+          "weight": 8
+        }
+      ],
+      "anti_air": [
+        {
+          "id": "zu23",
+          "tier": "common",
+          "weight": 7
+        }
+      ]
+    }
+  }
+}
