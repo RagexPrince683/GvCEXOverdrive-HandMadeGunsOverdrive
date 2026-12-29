@@ -1,5 +1,19 @@
 # Changelog
 
+2026-12-29 - Temporary HMG creative preview
+
+- Added an isolated WeaponKit build for the New-HMG Assets tab. It bundles the three review projects with separate item IDs, embedded animations and first-person view locators.
+
+2026-12-29 - Civilization districts and independent field positions
+
+- Activated 77 authored addresses and 11 open defensive works across the founding homelands. Added terminal parcels on surveyed access links, sparse trench cuts and detached firing screens.
+- Replaced imitation planting with persistent leaves and timber, opened two service lanes and retained the saved fixture addresses.
+- Extended the offline parcel inspector and placement harness for occupied open ground, rotations, saved facilities and vehicle envelopes.
+
+2026-12-29 - HMG WeaponKit offline asset workshop
+
+- Added pack and reference inventories, three editable military-finish review rigs and an offline inspector using HMG's loaders and animation channels.
+
 2026-12-29 - Large parcel rotation checks
 
 - Centered the offline placement fixture on both axes so deep compounds stay within the surveyed district during chunk comparisons.

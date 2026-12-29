@@ -1,47 +1,216 @@
 {
   "demands": {
+    "SQUARE": [
+      "commerce"
+    ],
     "TOWN_HALL": [
-      "administration"
-    ],
-    "HEADQUARTERS": [
       "administration",
-      "defense"
+      "commerce"
     ],
-    "OFFICE_OF_RECRUITMENT": [
-      "recruitment"
+    "SCHOOL": [
+      "commerce"
     ],
-    "HOUSE": [
-      "housing"
+    "CLINIC": [
+      "commerce"
+    ],
+    "PARK": [
+      "commerce"
     ],
     "COTTAGE": [
+      "housing"
+    ],
+    "HOUSE": [
       "housing"
     ],
     "TOWNHOUSE": [
       "housing"
     ],
-    "MIXED_USE": [
-      "commerce",
+    "APARTMENTS": [
       "housing"
     ],
-    "STORE": [
+    "TOWER_BLOCK": [
       "commerce"
     ],
     "MARKET": [
       "commerce"
     ],
-    "BARRACKS": [
-      "defense",
-      "lodging"
+    "STORE": [
+      "commerce"
     ],
-    "FIELD_BARRACKS": [
-      "defense",
-      "lodging"
+    "CAFE": [
+      "commerce"
+    ],
+    "INN": [
+      "housing"
+    ],
+    "OFFICE": [
+      "commerce"
+    ],
+    "FACTORY": [
+      "industry"
+    ],
+    "FREIGHT_YARD": [
+      "commerce"
     ],
     "WORKSHOP": [
-      "manufacturing"
+      "industry"
     ],
     "WAREHOUSE": [
-      "storage"
+      "industry"
+    ],
+    "FARMHOUSE": [
+      "housing"
+    ],
+    "BARN": [
+      "commerce"
+    ],
+    "FIELD": [
+      "commerce"
+    ],
+    "GREENHOUSE": [
+      "commerce"
+    ],
+    "SILO": [
+      "commerce"
+    ],
+    "PIER": [
+      "commerce"
+    ],
+    "BOATHOUSE": [
+      "commerce"
+    ],
+    "WATERFRONT_MARKET": [
+      "commerce"
+    ],
+    "COASTAL_HOTEL": [
+      "commerce"
+    ],
+    "HEADQUARTERS": [
+      "recruitment",
+      "defense"
+    ],
+    "OFFICE_OF_RECRUITMENT": [
+      "commerce"
+    ],
+    "QUARTERMASTER": [
+      "commerce"
+    ],
+    "BARRACKS": [
+      "housing"
+    ],
+    "FIELD_BARRACKS": [
+      "defense"
+    ],
+    "MESS": [
+      "commerce"
+    ],
+    "HOSPITAL": [
+      "commerce"
+    ],
+    "PERSONNEL_TENT": [
+      "housing"
+    ],
+    "COMMAND_TENT": [
+      "recruitment",
+      "defense"
+    ],
+    "MEDICAL_TENT": [
+      "commerce"
+    ],
+    "SUPPLY_TENT": [
+      "defense"
+    ],
+    "MAINTENANCE_SHELTER": [
+      "commerce"
+    ],
+    "MOTOR_POOL": [
+      "industry"
+    ],
+    "GARAGE": [
+      "industry"
+    ],
+    "FUEL_POINT": [
+      "commerce"
+    ],
+    "TRANSPORT_DEPOT": [
+      "industry"
+    ],
+    "ARMORY": [
+      "recruitment",
+      "defense"
+    ],
+    "AMMUNITION_BUNKER": [
+      "recruitment",
+      "defense"
+    ],
+    "HELIPAD": [
+      "commerce"
+    ],
+    "HANGAR": [
+      "industry"
+    ],
+    "HARDENED_SHELTER": [
+      "commerce"
+    ],
+    "CONTROL_TOWER": [
+      "commerce"
+    ],
+    "RUNWAY": [
+      "commerce"
+    ],
+    "DIRT_STRIP": [
+      "commerce"
+    ],
+    "NAVAL_DOCK": [
+      "commerce"
+    ],
+    "COASTAL_OBSERVATION": [
+      "defense"
+    ],
+    "GUARDHOUSE": [
+      "defense"
+    ],
+    "CHECKPOINT": [
+      "defense"
+    ],
+    "GUARD_TOWER": [
+      "defense"
+    ],
+    "BUNKER": [
+      "defense"
+    ],
+    "TRENCH": [
+      "defense"
+    ],
+    "COVERED_TRENCH": [
+      "defense"
+    ],
+    "SIGNAL_STATION": [
+      "defense"
+    ],
+    "TRAINING_YARD": [
+      "commerce"
+    ],
+    "SALVAGE": [
+      "commerce"
+    ],
+    "MIXED_USE": [
+      "commerce"
+    ],
+    "LIBRARY": [
+      "commerce"
+    ],
+    "COMMUNITY_HALL": [
+      "commerce"
+    ],
+    "SECURITY_OFFICE": [
+      "commerce"
+    ],
+    "FIRE_STATION": [
+      "commerce"
+    ],
+    "TAXIWAY": [
+      "commerce"
     ]
   },
   "services": {
@@ -52,78 +221,614 @@
   },
   "layouts": [
     {
-      "homeland": "northline",
-      "district": "GARDENS",
+      "homeland": "maritime",
+      "district": "CIVIC",
+      "minSpan": 24,
       "lots": [
         {
-          "box": [
-            -14,
-            -16,
-            10,
-            11
-          ],
-          "face": 2,
+          "quadrant": "nw",
+          "face": 1,
           "needs": [
-            "housing"
-          ],
-          "required": true
-        },
-        {
-          "box": [
-            5,
-            -15,
-            7,
-            10
-          ],
-          "face": 2,
-          "needs": [
-            "housing",
+            "place.bond",
+            "administration",
             "commerce"
           ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.rope",
+            "industry"
+          ],
           "required": false,
-          "joined": true
+          "joined": false
         },
         {
-          "box": [
-            -13,
-            5,
-            9,
-            12
-          ],
+          "quadrant": "se",
           "face": 0,
           "needs": [
-            "recruitment",
-            "worship"
+            "place.sailmaker",
+            "housing"
           ],
-          "required": false
-        },
-        {
-          "box": [
-            5,
-            5,
-            9,
-            10
-          ],
-          "face": 0,
-          "needs": [
-            "public_space",
-            "footpath"
-          ],
-          "required": false
+          "required": false,
+          "joined": false
         }
-      ]
+      ],
+      "commons": {
+        "sw": "SQUARE"
+      }
     },
     {
-      "homeland": "*",
+      "homeland": "maritime",
       "district": "CIVIC",
       "lots": [
         {
           "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "administration",
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
           "face": 2,
           "needs": [
-            "administration"
+            "place.rope",
+            "industry"
           ],
-          "required": true
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.sailmaker",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "sw": "SQUARE"
+      }
+    },
+    {
+      "homeland": "maritime",
+      "district": "GARDENS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.widow",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "GREEN"
+      }
+    },
+    {
+      "homeland": "maritime",
+      "district": "MARKET",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.sailmaker",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "SQUARE"
+      }
+    },
+    {
+      "homeland": "maritime",
+      "district": "ADMIN",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.tide-watch",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "defense",
+            "place.chain"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.sailmaker",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "se": "SQUARE"
+      }
+    },
+    {
+      "homeland": "maritime",
+      "district": "CAMPUS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.widow"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.rope",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "GREEN",
+        "sw": "GREEN"
+      }
+    },
+    {
+      "homeland": "maritime",
+      "district": "WORKS",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.rope",
+            "industry"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.sailmaker",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "YARD"
+      }
+    },
+    {
+      "homeland": "maritime",
+      "district": "ROWS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.sailmaker",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.rope",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.widow",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "GREEN"
+      }
+    },
+    {
+      "homeland": "maritime",
+      "district": "COURTS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.widow",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "GREEN",
+        "sw": "GREEN"
+      }
+    },
+    {
+      "homeland": "maritime",
+      "district": "FARMS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.rope",
+            "industry"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.widow"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "nw",
+        "se"
+      ]
+    },
+    {
+      "homeland": "maritime",
+      "district": "COMMON",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.sailmaker",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "GREEN",
+        "se": "GREEN"
+      }
+    },
+    {
+      "homeland": "maritime",
+      "district": "FREIGHT",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.rope",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.sailmaker",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "YARD",
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "maritime",
+      "district": "BARRACKS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.sailmaker",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.sailmaker",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "maritime",
+      "district": "MOTOR",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.rope",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.sailmaker",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "YARD",
+        "nw": "YARD"
+      }
+    },
+    {
+      "homeland": "maritime",
+      "district": "FORT",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.tide-watch",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "YARD",
+        "se": "YARD"
+      }
+    },
+    {
+      "homeland": "northline",
+      "district": "CIVIC",
+      "minSpan": 25,
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.snow",
+            "administration",
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.rack",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.stove-kin",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "commons": {
+        "ne": "SQUARE"
+      }
+    },
+    {
+      "homeland": "northline",
+      "district": "CIVIC",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "administration",
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.rack",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.stove-kin",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "SQUARE"
+      }
+    },
+    {
+      "homeland": "northline",
+      "district": "GARDENS",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "housing"
+          ],
+          "required": true,
+          "joined": false
         },
         {
           "quadrant": "ne",
@@ -131,29 +836,538 @@
           "needs": [
             "housing"
           ],
-          "required": false
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.saw"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "sw": "GREEN"
+      }
+    },
+    {
+      "homeland": "northline",
+      "district": "MARKET",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.stove-kin",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "sw": "SQUARE"
+      }
+    },
+    {
+      "homeland": "northline",
+      "district": "ADMIN",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.bell",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "defense",
+            "place.signal"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.rack",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "SQUARE"
+      }
+    },
+    {
+      "homeland": "northline",
+      "district": "CAMPUS",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.saw"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.stove-kin",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "se": "GREEN",
+        "sw": "GREEN"
+      }
+    },
+    {
+      "homeland": "northline",
+      "district": "WORKS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.rack",
+            "industry"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.saw"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "northline",
+      "district": "ROWS",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.stove-kin",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.stove-kin",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.rack",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "GREEN"
+      }
+    },
+    {
+      "homeland": "northline",
+      "district": "COURTS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.saw"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "GREEN",
+        "nw": "GREEN"
+      }
+    },
+    {
+      "homeland": "northline",
+      "district": "FARMS",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.rack",
+            "industry"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.rack",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "ne",
+        "se"
+      ]
+    },
+    {
+      "homeland": "northline",
+      "district": "COMMON",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.stove-kin",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.rack",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "se": "GREEN",
+        "sw": "GREEN"
+      }
+    },
+    {
+      "homeland": "northline",
+      "district": "FREIGHT",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.rack",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
         },
         {
           "quadrant": "sw",
           "face": 0,
           "needs": [
-            "recruitment"
+            "place.saw"
           ],
-          "required": false
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "YARD",
+        "nw": "YARD"
+      }
+    },
+    {
+      "homeland": "northline",
+      "district": "BARRACKS",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.stove-kin",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
         },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.stove-kin",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "northline",
+      "district": "MOTOR",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.rack",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.stove-kin",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "YARD",
+        "se": "YARD"
+      }
+    },
+    {
+      "homeland": "northline",
+      "district": "FORT",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.bell",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "YARD",
+        "se": "YARD"
+      }
+    },
+    {
+      "homeland": "dunewatch",
+      "district": "CIVIC",
+      "minSpan": 27,
+      "lots": [
         {
           "quadrant": "se",
           "face": 0,
           "needs": [
-            "public_space",
-            "footpath"
+            "place.water",
+            "administration",
+            "commerce"
           ],
-          "required": false
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.miner",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.surgery"
+          ],
+          "required": false,
+          "joined": false
         }
+      ],
+      "commons": {
+        "ne": "SQUARE"
+      }
+    },
+    {
+      "homeland": "dunewatch",
+      "district": "CIVIC",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "administration",
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.miner",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.surgery"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "SQUARE"
+      }
+    },
+    {
+      "homeland": "dunewatch",
+      "district": "GARDENS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.surgery",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "se"
       ]
     },
     {
-      "homeland": "*",
+      "homeland": "dunewatch",
       "district": "MARKET",
       "lots": [
         {
@@ -162,7 +1376,189 @@
           "needs": [
             "commerce"
           ],
-          "required": true
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.surgery"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "SQUARE"
+      }
+    },
+    {
+      "homeland": "dunewatch",
+      "district": "ADMIN",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.muster",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "defense",
+            "place.post"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.draw",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "sw": "SQUARE"
+      }
+    },
+    {
+      "homeland": "dunewatch",
+      "district": "CAMPUS",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.draw",
+            "industry"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.miner",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "dunewatch",
+      "district": "WORKS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.draw",
+            "industry"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.surgery"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "YARD"
+      }
+    },
+    {
+      "homeland": "dunewatch",
+      "district": "ROWS",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.miner",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.surgery",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.draw",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "dunewatch",
+      "district": "COURTS",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.surgery",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
         },
         {
           "quadrant": "ne",
@@ -170,26 +1566,5078 @@
           "needs": [
             "housing"
           ],
-          "required": false
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "dunewatch",
+      "district": "FARMS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.surgery",
+            "activity"
+          ],
+          "required": true,
+          "joined": false
         },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.miner",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "nw",
+        "sw"
+      ]
+    },
+    {
+      "homeland": "dunewatch",
+      "district": "COMMON",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.surgery"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "se"
+      ]
+    },
+    {
+      "homeland": "dunewatch",
+      "district": "FREIGHT",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.draw",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.miner",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "sw": "YARD",
+        "se": "YARD"
+      }
+    },
+    {
+      "homeland": "dunewatch",
+      "district": "BARRACKS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.miner",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.draw",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "dunewatch",
+      "district": "MOTOR",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.draw",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "se": "YARD",
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "dunewatch",
+      "district": "FORT",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.muster",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "YARD",
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "maharlika",
+      "district": "CIVIC",
+      "minSpan": 25,
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.lantern",
+            "administration",
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.pilot-family",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.splice",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ]
+    },
+    {
+      "homeland": "maharlika",
+      "district": "CIVIC",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "administration",
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.pilot-family",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.splice",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "maharlika",
+      "district": "GARDENS",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.ballot"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "ne"
+      ]
+    },
+    {
+      "homeland": "maharlika",
+      "district": "MARKET",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.ballot"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.pilot-family",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "maharlika",
+      "district": "ADMIN",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.rescue",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.pilot-family",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "defense",
+            "place.light"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "maharlika",
+      "district": "CAMPUS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.ballot"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.splice",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "GREEN",
+        "se": "GREEN"
+      }
+    },
+    {
+      "homeland": "maharlika",
+      "district": "WORKS",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.splice",
+            "industry"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.pilot-family",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "YARD"
+      }
+    },
+    {
+      "homeland": "maharlika",
+      "district": "ROWS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.pilot-family",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.ballot"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.splice",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "GREEN"
+      }
+    },
+    {
+      "homeland": "maharlika",
+      "district": "COURTS",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.ballot"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "GREEN",
+        "se": "GREEN"
+      }
+    },
+    {
+      "homeland": "maharlika",
+      "district": "FARMS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.splice",
+            "industry"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.ballot"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "se",
+        "sw"
+      ]
+    },
+    {
+      "homeland": "maharlika",
+      "district": "COMMON",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.pilot-family",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.ballot"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "nw"
+      ],
+      "commons": {
+        "ne": "GREEN"
+      }
+    },
+    {
+      "homeland": "maharlika",
+      "district": "FREIGHT",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.splice",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.light",
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "YARD",
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "maharlika",
+      "district": "BARRACKS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.pilot-family",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "maharlika",
+      "district": "MOTOR",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.splice",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.pilot-family",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "YARD",
+        "se": "YARD"
+      }
+    },
+    {
+      "homeland": "maharlika",
+      "district": "FORT",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.rescue",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "se": "YARD",
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "crossroads",
+      "district": "CIVIC",
+      "minSpan": 23,
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.pearl",
+            "administration",
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.palm"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.sailcloth",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "commons": {
+        "ne": "SQUARE"
+      }
+    },
+    {
+      "homeland": "crossroads",
+      "district": "CIVIC",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "administration",
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.palm"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.sailcloth",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "SQUARE"
+      }
+    },
+    {
+      "homeland": "crossroads",
+      "district": "GARDENS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.palm"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "nw"
+      ]
+    },
+    {
+      "homeland": "crossroads",
+      "district": "MARKET",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.palm"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.liwan",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "SQUARE"
+      }
+    },
+    {
+      "homeland": "crossroads",
+      "district": "ADMIN",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.lease",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.sailcloth",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "defense",
+            "place.latch"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "se": "SQUARE"
+      }
+    },
+    {
+      "homeland": "crossroads",
+      "district": "CAMPUS",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.palm"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.liwan",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "crossroads",
+      "district": "WORKS",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.sailcloth",
+            "industry"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.palm"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "se": "SQUARE"
+      }
+    },
+    {
+      "homeland": "crossroads",
+      "district": "ROWS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.liwan",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.sailcloth",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.palm"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "crossroads",
+      "district": "COURTS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.palm"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "crossroads",
+      "district": "FARMS",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.palm",
+            "activity"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.sailcloth",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "ne",
+        "se"
+      ]
+    },
+    {
+      "homeland": "crossroads",
+      "district": "COMMON",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.liwan",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.sailcloth",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "nw"
+      ]
+    },
+    {
+      "homeland": "crossroads",
+      "district": "FREIGHT",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.sailcloth",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.palm"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "se": "YARD",
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "crossroads",
+      "district": "BARRACKS",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.liwan",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "crossroads",
+      "district": "MOTOR",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.sailcloth",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.liwan",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "YARD",
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "crossroads",
+      "district": "FORT",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.lease",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "YARD",
+        "nw": "YARD"
+      }
+    },
+    {
+      "homeland": "boreal",
+      "district": "CIVIC",
+      "minSpan": 25,
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.shift",
+            "administration",
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.heat-family",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.heat",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "commons": {
+        "se": "SQUARE"
+      }
+    },
+    {
+      "homeland": "boreal",
+      "district": "CIVIC",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "administration",
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.heat-family",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.heat",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "se": "SQUARE"
+      }
+    },
+    {
+      "homeland": "boreal",
+      "district": "GARDENS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.creche",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "GREEN"
+      }
+    },
+    {
+      "homeland": "boreal",
+      "district": "MARKET",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.creche"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "SQUARE"
+      }
+    },
+    {
+      "homeland": "boreal",
+      "district": "ADMIN",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.board",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "defense",
+            "place.scale"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.heat-family",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "sw": "SQUARE"
+      }
+    },
+    {
+      "homeland": "boreal",
+      "district": "CAMPUS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.creche"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.heat",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "se": "GREEN",
+        "sw": "GREEN"
+      }
+    },
+    {
+      "homeland": "boreal",
+      "district": "WORKS",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.heat",
+            "industry"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.heat-family",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "boreal",
+      "district": "ROWS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.heat-family",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.heat-family",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.heat",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "sw": "GREEN"
+      }
+    },
+    {
+      "homeland": "boreal",
+      "district": "COURTS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.creche",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "GREEN",
+        "sw": "GREEN"
+      }
+    },
+    {
+      "homeland": "boreal",
+      "district": "FARMS",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.heat",
+            "industry"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.creche"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "se",
+        "sw"
+      ]
+    },
+    {
+      "homeland": "boreal",
+      "district": "COMMON",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.creche"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "se": "GREEN",
+        "sw": "GREEN"
+      }
+    },
+    {
+      "homeland": "boreal",
+      "district": "FREIGHT",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.heat",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.scale",
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "YARD",
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "boreal",
+      "district": "BARRACKS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.heat-family",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "boreal",
+      "district": "MOTOR",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.heat",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.heat-family",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "YARD",
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "boreal",
+      "district": "FORT",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.board",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "YARD",
+        "nw": "YARD"
+      }
+    },
+    {
+      "homeland": "orkhon",
+      "district": "CIVIC",
+      "minSpan": 31,
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.relay",
+            "administration",
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.fair"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.foal",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ]
+    },
+    {
+      "homeland": "orkhon",
+      "district": "CIVIC",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "administration",
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.fair"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.foal",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "orkhon",
+      "district": "GARDENS",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.fair"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "se"
+      ]
+    },
+    {
+      "homeland": "orkhon",
+      "district": "MARKET",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.foal",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.fair"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "SQUARE"
+      }
+    },
+    {
+      "homeland": "orkhon",
+      "district": "ADMIN",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.edict",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.foal",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "defense",
+            "place.transfer"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "orkhon",
+      "district": "CAMPUS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.fair"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.tack",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "GREEN",
+        "sw": "GREEN"
+      }
+    },
+    {
+      "homeland": "orkhon",
+      "district": "WORKS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.tack",
+            "industry"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.fair"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.foal",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "se": "SQUARE"
+      }
+    },
+    {
+      "homeland": "orkhon",
+      "district": "ROWS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.foal",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.tack",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "GREEN"
+      }
+    },
+    {
+      "homeland": "orkhon",
+      "district": "COURTS",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.fair"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "GREEN",
+        "sw": "GREEN"
+      }
+    },
+    {
+      "homeland": "orkhon",
+      "district": "FARMS",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.tack",
+            "industry"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.foal",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "ne",
+        "nw"
+      ]
+    },
+    {
+      "homeland": "orkhon",
+      "district": "COMMON",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.foal",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.fair"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "sw"
+      ],
+      "commons": {
+        "nw": "GREEN"
+      }
+    },
+    {
+      "homeland": "orkhon",
+      "district": "FREIGHT",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.tack",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.fair"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "YARD",
+        "nw": "YARD"
+      }
+    },
+    {
+      "homeland": "orkhon",
+      "district": "BARRACKS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.foal",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "orkhon",
+      "district": "MOTOR",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.tack",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.foal",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "YARD",
+        "se": "YARD"
+      }
+    },
+    {
+      "homeland": "orkhon",
+      "district": "FORT",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.edict",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "YARD",
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "insurgency",
+      "district": "CIVIC",
+      "minSpan": 32,
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.rice",
+            "administration",
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.sluice",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.seed"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ]
+    },
+    {
+      "homeland": "insurgency",
+      "district": "CIVIC",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "administration",
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.sluice",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.seed"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "insurgency",
+      "district": "GARDENS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.sluice",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.seed"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "nw"
+      ]
+    },
+    {
+      "homeland": "insurgency",
+      "district": "MARKET",
+      "lots": [
         {
           "quadrant": "sw",
           "face": 0,
           "needs": [
             "commerce"
           ],
-          "required": false
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.seed"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.duck",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "se": "SQUARE"
+      }
+    },
+    {
+      "homeland": "insurgency",
+      "district": "ADMIN",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.drum",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.sluice",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
         },
         {
           "quadrant": "se",
           "face": 0,
           "needs": [
-            "public_space",
-            "footpath"
+            "defense",
+            "place.runner"
           ],
-          "required": false
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "insurgency",
+      "district": "CAMPUS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.seed"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.duck",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "se": "GREEN",
+        "sw": "GREEN"
+      }
+    },
+    {
+      "homeland": "insurgency",
+      "district": "WORKS",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.sluice",
+            "industry"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.seed"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "YARD"
+      }
+    },
+    {
+      "homeland": "insurgency",
+      "district": "ROWS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.duck",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.duck",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.sluice",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "sw": "GREEN"
+      }
+    },
+    {
+      "homeland": "insurgency",
+      "district": "COURTS",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.seed"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "GREEN",
+        "se": "GREEN"
+      }
+    },
+    {
+      "homeland": "insurgency",
+      "district": "FARMS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.seed",
+            "activity"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.sluice",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "ne",
+        "nw"
+      ]
+    },
+    {
+      "homeland": "insurgency",
+      "district": "COMMON",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.seed"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.duck",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "se"
+      ],
+      "commons": {
+        "ne": "GREEN"
+      }
+    },
+    {
+      "homeland": "insurgency",
+      "district": "FREIGHT",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.sluice",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.runner",
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "YARD",
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "insurgency",
+      "district": "BARRACKS",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.duck",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.duck",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "insurgency",
+      "district": "MOTOR",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.sluice",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.duck",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "se": "YARD",
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "insurgency",
+      "district": "FORT",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.drum",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "YARD",
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "qadir",
+      "district": "CIVIC",
+      "minSpan": 24,
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.spring",
+            "administration",
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.loom"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.bakecourt",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "commons": {
+        "sw": "SQUARE"
+      }
+    },
+    {
+      "homeland": "qadir",
+      "district": "CIVIC",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "administration",
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.loom"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.bakecourt",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "sw": "SQUARE"
+      }
+    },
+    {
+      "homeland": "qadir",
+      "district": "GARDENS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.press",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "nw"
+      ]
+    },
+    {
+      "homeland": "qadir",
+      "district": "MARKET",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.loom"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.bakecourt",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "sw": "SQUARE"
+      }
+    },
+    {
+      "homeland": "qadir",
+      "district": "ADMIN",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.council",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "defense",
+            "place.key"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.bakecourt",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "sw": "SQUARE"
+      }
+    },
+    {
+      "homeland": "qadir",
+      "district": "CAMPUS",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.loom"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.bakecourt",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "GREEN",
+        "se": "GREEN"
+      }
+    },
+    {
+      "homeland": "qadir",
+      "district": "WORKS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.press",
+            "industry"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.bakecourt",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "SQUARE"
+      }
+    },
+    {
+      "homeland": "qadir",
+      "district": "ROWS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.bakecourt",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.loom"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "sw": "GREEN"
+      }
+    },
+    {
+      "homeland": "qadir",
+      "district": "COURTS",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.loom"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "GREEN",
+        "se": "GREEN"
+      }
+    },
+    {
+      "homeland": "qadir",
+      "district": "FARMS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.loom",
+            "activity"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.press",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "nw",
+        "sw"
+      ]
+    },
+    {
+      "homeland": "qadir",
+      "district": "COMMON",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.bakecourt",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.loom"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "se"
+      ],
+      "commons": {
+        "ne": "GREEN"
+      }
+    },
+    {
+      "homeland": "qadir",
+      "district": "FREIGHT",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.press",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.loom"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "se": "YARD",
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "qadir",
+      "district": "BARRACKS",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.bakecourt",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.bakecourt",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "qadir",
+      "district": "MOTOR",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.press",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.bakecourt",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "YARD",
+        "se": "YARD"
+      }
+    },
+    {
+      "homeland": "qadir",
+      "district": "FORT",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.council",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "YARD",
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "free_company",
+      "district": "CIVIC",
+      "minSpan": 33,
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.dispatch",
+            "administration",
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.service",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "commons": {
+        "sw": "SQUARE"
+      }
+    },
+    {
+      "homeland": "free_company",
+      "district": "CIVIC",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "administration",
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.service",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "sw": "SQUARE"
+      }
+    },
+    {
+      "homeland": "free_company",
+      "district": "GARDENS",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.service",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "GREEN"
+      }
+    },
+    {
+      "homeland": "free_company",
+      "district": "MARKET",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.motor"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "SQUARE"
+      }
+    },
+    {
+      "homeland": "free_company",
+      "district": "ADMIN",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.cashier",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.service",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "defense",
+            "place.toll"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "SQUARE"
+      }
+    },
+    {
+      "homeland": "free_company",
+      "district": "CAMPUS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.motor"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.service",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "GREEN",
+        "sw": "GREEN"
+      }
+    },
+    {
+      "homeland": "free_company",
+      "district": "WORKS",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.service",
+            "industry"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.service",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "se": "YARD"
+      }
+    },
+    {
+      "homeland": "free_company",
+      "district": "ROWS",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.cabin",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.motor",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.service",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "GREEN"
+      }
+    },
+    {
+      "homeland": "free_company",
+      "district": "COURTS",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.motor",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "GREEN",
+        "se": "GREEN"
+      }
+    },
+    {
+      "homeland": "free_company",
+      "district": "FARMS",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.service",
+            "industry"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.motor"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "ne",
+        "se"
+      ]
+    },
+    {
+      "homeland": "free_company",
+      "district": "COMMON",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.motor"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "GREEN",
+        "sw": "GREEN"
+      }
+    },
+    {
+      "homeland": "free_company",
+      "district": "FREIGHT",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.service",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.cabin",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "YARD",
+        "se": "YARD"
+      }
+    },
+    {
+      "homeland": "free_company",
+      "district": "BARRACKS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.cabin",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "free_company",
+      "district": "MOTOR",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.service",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.cabin",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "YARD",
+        "se": "YARD"
+      }
+    },
+    {
+      "homeland": "free_company",
+      "district": "FORT",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.cashier",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "YARD",
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "cinder_raiders",
+      "district": "FORT",
+      "minSpan": 27,
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "weapons",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.tribute",
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "commons": {
+        "sw": "SQUARE"
+      }
+    },
+    {
+      "homeland": "cinder_raiders",
+      "district": "CIVIC",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "administration",
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.tribute",
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "sw": "SQUARE"
+      }
+    },
+    {
+      "homeland": "cinder_raiders",
+      "district": "GARDENS",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "nw"
+      ]
+    },
+    {
+      "homeland": "cinder_raiders",
+      "district": "MARKET",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "commerce"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.tribute",
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "SQUARE"
+      }
+    },
+    {
+      "homeland": "cinder_raiders",
+      "district": "ADMIN",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "place.tribute",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.niche",
+            "housing"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "defense",
+            "place.cheek"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "se": "SQUARE"
+      }
+    },
+    {
+      "homeland": "cinder_raiders",
+      "district": "CAMPUS",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.slagway"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.slag",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "cinder_raiders",
+      "district": "WORKS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.slag",
+            "industry"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.tribute",
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "cinder_raiders",
+      "district": "ROWS",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.niche",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.slag",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "cinder_raiders",
+      "district": "COURTS",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.slagway"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "cinder_raiders",
+      "district": "FARMS",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "place.slag",
+            "industry"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.slagway"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "ne",
+        "se"
+      ]
+    },
+    {
+      "homeland": "cinder_raiders",
+      "district": "COMMON",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "place.niche",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [
+        "sw"
+      ]
+    },
+    {
+      "homeland": "cinder_raiders",
+      "district": "FREIGHT",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "place.slag",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.tribute",
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "YARD",
+        "sw": "YARD"
+      }
+    },
+    {
+      "homeland": "cinder_raiders",
+      "district": "BARRACKS",
+      "lots": [
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.niche",
+            "housing"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "nw",
+          "face": 1,
+          "needs": [
+            "place.slag",
+            "industry"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": []
+    },
+    {
+      "homeland": "cinder_raiders",
+      "district": "MOTOR",
+      "lots": [
+        {
+          "quadrant": "se",
+          "face": 3,
+          "needs": [
+            "place.slag",
+            "ground"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 1,
+          "needs": [
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "ne": "YARD",
+        "nw": "YARD"
+      }
+    },
+    {
+      "homeland": "cinder_raiders",
+      "district": "FORT",
+      "lots": [
+        {
+          "quadrant": "ne",
+          "face": 3,
+          "needs": [
+            "place.tribute",
+            "recruitment",
+            "defense"
+          ],
+          "required": true,
+          "joined": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "place.tribute",
+            "defense"
+          ],
+          "required": false,
+          "joined": false
+        }
+      ],
+      "beds": [],
+      "commons": {
+        "nw": "SQUARE",
+        "se": "SQUARE"
+      }
+    },
+    {
+      "homeland": "maritime",
+      "district": "OUTLYING",
+      "radius": 22,
+      "lots": [
+        {
+          "needs": [
+            "place.east-basin"
+          ],
+          "required": true,
+          "face": 2,
+          "box": [
+            -22,
+            -22,
+            44,
+            44
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "northline",
+      "district": "OUTLYING",
+      "radius": 21,
+      "lots": [
+        {
+          "needs": [
+            "place.gauge-court"
+          ],
+          "required": true,
+          "face": 1,
+          "box": [
+            -21,
+            -21,
+            42,
+            42
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "boreal",
+      "district": "OUTLYING",
+      "radius": 16,
+      "lots": [
+        {
+          "needs": [
+            "place.night-shift"
+          ],
+          "required": true,
+          "face": 1,
+          "box": [
+            -16,
+            -16,
+            32,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "cinder_raiders",
+      "district": "OUTLYING",
+      "radius": 17,
+      "lots": [
+        {
+          "needs": [
+            "place.ash-return"
+          ],
+          "required": true,
+          "face": 2,
+          "box": [
+            -17,
+            -17,
+            34,
+            34
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "crossroads",
+      "district": "OUTLYING",
+      "radius": 14,
+      "lots": [
+        {
+          "needs": [
+            "place.meter-lane"
+          ],
+          "required": true,
+          "face": 3,
+          "box": [
+            -14,
+            -14,
+            28,
+            28
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "dunewatch",
+      "district": "OUTLYING",
+      "radius": 15,
+      "lots": [
+        {
+          "needs": [
+            "place.water-run"
+          ],
+          "required": true,
+          "face": 3,
+          "box": [
+            -15,
+            -15,
+            30,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "free_company",
+      "district": "OUTLYING",
+      "radius": 22,
+      "lots": [
+        {
+          "needs": [
+            "place.fleet-issue"
+          ],
+          "required": true,
+          "face": 0,
+          "box": [
+            -22,
+            -22,
+            44,
+            44
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "insurgency",
+      "district": "OUTLYING",
+      "radius": 17,
+      "lots": [
+        {
+          "needs": [
+            "place.lift-station"
+          ],
+          "required": true,
+          "face": 1,
+          "box": [
+            -17,
+            -17,
+            34,
+            34
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "maharlika",
+      "district": "OUTLYING",
+      "radius": 14,
+      "lots": [
+        {
+          "needs": [
+            "place.storm-radio"
+          ],
+          "required": true,
+          "face": 0,
+          "box": [
+            -14,
+            -14,
+            28,
+            28
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "orkhon",
+      "district": "OUTLYING",
+      "radius": 17,
+      "lots": [
+        {
+          "needs": [
+            "place.grass-relay"
+          ],
+          "required": true,
+          "face": 0,
+          "box": [
+            -17,
+            -17,
+            34,
+            34
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "qadir",
+      "district": "OUTLYING",
+      "radius": 15,
+      "lots": [
+        {
+          "needs": [
+            "place.spring-stair"
+          ],
+          "required": true,
+          "face": 2,
+          "box": [
+            -15,
+            -15,
+            30,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "maritime",
+      "district": "FORT",
+      "radius": 13,
+      "contexts": [
+        "TRENCH_POSITION"
+      ],
+      "lots": [
+        {
+          "needs": [
+            "earthwork",
+            "defense"
+          ],
+          "required": true,
+          "face": 0,
+          "box": [
+            -13,
+            -13,
+            26,
+            26
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "northline",
+      "district": "FORT",
+      "radius": 13,
+      "contexts": [
+        "TRENCH_POSITION"
+      ],
+      "lots": [
+        {
+          "needs": [
+            "earthwork",
+            "defense"
+          ],
+          "required": true,
+          "face": 0,
+          "box": [
+            -13,
+            -13,
+            26,
+            26
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "dunewatch",
+      "district": "FORT",
+      "radius": 13,
+      "contexts": [
+        "TRENCH_POSITION"
+      ],
+      "lots": [
+        {
+          "needs": [
+            "earthwork",
+            "defense"
+          ],
+          "required": true,
+          "face": 0,
+          "box": [
+            -13,
+            -13,
+            26,
+            26
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "maharlika",
+      "district": "FORT",
+      "radius": 13,
+      "contexts": [
+        "TRENCH_POSITION"
+      ],
+      "lots": [
+        {
+          "needs": [
+            "earthwork",
+            "defense"
+          ],
+          "required": true,
+          "face": 0,
+          "box": [
+            -13,
+            -13,
+            26,
+            26
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "crossroads",
+      "district": "FORT",
+      "radius": 13,
+      "contexts": [
+        "TRENCH_POSITION"
+      ],
+      "lots": [
+        {
+          "needs": [
+            "earthwork",
+            "defense"
+          ],
+          "required": true,
+          "face": 0,
+          "box": [
+            -13,
+            -13,
+            26,
+            26
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "boreal",
+      "district": "FORT",
+      "radius": 13,
+      "contexts": [
+        "TRENCH_POSITION"
+      ],
+      "lots": [
+        {
+          "needs": [
+            "earthwork",
+            "defense"
+          ],
+          "required": true,
+          "face": 0,
+          "box": [
+            -13,
+            -13,
+            26,
+            26
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "orkhon",
+      "district": "FORT",
+      "radius": 13,
+      "contexts": [
+        "TRENCH_POSITION"
+      ],
+      "lots": [
+        {
+          "needs": [
+            "earthwork",
+            "defense"
+          ],
+          "required": true,
+          "face": 0,
+          "box": [
+            -13,
+            -13,
+            26,
+            26
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "insurgency",
+      "district": "FORT",
+      "radius": 13,
+      "contexts": [
+        "TRENCH_POSITION"
+      ],
+      "lots": [
+        {
+          "needs": [
+            "earthwork",
+            "defense"
+          ],
+          "required": true,
+          "face": 0,
+          "box": [
+            -13,
+            -13,
+            26,
+            26
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "qadir",
+      "district": "FORT",
+      "radius": 13,
+      "contexts": [
+        "TRENCH_POSITION"
+      ],
+      "lots": [
+        {
+          "needs": [
+            "earthwork",
+            "defense"
+          ],
+          "required": true,
+          "face": 0,
+          "box": [
+            -13,
+            -13,
+            26,
+            26
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "free_company",
+      "district": "FORT",
+      "radius": 13,
+      "contexts": [
+        "TRENCH_POSITION"
+      ],
+      "lots": [
+        {
+          "needs": [
+            "earthwork",
+            "defense"
+          ],
+          "required": true,
+          "face": 0,
+          "box": [
+            -13,
+            -13,
+            26,
+            26
+          ]
+        }
+      ]
+    },
+    {
+      "homeland": "cinder_raiders",
+      "district": "FORT",
+      "radius": 13,
+      "contexts": [
+        "TRENCH_POSITION"
+      ],
+      "lots": [
+        {
+          "needs": [
+            "earthwork",
+            "defense"
+          ],
+          "required": true,
+          "face": 0,
+          "box": [
+            -13,
+            -13,
+            26,
+            26
+          ]
         }
       ]
     }
-  ]
+  ],
+  "streets": {
+    "maritime": {
+      "city": [
+        "WORKS",
+        "MARKET",
+        "OUTLYING",
+        "ROWS",
+        "GARDENS",
+        "FARMS",
+        "FREIGHT",
+        "CAMPUS",
+        "ADMIN",
+        "MARKET",
+        "WORKS",
+        "GARDENS"
+      ],
+      "town": [
+        "MARKET",
+        "OUTLYING",
+        "WORKS",
+        "ROWS",
+        "GARDENS"
+      ],
+      "hamlet": [
+        "ROWS"
+      ],
+      "avenue": 3,
+      "lane": 2,
+      "hubRadius": 29,
+      "bedWidth": 7,
+      "bedLength": 6,
+      "crop": 0,
+      "marketRadius": 18,
+      "compoundRadius": 24
+    },
+    "northline": {
+      "city": [
+        "GARDENS",
+        "OUTLYING",
+        "WORKS",
+        "MARKET",
+        "ROWS",
+        "CAMPUS",
+        "FREIGHT",
+        "ADMIN",
+        "FARMS",
+        "GARDENS",
+        "COMMON",
+        "WORKS"
+      ],
+      "town": [
+        "WORKS",
+        "GARDENS",
+        "OUTLYING",
+        "MARKET",
+        "FARMS"
+      ],
+      "hamlet": [
+        "GARDENS"
+      ],
+      "avenue": 2,
+      "lane": 1,
+      "hubRadius": 29,
+      "bedWidth": 6,
+      "bedLength": 5,
+      "crop": 2,
+      "marketRadius": 17,
+      "compoundRadius": 22
+    },
+    "dunewatch": {
+      "city": [
+        "FREIGHT",
+        "MARKET",
+        "WORKS",
+        "OUTLYING",
+        "GARDENS",
+        "COMMON",
+        "ROWS",
+        "FARMS",
+        "CAMPUS",
+        "GARDENS",
+        "ADMIN",
+        "FREIGHT"
+      ],
+      "town": [
+        "OUTLYING",
+        "FREIGHT",
+        "WORKS",
+        "MARKET",
+        "GARDENS"
+      ],
+      "hamlet": [
+        "MARKET"
+      ],
+      "avenue": 4,
+      "lane": 3,
+      "hubRadius": 33,
+      "bedWidth": 5,
+      "bedLength": 8,
+      "crop": 3,
+      "marketRadius": 20,
+      "compoundRadius": 24
+    },
+    "maharlika": {
+      "city": [
+        "OUTLYING",
+        "FARMS",
+        "GARDENS",
+        "MARKET",
+        "ROWS",
+        "WORKS",
+        "FREIGHT",
+        "CAMPUS",
+        "ADMIN",
+        "GARDENS",
+        "ROWS",
+        "FREIGHT"
+      ],
+      "town": [
+        "FARMS",
+        "OUTLYING",
+        "GARDENS",
+        "FREIGHT",
+        "MARKET"
+      ],
+      "hamlet": [
+        "FARMS"
+      ],
+      "avenue": 1,
+      "lane": 1,
+      "hubRadius": 28,
+      "bedWidth": 5,
+      "bedLength": 7,
+      "crop": 0,
+      "marketRadius": 17,
+      "compoundRadius": 23
+    },
+    "crossroads": {
+      "city": [
+        "COURTS",
+        "MARKET",
+        "GARDENS",
+        "OUTLYING",
+        "ADMIN",
+        "CAMPUS",
+        "FREIGHT",
+        "WORKS",
+        "FARMS",
+        "GARDENS",
+        "COURTS",
+        "ROWS"
+      ],
+      "town": [
+        "COURTS",
+        "MARKET",
+        "FREIGHT",
+        "GARDENS"
+      ],
+      "hamlet": [
+        "COURTS"
+      ],
+      "avenue": 2,
+      "lane": 1,
+      "hubRadius": 27,
+      "bedWidth": 5,
+      "bedLength": 5,
+      "crop": 3,
+      "marketRadius": 19,
+      "compoundRadius": 23
+    },
+    "boreal": {
+      "city": [
+        "WORKS",
+        "OUTLYING",
+        "FREIGHT",
+        "ROWS",
+        "GARDENS",
+        "MARKET",
+        "CAMPUS",
+        "ADMIN",
+        "WORKS",
+        "FARMS",
+        "COMMON",
+        "ROWS"
+      ],
+      "town": [
+        "ROWS",
+        "WORKS",
+        "OUTLYING",
+        "GARDENS",
+        "MARKET"
+      ],
+      "hamlet": [
+        "ROWS"
+      ],
+      "avenue": 4,
+      "lane": 3,
+      "hubRadius": 31,
+      "bedWidth": 9,
+      "bedLength": 5,
+      "crop": 2,
+      "marketRadius": 21,
+      "compoundRadius": 26
+    },
+    "orkhon": {
+      "city": [
+        "OUTLYING",
+        "FARMS",
+        "GARDENS",
+        "MARKET",
+        "FREIGHT",
+        "ROWS",
+        "CAMPUS",
+        "ADMIN",
+        "WORKS",
+        "GARDENS",
+        "MARKET",
+        "WORKS"
+      ],
+      "town": [
+        "OUTLYING",
+        "GARDENS",
+        "FARMS",
+        "MARKET",
+        "FREIGHT"
+      ],
+      "hamlet": [
+        "FARMS"
+      ],
+      "avenue": 3,
+      "lane": 2,
+      "hubRadius": 36,
+      "bedWidth": 8,
+      "bedLength": 7,
+      "crop": 5,
+      "marketRadius": 19,
+      "compoundRadius": 25
+    },
+    "insurgency": {
+      "city": [
+        "FARMS",
+        "OUTLYING",
+        "WORKS",
+        "ROWS",
+        "MARKET",
+        "GARDENS",
+        "ADMIN",
+        "FREIGHT",
+        "CAMPUS",
+        "COURTS",
+        "WORKS",
+        "GARDENS"
+      ],
+      "town": [
+        "FARMS",
+        "OUTLYING",
+        "WORKS",
+        "MARKET",
+        "GARDENS"
+      ],
+      "hamlet": [
+        "FARMS"
+      ],
+      "avenue": 1,
+      "lane": 1,
+      "hubRadius": 35,
+      "bedWidth": 5,
+      "bedLength": 9,
+      "crop": 0,
+      "marketRadius": 18,
+      "compoundRadius": 24
+    },
+    "qadir": {
+      "city": [
+        "COURTS",
+        "FARMS",
+        "OUTLYING",
+        "GARDENS",
+        "ADMIN",
+        "CAMPUS",
+        "MARKET",
+        "ROWS",
+        "FREIGHT",
+        "WORKS",
+        "GARDENS",
+        "FARMS"
+      ],
+      "town": [
+        "OUTLYING",
+        "COURTS",
+        "FARMS",
+        "GARDENS",
+        "MARKET"
+      ],
+      "hamlet": [
+        "COURTS"
+      ],
+      "avenue": 1,
+      "lane": 1,
+      "hubRadius": 27,
+      "bedWidth": 6,
+      "bedLength": 7,
+      "crop": 1,
+      "marketRadius": 18,
+      "compoundRadius": 24
+    },
+    "free_company": {
+      "city": [
+        "OUTLYING",
+        "FREIGHT",
+        "MARKET",
+        "WORKS",
+        "ROWS",
+        "GARDENS",
+        "CAMPUS",
+        "ADMIN",
+        "COMMON",
+        "WORKS",
+        "FREIGHT",
+        "ROWS"
+      ],
+      "town": [
+        "FREIGHT",
+        "WORKS",
+        "OUTLYING",
+        "MARKET",
+        "ROWS"
+      ],
+      "hamlet": [
+        "GARDENS"
+      ],
+      "avenue": 5,
+      "lane": 3,
+      "hubRadius": 40,
+      "bedWidth": 9,
+      "bedLength": 7,
+      "crop": 2,
+      "marketRadius": 23,
+      "compoundRadius": 27
+    },
+    "cinder_raiders": {
+      "city": [
+        "ADMIN",
+        "WORKS",
+        "OUTLYING",
+        "FREIGHT",
+        "GARDENS",
+        "COMMON",
+        "MARKET",
+        "CAMPUS",
+        "ROWS",
+        "WORKS",
+        "FARMS",
+        "ADMIN"
+      ],
+      "town": [
+        "ADMIN",
+        "WORKS",
+        "GARDENS",
+        "MARKET"
+      ],
+      "hamlet": [
+        "ADMIN"
+      ],
+      "avenue": 2,
+      "lane": 2,
+      "hubRadius": 31,
+      "bedWidth": 6,
+      "bedLength": 5,
+      "crop": 4,
+      "marketRadius": 21,
+      "compoundRadius": 35
+    }
+  }
 }

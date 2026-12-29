@@ -8,7 +8,7 @@ import static hmggvcmob.military.DistrictPlan.*;
 final class SiteBlocks {
     private static final Set<String> INERT = new HashSet<>(Arrays.asList(
             "air","stone","dirt","grass","cobblestone","planks","brick_block","bookshelf","glass","glass_pane",
-            "stonebrick","sandstone","obsidian","quartz_block","wool","iron_bars","iron_block","gold_block",
+            "stonebrick","sandstone","obsidian","quartz_block","wool","leaves","leaves2","iron_bars","iron_block","gold_block",
             "fence","clay","stained_hardened_clay","stone_slab","double_stone_slab","wooden_slab","glowstone",
             "crafting_table","nether_brick","cobblestone_wall","stained_glass","stained_glass_pane","packed_ice","hay_block"));
 
@@ -49,6 +49,9 @@ final class SiteBlocks {
                 if (family!=null) expected=family.rotate(initial,turn);
                 if (state.meta[turn]!=expected) throw new IllegalArgumentException("bad rotation "+id);
                 if (family!=null) continue;
+                if ((name.equals("leaves") || name.equals("leaves2"))
+                        && ((initial & 12)!=4 || name.equals("leaves2") && (initial & 3)>1))
+                    throw new IllegalArgumentException("persistent foliage required");
                 if (name.endsWith("_stairs")) {
                     if (initial>7) throw new IllegalArgumentException("stair pose");
                     expected=(expected&4)|new int[]{2,3,1,0}[expected&3];

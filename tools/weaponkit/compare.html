@@ -1,0 +1,55 @@
+﻿<!doctype html><meta charset="utf-8"><title>WeaponKit | Finish review</title>
+<style>
+body{margin:0;background:#202423;color:#dfdbca;font:14px system-ui}
+header,article{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+header{padding:12px;background:#202423}
+canvas{width:100%;display:block}section{min-width:0}p{margin:8px}
+img{image-rendering:pixelated;display:block;max-width:100%;margin:auto;background:#18191b}details{padding:6px 12px;background:#18191b}summary{cursor:pointer}main{padding-bottom:12px}article{margin-bottom:12px}
+</style><header><b>TaCZ · Local display assets</b><b>HMG · WeaponKit</b></header>
+<main></main>
+<script src="comparison.js"></script><script>
+const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i])
+function turn([x,y,z],[a,b,c]){
+ const sin=Math.sin,cos=Math.cos
+ ;[y,z]=[y*cos(a)-z*sin(a),y*sin(a)+z*cos(a)]
+ ;[x,z]=[x*cos(b)+z*sin(b),z*cos(b)-x*sin(b)]
+ return [x*cos(c)-y*sin(c),x*sin(c)+y*cos(c),z]
+}
+async function show(){
+ const pairs=await (await fetch('pairs.json')).json()
+ for(const pair of pairs){
+  const article=document.createElement('article')
+  document.querySelector('main').append(article)
+  for(const file of [pair.reference,pair.project]){
+   const entry=document.createElement('section')
+   const title=document.createElement('p')
+   const image=new Image()
+   image.src=file+'.atlas.png'
+   await image.decode()
+   const [bones]=await (await fetch(file+'.poses.json')).json()
+   title.textContent=(file===pair.project?file:pair.pack+' / '+file)+'   /   '+image.width+' x '+image.height
+   entry.append(title)
+   for(const [yaw,pitch] of [[0,.06],[-.62,.34]]){
+    const canvas=document.createElement('canvas')
+    canvas.width=1200
+    canvas.height=420
+    const candidate=file===pair.project
+    profile(bones,image,canvas.getContext('2d'),candidate?Math.PI-yaw:yaw,pitch)
+    entry.append(canvas)
+   }
+   const details=document.createElement('details')
+   const summary=document.createElement('summary')
+   summary.textContent='Texture sheet / '+image.width+' x '+image.height
+   image.style.width=Math.min(image.width*5,640)+'px'
+   details.append(summary,image)
+   entry.append(details)
+   article.append(entry)
+  }
+ }
+ document.body.dataset.ready='yes'
+}
+show().catch(error=>{
+ document.body.dataset.error=String(error)
+ document.querySelector('main').append('Run compare.py and sample.ps1 -References in the same review directory. '+error)
+})
+</script>

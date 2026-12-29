@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8">
+<title>WeaponKit · HMG</title>
+<style>
+body{margin:0;background:#131716;color:#dfdfd4;font:15px system-ui}
+header,nav,footer{display:flex;gap:12px;align-items:center;padding:12px 20px;flex-wrap:wrap}
+header{border-bottom:1px solid #39423c}strong{letter-spacing:2px;color:#dcc191}
+select,input,button,a{background:#29302c;color:#eee;padding:7px;border:1px solid #50564c;border-radius:4px}
+canvas{width:100%;height:59vh;display:block;touch-action:none;cursor:grab}
+input[type=range]{flex:1;accent-color:#d3b779}
+pre{max-height:22vh;overflow:auto;white-space:pre-wrap;margin:0 20px;color:#bec9b8}
+#status{color:#e2c28f}select{max-width:35vw}
+</style>
+<header><strong>WEAPONKIT</strong><select id="gun" aria-label="Registration"></select>
+<select id="view" aria-label="View"><option>Profile</option><option>First person</option><option>Third person</option><option>Original</option><option>Compare</option><option>Texture</option></select>
+<label><input type="checkbox" id="bones">Pivots</label>
+<label><input type="checkbox" id="mount">Mount probe</label>
+<a href="compare.html">TaCZ side by side</a>
+<a id="project" hidden>Blockbench</a></header>
+<canvas id="stage"></canvas>
+<nav><select id="clip" aria-label="Action"></select><button id="play">Play</button>
+<button id="prev">−1</button><input type="range" id="time" min="0" max="1" step="1" value="0" aria-label="Frame"><button id="next">+1</button>
+<select id="rate" aria-label="Speed"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+<span id="frame"></span></nav>
+<footer><span id="status"></span><label>TaCZ measurements <select id="ref"></select></label></footer>
+<pre id="info"></pre><script src="viewer.js"></script></html>

@@ -37,7 +37,7 @@ final class SiteCatalog {
     static int armMask(DistrictPlan plan,Area a,int span) {
         if (streets(plan)==null) return 15;
         for (Layout layout:instance().layouts) {
-            if (!layout.homeland.equals(plan.homeland) || !layout.district.equals(a.district.name())
+            if (layout.radius>0 || !layout.homeland.equals(plan.homeland) || !layout.district.equals(a.district.name())
                     || !contains(layout.contexts,plan.requested.name()) || layout.minSpan>span) continue;
             int mask=0;
             for (Lot lot:layout.lots) {
@@ -52,11 +52,46 @@ final class SiteCatalog {
         return 15;
     }
 
+    static Layout independentOrder(DistrictPlan plan, District district) {
+        for (Layout layout:instance().layouts)
+            if (layout.radius>0 && district.name().equals(layout.district) && layout.homeland.equals(plan.homeland)
+                    && contains(layout.contexts,plan.requested.name())) return layout;
+        return null;
+    }
+
+    // Access terminates in a shallow apron. Face the surveyed connection, even on a side approach.
+    static void independent(Area area, Layout order) {
+        Box b=area.box;
+        Lot lot=order.lots[0];
+        int face=area.accessSide<0 ? lot.face : area.accessSide;
+        if (Arrays.asList(lot.needs).contains("earthwork")) {
+            Piece position=new Piece(Use.BUILDING,b,null,face,0,0,true,false);
+            position.site=b;
+            position.request=lot.needs.clone();
+            area.pieces.add(position);
+            return;
+        }
+        int apron=3;
+        Box approach, plot;
+        if (face%2==0) {
+            approach=new Box(b.x,face==0 ? b.z : b.endZ()-apron,b.w,apron);
+            plot=new Box(b.x,b.z+(face==0 ? apron : 0),b.w,b.d-apron);
+        } else {
+            approach=new Box(face==3 ? b.x : b.endX()-apron,b.z,apron,b.d);
+            plot=new Box(b.x+(face==3 ? apron : 0),b.z,b.w-apron,b.d);
+        }
+        Piece address=new Piece(Use.BUILDING,plot,null,face,0,0,true,false);
+        address.site=plot;
+        address.request=lot.needs.clone();
+        area.pieces.add(address);
+        area.pieces.add(new Piece(Use.SERVICE,approach,null,face,0,0,true,false));
+    }
+
     static int streetRadius(DistrictPlan plan,Area a,boolean city) {
         Expansion pattern=streets(plan);
         if (pattern==null) return 0;
         for (Layout layout:instance().layouts)
-            if (layout.homeland.equals(plan.homeland) && layout.district.equals(a.district.name())
+            if (layout.radius==0 && layout.homeland.equals(plan.homeland) && layout.district.equals(a.district.name())
                     && contains(layout.contexts,plan.requested.name()))
                 return city ? pattern.avenue : pattern.lane;
         return 0;
@@ -72,6 +107,11 @@ final class SiteCatalog {
         return pattern==null ? 0 : pattern.hubRadius;
     }
 
+    static boolean held(String homeland) {
+        SiteCatalog c=instance();
+        return c.program.streets.containsKey(homeland) && !c.released.contains(homeland);
+    }
+
     static boolean founded(DistrictPlan plan) {
         return streets(plan)!=null;
     }
@@ -84,7 +124,7 @@ final class SiteCatalog {
     }
     static final class Layout {
         String homeland, district;
-        int minSpan;
+        int minSpan, radius;
         // Quadrants left intentionally open for a collection of individually graded beds.
         String[] beds = new String[0];
         // Blank addresses stay open. Explicit work courts retain their own ground use.
@@ -107,6 +147,26 @@ final class SiteCatalog {
     final Map<String,SiteDesign> active = new TreeMap<>();
     final List<Layout> layouts = new ArrayList<>();
     private final Set<String> complaints = new HashSet<>();
+    /** Bundled decisions are trusted release inputs. Config directories cannot authorize themselves. */
+    private static final class Decision {
+        String digest, reference, comparison, ownerApproval, reviewer;
+        String technical, architecture, fidelity, function, environment, readiness;
+
+        boolean accepted() {
+            return digest!=null && digest.matches("[0-9a-f]{64}")
+                    && documented(reference) && documented(comparison) && documented(ownerApproval)
+                    && documented(reviewer) && "pass".equals(technical) && "accepted".equals(architecture)
+                    && "pass".equals(fidelity) && "pass".equals(function) && "pass".equals(environment)
+                    && "approved".equals(readiness);
+        }
+
+        private boolean documented(String value) {
+            return value!=null && !value.trim().isEmpty();
+        }
+    }
+
+    private final Set<String> released = new HashSet<>();
+
     Program program;
 
     private static SiteCatalog load() {
@@ -147,6 +207,22 @@ final class SiteCatalog {
         } catch (Exception ex) {
             throw new IllegalStateException("Broken bundled architecture "+name,ex);
         }
+        // Only the exact bundled bytes seen by the reviewer can acquire a selection role.
+        // Never promote a higher revision found in a local directory, including a review.
+        try (Reader in=new InputStreamReader(resource("admissions.json"),StandardCharsets.UTF_8)) {
+            java.lang.reflect.Type type=new com.google.gson.reflect.TypeToken<Map<String,Decision>>() {}.getType();
+            Map<String,Decision> permits=new Gson().fromJson(in,type);
+            for (Map.Entry<String,Decision> row:permits.entrySet()) {
+                SiteDesign a=c.revisions.get(row.getKey());
+                Decision record=row.getValue();
+                if (a==null || a.schema!=2 || a.id.startsWith("proof.") || record==null
+                        || !record.accepted() || !a.digest.equals(record.digest)
+                        || c.active.put(a.id,a)!=null)
+                    throw new IOException("Unapproved or ambiguous architecture "+row.getKey());
+            }
+        } catch (Exception ex) {
+            throw new IllegalStateException("Broken architectural admissions",ex);
+        }
         File dir=new File(System.getProperty("gvco.architecture.path","config/gvco-architecture"));
         File[] entries=dir.listFiles();
         if (entries!=null) {
@@ -166,6 +242,21 @@ final class SiteCatalog {
                     c.warn(file.getName()+": "+ex);
                 }
             }
+        }
+        // A partial set cannot populate an entire society from one accepted building.
+        for (String home:c.program.streets.keySet()) {
+            boolean complete=true;
+            for (Layout order:c.layouts) {
+                if (!order.homeland.equals(home) && !order.homeland.equals("*")) continue;
+                for (Lot lot:order.lots) if (lot.required && c.active.values().stream().noneMatch(asset ->
+                        contains(asset.site.homelands,home) && contains(asset.site.districts,order.district)
+                        && Arrays.stream(lot.needs).allMatch(asset::has))) {
+                    complete=false;
+                    break;
+                }
+                if (!complete) break;
+            }
+            if (complete && !c.active.isEmpty()) c.released.add(home);
         }
         return c;
     }
@@ -203,11 +294,8 @@ final class SiteCatalog {
             if ("service".equals(socket.kind) && !program.services.containsKey(socket.role))
                 throw new IllegalArgumentException("unbound service " + socket.role);
         revisions.put(name,a);
-        // Integration fixtures stay addressable by revision for save replay only.
-        if (a.schema==2 && !a.id.startsWith("proof.")) {
-            SiteDesign older=active.get(a.id);
-            if (older==null || older.revision<a.revision) active.put(a.id,a);
-        }
+        // Save replay includes rejected, superseded and externally pinned revisions.
+        // Publication is a separate operation performed once, on bundled evidence only.
     }
 
     void warn(String message) {
@@ -237,6 +325,10 @@ final class SiteCatalog {
             }
             for (String bed:layout.beds) if (!bed.matches("nw|ne|sw|se"))
                 throw new IllegalArgumentException("invalid agricultural reserve");
+            if ((layout.radius!=0 || "OUTLYING".equals(layout.district)) && (layout.radius < 6 || layout.radius > 42
+                    || !"OUTLYING".equals(layout.district) && !"FORT".equals(layout.district)
+                    || layout.lots.length != 1 || !layout.lots[0].required))
+                throw new IllegalArgumentException("invalid independent site");
             for (Lot lot:layout.lots) {
                 if (lot.front < 0 || lot.front > 2 || lot.front > 0 && lot.quadrant == null
                         || lot.face < 0 || lot.face > 3 || lot.needs.length == 0 || (lot.quadrant == null && (lot.box == null || lot.box.length != 4))
@@ -253,7 +345,7 @@ final class SiteCatalog {
         layouts: for (Layout layout:instance().layouts) {
             if (!("*".equals(layout.homeland) || layout.homeland.equals(plan.homeland))
                     || !layout.district.equals(a.district.name()) || !contains(layout.contexts,plan.requested.name())) continue;
-            if (span < layout.minSpan) continue;
+            if (layout.radius>0 || span < layout.minSpan) continue;
             List<Piece> program=new ArrayList<>();
             for (Lot l:layout.lots) {
                 Box box;
@@ -361,6 +453,7 @@ final class SiteCatalog {
     static void connect(DistrictPlan plan, Area area, Piece p,List<Piece> paths) {
         SiteDesign asset=p.asset();
         int front=asset.entry[0];
+        if (asset.has("earthwork")) return;
         int run=approach(plan,area,p,asset,p.elevation);
         if (run<=0) return;
         Box interval=new Box(Math.min(p.u(front,-run),p.u(front,-1)),Math.min(p.v(front,-run),p.v(front,-1)),
@@ -457,7 +550,9 @@ final class SiteCatalog {
                 if (approach(plan,area,p,asset,datum)<0) return -1;
             } else if (!adjacent(area,p,need)) return -1;
         }
-        int x=p.u(asset.entry[0],-1),z=p.v(asset.entry[0],-1);
+        // A field cut has its own exposed landing. Do not reserve a fictitious street cell.
+        int outside = asset.has("earthwork") ? 0 : -1;
+        int x=p.u(asset.entry[0],outside),z=p.v(asset.entry[0],outside);
         if (!area.box.contains(x,z) || Math.abs(DistrictPlanner.streetLevel(plan,area,x,z)-datum)>r.entryTolerance) return -1;
         if (plan.terrain(x,z)==0 || water(plan.terrain(x,z))>0
                 || Math.abs(ground(plan.terrain(x,z))-datum)>plan.gradeLimit+1) return -1;

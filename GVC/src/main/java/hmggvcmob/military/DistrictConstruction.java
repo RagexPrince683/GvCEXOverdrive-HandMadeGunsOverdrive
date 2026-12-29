@@ -83,6 +83,7 @@ final class DistrictConstruction {
         DistrictPlan plan = sites.get(key(x >> 4, z >> 4));
         long current = key(chunk.xPosition, chunk.zPosition);
         if (plan == null) {
+            if (SiteCatalog.held(homeland)) return false;
             long anchor = key(x >> 4, z >> 4);
             plan = proposals.computeIfAbsent(anchor, ignored -> DistrictPlanner.create(world, x, z, rotation, definition, homeland, zone, null));
             if (!plan.reserved.contains(current)) return false;
@@ -100,6 +101,7 @@ final class DistrictConstruction {
                             String homeland, SettlementDevelopment.Zone zone) {
         long center = key(x >> 4, z >> 4);
         if (sites.containsKey(center) || accepts(center) || storage.hasLegacyPlan(center)) return false;
+        if (SiteCatalog.held(homeland)) return false;
         DistrictPlan priority = proposals.computeIfAbsent(center, ignored ->
                 DistrictPlanner.create(world, x, z, rotation, definition, homeland, zone, null));
         if (!priority.type.equals(definition.id) || java.util.Collections.disjoint(lower.reserved, priority.reserved)

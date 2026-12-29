@@ -41,7 +41,13 @@ Capabilities can be used by custom programs and settlement queries immediately. 
 
 ## Founding programs and service locations
 
-The founding library has been withdrawn. The bundled review configuration carries no stock layouts or family requests. Integration fixtures are available for stored revisions. Local orders and eligible installed assets can still supply explicit programs. The service table remains available for saved contacts.
+The bundled manifest activates 88 founding sites across eleven homelands. Each owns six local addresses, one large independent parcel and one field position. The 11 proof packages remain available only by saved identity. Preserve the filename, revision and SHA-256 of the expanded exchange for every released pin. Previously placed parcels replay their stored blocks and new orders use the installed schedules.
+
+Ordinary distributed cities and towns read their street sequences from programs.json. OUTLYING consumes a single surveyed address with its own radius. Its access side orients the apron and entrance. A road cannot continue through the compound to a second annex. A failed annex survey leaves the other scheduled districts eligible. Harbor, aviation and existing specialized plans retain their separate engineering requirements.
+
+A FORT order scoped to TRENCH_POSITION instead occupies the independent military reservation. The exposed stair lands at grade, with two steps to a plank floor two blocks below grade. Open earthworks use explicit entry, npc and guard positions and allow an empty room list. Only marked columns participate in cut and fill. A detached breastwork can cross a chunk boundary without leveling the ground in the intervening gap. Existing checkpoints keep a through lane. Patrol shelters have a wider reservation for occupied sleeping quarters.
+
+Use persistent legacy leaves (4 through 7 for leaves, 4 or 5 for leaves2) and the matching log family. The decay-check bit must be clear. Textile shading and tents retain wool. Typed sockets bind service and defensive posts independently of the exterior form.
 
 - administration -> quartermaster
 - commerce -> general

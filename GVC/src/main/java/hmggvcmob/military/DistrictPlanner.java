@@ -291,7 +291,10 @@ final class DistrictPlanner {
                 : program.length;
         int firstDirection = random.nextInt(4);
         for (int n = 0; n < target; n++) {
-            if (!annex(world, program[n], annexHalf, extent, firstDirection, city, n)) break;
+            if (program[n] == District.OUTLYING) {
+                SiteCatalog.Layout order = SiteCatalog.independentOrder(plan, District.OUTLYING);
+                if (order != null) annex(world, program[n], order.radius, extent, firstDirection, city, n);
+            } else if (!annex(world, program[n], annexHalf, extent, firstDirection, city, n)) break;
         }
         for (Area area : plan.districts) neighborhood(area, city, false);
     }
@@ -303,7 +306,7 @@ final class DistrictPlanner {
         DevelopmentRoad.Class road = city ? DevelopmentRoad.Class.MAIN : DevelopmentRoad.Class.RURAL;
         for (int parent = 0; parent < plan.districts.size(); parent++) {
             Area source = plan.districts.get(parent);
-            if (parent == plan.special) continue;
+            if (parent == plan.special || source.district == District.OUTLYING) continue;
             for (int j = 0; j < 4; j++) {
                 int direction = firstDirection + j & 3;
                 if ((source.links & 1 << direction) != 0) continue;
@@ -385,9 +388,18 @@ final class DistrictPlanner {
         boolean trench = plan.requested == TRENCH_POSITION || large && plan.grammar != Grammar.BASTION;
         if (small) {
             boolean checkpoint = plan.requested == ROAD_CHECKPOINT || plan.requested == BORDER_CHECKPOINT;
-            int half = checkpoint || trench || SiteCatalog.founded(plan) ? 13 : 10;
+            // Patrol quarters need the full depth of the smallest occupied wing.
+            int half = SiteCatalog.founded(plan) && plan.requested == PATROL_SHELTER ? 20
+                    : checkpoint || trench || SiteCatalog.founded(plan) ? 13 : 10;
             Area area = new Area(new Box(-half, -half, 2 * half, 2 * half), District.FORT, -1, checkpoint ? 5 : 0);
             plan.districts.add(area);
+            if (plan.requested == TRENCH_POSITION && SiteCatalog.founded(plan)) {
+                SiteCatalog.Layout works=SiteCatalog.independentOrder(plan, District.FORT);
+                if (works!=null) {
+                    SiteCatalog.independent(area,works);
+                    return;
+                }
+            }
             addSurface(area, checkpoint ? Use.LOCAL : Use.WALK, -2, checkpoint || SiteCatalog.founded(plan) ? -half : -4, 5,
                     checkpoint || SiteCatalog.founded(plan) ? 2 * half : half + 4, checkpoint || SiteCatalog.founded(plan));
             Family duty;
@@ -466,6 +478,10 @@ final class DistrictPlanner {
     }
 
     private void neighborhood(Area a, boolean city, boolean fortified) {
+        if (a.district == District.OUTLYING) {
+            SiteCatalog.independent(a, SiteCatalog.independentOrder(plan, a.district));
+            return;
+        }
         int x = a.box.midX(), z = a.box.midZ(), half = a.box.w / 2;
         boolean urban = city || a.district == District.MARKET || a.district == District.COURTS;
         boolean work = a.district == District.WORKS || a.district == District.MOTOR || a.district == District.FREIGHT;

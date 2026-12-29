@@ -15,7 +15,7 @@ import static hmggvcmob.military.ModularBuildings.Family;
 final class SettlementDevelopment {
     enum Zone { FRONTIER, TRANSITION, INTERIOR, HEARTLAND }
     enum District { CIVIC, MARKET, ROWS, COURTS, GARDENS, CAMPUS, WORKS, FREIGHT, FARMS,
-        ADMIN, BARRACKS, MOTOR, AIR, WATER, COMMON, FORT }
+        ADMIN, BARRACKS, MOTOR, AIR, WATER, COMMON, FORT, OUTLYING }
     enum Grammar { BRICK, BOARD, TIMBER, IMPERIAL, SHADE, GALLERY, REGIONAL, FRAME, BASTION }
 
     static int scale = 100, extent = 288, exceptions = 8, detail = 2, furnishing = 2, landscape = 2, work = 2;

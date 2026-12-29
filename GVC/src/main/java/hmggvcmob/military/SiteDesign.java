@@ -235,7 +235,9 @@ final class SiteDesign {
     }
 
     private void validateProgram() {
-        check(rooms.length>0 && rooms.length<=512,"empty spatial program");
+        // Open works are occupied at surveyed posts. They have no interior room graph.
+        boolean open = "earthwork".equals(typology) && has("defense") && has("earthwork");
+        check((rooms.length>0 || open) && rooms.length<=512,"empty spatial program");
         Map<Integer,List<int[]>> portals=new HashMap<>();
         Set<Integer> steps=new HashSet<>();
         for (int[] p:circulation.stairs) check(steps.add(key(p)), "duplicate stair");

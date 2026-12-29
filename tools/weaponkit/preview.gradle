@@ -1,0 +1,16 @@
+// Use only with preview.py's staging directory. Keep HMG release outputs separate.
+gradle.beforeProject { p ->
+    if (p.path == ':HMG') {
+        def stage = new File(gradle.startParameter.projectProperties['weaponKitStage'])
+        if (!new File(stage, 'java').isDirectory()) {
+            throw new GradleException('Run tools/weaponkit/preview.py before building the review JAR')
+        }
+        p.buildDir = new File(stage, 'build')
+        p.afterEvaluate {
+            p.sourceSets.main.java.setSrcDirs([new File(stage, 'java')])
+            p.sourceSets.main.resources.srcDir(new File(stage,'resources'))
+            p.processResources.exclude('**/ZZWeaponKitReview/catalog.json')
+            p.jar.classifier = 'New-HMG-Assets-preview'
+        }
+    }
+}

@@ -38,6 +38,19 @@ After compiling GVC, run `offline_sites.py KIT EMPTY_DIRECTORY OUTPUT --producti
 
 The individual review run also calls the production site cost calculation for schema 2 review sites with frontage as their only requirement, zero foundation datum and at least two blocks of cut and relief. Each district turn gets a clear street, a survey rising two blocks across the parcel, then one submerged cell immediately outside the entry. The rise must fit and the water must veto placement. The pinned write comparison uses a separate survey. This check exercises fitting after parcel selection, independent of settlement frequencies.
 
+## Founding catalog
+
+Run from the checkout with the StructureKit interpreter. The authoring input is the Founding streets Expansion directory. It holds Candidate/assets, Range/Selected, Basin/Review and Court/Review. The built mod uses bundled resources alone. Keep published revisions immutable. The publisher builds from exchange data, upgrades the four planted plots and retracts the service-bay lifts. Fieldwork coordinates and sections live in earthworks.py. Surveyed X,Z turns describe individual fire lines, support branches and separated screens. Keep a dry return and a walkable route to both posts.
+
+~~~powershell
+& $py -B tools/architecture-preview/founding.py $expansion
+& $py -B tools/architecture-preview/offline_sites.py $kit $empty $out --production
+& $py -B tools/architecture-preview/capture_sites.py $kit $captures all
+& $py -B tools/architecture-preview/inspect_parcels.py $kit $captures --legacy $jar --views approach street profile rear section
+~~~
+
+Use the exact address before the @ sign in place of all for a single capture. The capture tool reads the installed manifest and expands the same Y runs and metadata into the Native Asset Inspector format. It supplies level ground and a frontage strip only where required. The test world uses synthetic saved height arrays. These checks cover site fitting, emitted coordinates, the two 4 by 4 vehicle corridors, route validation, facility locations and chunk replay. Biome frequencies, regional route surveys, NPC behavior and vehicle handling in play require separate evidence.
+
 ## Reproduction
 
 Use a JDK, the project's local ForgeGradle 1.7.10 cache, Python and the existing StructureKit inspector environment. Set GVCO_GSON to a local Gson JAR when the Gradle cache is outside the default home. Start at the mod repository root. Set $kit to the directory containing _tools, $py to the kit environment Python, $jar to a 1.7.10 legacy client JAR, and $out to a new disposable folder. Use a separate folder per selection. No game or Forge launch is involved.

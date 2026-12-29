@@ -46,6 +46,15 @@ public final class SiteAcceptance {
     static void checkWrites(DistrictPlan plan,Piece p,World full) {
         // Independent check against every final voxel, including required air and metadata.
         SiteDesign asset=p.asset();
+        if (asset.has("drive-through")) {
+            for (int lane:new int[]{4,16}) for (int x=lane;x<lane+4;x++) for (int z=0;z<asset.depth;z++) {
+                for (int y=0;y<=4;y++) {
+                    String value=full.cells.get(pos(p.point(plan,x,p.elevation+y,z)));
+                    require(value!=null && (y==0 ? !value.startsWith("minecraft:air:") : value.equals("minecraft:air:0")),
+                            "vehicle clearance "+asset.id+" "+x+","+y+","+z);
+                }
+            }
+        }
         for (SiteDesign.Cell c:asset.grid.values()) {
             String value=full.cells.get(pos(p.point(plan,c.x,p.elevation+c.y,c.z)));
             SiteDesign.State state=asset.palette[c.state];
@@ -141,7 +150,7 @@ public final class SiteAcceptance {
         if (a.schema==2) {
             apply(restored, replay);
         }
-        if (rotation == 0 && a.schema == 2) {
+        if (rotation == 0 && a.schema == 2 && a.rooms.length != 0) {
             // Reject corrupt runtime inputs even if the authoring gate is bypassed.
             SiteDesign.Room room=a.rooms[0];
             int[][] saved=room.bounds;
@@ -184,7 +193,8 @@ public final class SiteAcceptance {
                 String role=SiteCatalog.instance().program.services.get(sock.role);
                 require(post.traders().stream().anyMatch(v->v.role.equals(role)&&Arrays.equals(point,v.at)),"missing "+sock.role);
             }
-            if (sock.kind.equals("guard")) require(Arrays.equals(post.initialDefensivePosts.get(0),point),"defense");
+            if (sock.kind.equals("guard")) require(post.initialDefensivePosts.stream()
+                    .anyMatch(location->Arrays.equals(location,point)),"defense");
             if (sock.kind.equals("shelter")) require(Arrays.equals(post.civilianShelters,point),"shelter");
             if (sock.kind.equals("activity")) require(Arrays.equals(post.civilianActivities,point),"activity");
         }
@@ -196,7 +206,7 @@ public final class SiteAcceptance {
         require(SiteCatalog.expansion(p,true,false)!=null,"missing street sequence");
         p.districts.clear();
         District district=District.valueOf(schedule.district);
-        int half=schedule.minSpan>0 ? SiteCatalog.hubRadius(p) : 25;
+        int half=schedule.radius>0 ? schedule.radius : schedule.minSpan>0 ? SiteCatalog.hubRadius(p) : 25;
         p.districts.add(new Area(new Box(-half,-half,half*2,half*2),district,-1,15));
         p.index();
         Area a=p.districts.get(0);
@@ -211,7 +221,10 @@ public final class SiteAcceptance {
         Object planner=maker.newInstance(p,new Profile(),new Random(499));
         Method layout=DistrictPlanner.class.getDeclaredMethod("neighborhood",Area.class,boolean.class,boolean.class);
         layout.setAccessible(true);
-        layout.invoke(planner,a,true,false);
+        if (schedule.radius>0) {
+            a.accessSide=turn;
+            SiteCatalog.independent(a,schedule);
+        } else layout.invoke(planner,a,true,false);
         require(a.pieces.stream().anyMatch(c->c.required && c.request.length>0),"no production order");
         // Wait-state request is part of the plan too.
         p=new DistrictPlan(p.save()); a=p.districts.get(0);
