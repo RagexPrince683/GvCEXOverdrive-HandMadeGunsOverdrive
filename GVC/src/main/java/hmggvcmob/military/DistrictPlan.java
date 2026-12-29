@@ -20,10 +20,10 @@ import static hmggvcmob.military.SettlementDevelopment.Zone;
 
 /** The architecture plan records local topology and build decisions. Block geometry is reconstructed on demand. */
 final class DistrictPlan {
-    static final int VERSION = 6;
+    static final int VERSION = 9; // Versions 7 and 8 were used by the reference and package pilots.
     static final int WAITING = 0, READY = 1, OMITTED = 2;
     enum Use { STREET, LOCAL, WALK, SERVICE, SQUARE, GREEN, FIELD, YARD, RUNWAY, TAXIWAY, AIR_ACCESS,
-        HELIPAD, BERTH, QUAY, PIER, WALL, TERRACE, BUILDING }
+        HELIPAD, BERTH, QUAY, PIER, WALL, TERRACE, BUILDING, BED }
 
     final int x, z, turn, gradeLimit, exterior, furnishing, landscaping, personnel, vehicles;
     final long excludedFinishes;
@@ -126,7 +126,7 @@ final class DistrictPlan {
     }
 
     static final class Piece {
-        final Box box;
+        Box box;
         final Use use;
         final Family family;
         final int face, variant, size;
@@ -134,6 +134,39 @@ final class DistrictPlan {
         boolean omitted;
         int elevation;
         int gradeAxis = -1;
+        Box site, fitted;
+        String[] request = new String[0];
+        String assetId = "", pinned = "";
+        int revision;
+        transient SiteDesign selected;
+
+        SiteDesign asset() {
+            if (assetId.isEmpty()) return null;
+            if (selected == null) {
+                SiteDesign saved = SiteCatalog.instance().revisions.get(assetId + "@" + revision);
+                if (saved != null && saved.digest.equals(pinned)) selected = saved;
+            }
+            return selected;
+        }
+
+        void bind(SiteDesign design, Box actual) {
+            selected = design;
+            assetId = design.id;
+            revision = design.revision;
+            pinned = design.digest;
+            box = actual;
+        }
+
+        boolean supplies(String key) {
+            if (!assetId.isEmpty()) return asset() != null && asset().has(key);
+            return family != null && (key.equals(family.id()) || key.equals("housing") && family.residential()
+                    || key.equals("ground") && family.parking() || key.equals("naval") && family == Family.NAVAL_DOCK
+                    || key.equals("commerce") && family == Family.MARKET);
+        }
+
+        int[] location(DistrictPlan plan, SiteDesign.Socket socket) {
+            return point(plan, socket.at[0], elevation + socket.at[1], socket.at[2]);
+        }
 
         Piece(Use use, Box box, Family family, int face, int variant, int size, boolean required, boolean joined) {
             this.use = use; this.box = box; this.family = family; this.face = face; this.variant = variant;
@@ -165,6 +198,15 @@ final class DistrictPlan {
             NBTTagCompound row = new NBTTagCompound();
             row.setIntArray("Box", box.save());
             row.setString("Use", use.name());
+            if (request.length != 0) {
+                row.setString("Demand", String.join(",", request));
+                row.setIntArray("Envelope", site.save());
+            }
+            if (!assetId.isEmpty()) {
+                row.setString("Architecture", assetId);
+                row.setInteger("ArchitectureRevision", revision);
+                row.setString("ArchitectureDigest", pinned);
+            }
             if (family != null) row.setString("Family", family.name());
             row.setIntArray("Design", new int[]{face, variant, size, elevation});
             row.setBoolean("Required", required); row.setBoolean("Joined", joined); row.setBoolean("Omitted", omitted);
@@ -178,6 +220,17 @@ final class DistrictPlan {
                     row.hasKey("Family") ? Family.valueOf(row.getString("Family")) : null,
                     a[0], a[1], a[2], row.getBoolean("Required"), row.getBoolean("Joined"));
             p.elevation = a[3]; p.omitted = row.getBoolean("Omitted");
+            if (row.hasKey("Demand")) {
+                p.request = row.getString("Demand").split(",");
+                p.site = Box.load(row.getIntArray("Envelope"));
+            }
+            if (row.hasKey("Architecture")) {
+                p.assetId = row.getString("Architecture");
+                p.revision = row.getInteger("ArchitectureRevision");
+                p.pinned = row.getString("ArchitectureDigest");
+                if (p.assetId.isEmpty() || p.revision < 1 || !p.pinned.matches("[0-9a-f]{64}"))
+                    throw new IllegalArgumentException("incomplete architecture pin");
+            }
             if (row.hasKey("GradeAxis")) p.gradeAxis = Math.max(0, Math.min(1, row.getInteger("GradeAxis")));
             return p;
         }
@@ -202,7 +255,7 @@ final class DistrictPlan {
             this.box = box; this.district = district; this.parent = parent; this.links = links;
         }
         Piece core() {
-            for (Piece p : pieces) if (!p.omitted && p.family != null) return p;
+            for (Piece p : pieces) if (!p.omitted && (p.family != null || p.use == Use.BUILDING)) return p;
             return null;
         }
         boolean complete() { return status == READY && done.size() == chunks.size(); }
@@ -274,6 +327,12 @@ final class DistrictPlan {
         NBTTagList areas = row.getTagList("Districts", 10);
         for (int i = 0; i < areas.tagCount(); i++) {
             Area area = Area.load(areas.getCompoundTagAt(i));
+            for (Piece p : area.pieces) {
+                if (version >= VERSION && p.use == Use.BUILDING && p.family == null && p.request.length == 0)
+                    throw new IllegalArgumentException("unidentified district request");
+                if (version >= VERSION && area.status == READY && !p.omitted && p.request.length > 0 && p.assetId.isEmpty())
+                    throw new IllegalArgumentException("missing saved design identity");
+            }
             if (area.parent < -1 || area.parent >= i) throw new IllegalArgumentException("district connection");
             districts.add(area);
         }

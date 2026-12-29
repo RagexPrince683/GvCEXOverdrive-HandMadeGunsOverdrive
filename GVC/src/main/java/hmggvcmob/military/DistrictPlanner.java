@@ -170,6 +170,8 @@ final class DistrictPlanner {
         half = Math.min(half, city ? Math.min(38, extent / 6) : small ? 20 : Math.min(31, extent / 4));
         if (air || coast) half = Math.min(half, Math.max(18, extent / 6));
         if (large) half = Math.min(half, plan.grammar == Grammar.BASTION ? 26 : 23);
+        if (city && !coast) half = Math.max(half, Math.min(SiteCatalog.hubRadius(plan), extent / 6));
+        if (!small) half = Math.max(half,Math.min(extent/4,SiteCatalog.minimumRadius(plan,large || military)));
         int step = 2 * half;
         District core = city || !military && !small && !large ? District.CIVIC : small || large ? District.FORT : District.ADMIN;
         if (plan.requested == SALVAGE_YARD || plan.requested == LOGISTICS_DEPOT) core = District.FREIGHT;
@@ -250,6 +252,11 @@ final class DistrictPlanner {
         int extent = Math.min(SettlementDevelopment.networkExtent, city ? (plan.zone == Zone.HEARTLAND ? 1024 : 512)
                 : hamlet ? 96 : 256);
         District main = plan.requested == FARM_TOWN ? District.FARMS : District.CIVIC;
+        // Only the principal city address takes the full assembly. Annexes retain
+        // their normal budget, connection gate, and independent terrain survey.
+        int annexHalf=half;
+        half=Math.max(half,Math.min(SiteCatalog.minimumRadius(plan,false),extent/4));
+        if (city) half = Math.max(half, Math.min(SiteCatalog.hubRadius(plan), extent / 4));
         Area root = new Area(new Box(-half, -half, half * 2, half * 2), main, -1, 0);
         plan.districts.add(root);
         District homes = plan.grammar == Grammar.BOARD || plan.grammar == Grammar.SHADE || plan.grammar == Grammar.IMPERIAL
@@ -267,11 +274,24 @@ final class DistrictPlanner {
                 District.FARMS, District.WORKS, homes, District.MARKET, District.GARDENS}
                 : hamlet ? new District[]{District.GARDENS} : new District[]{District.GARDENS, District.MARKET,
                 plan.requested == FARM_TOWN ? District.FARMS : District.COMMON, District.ROWS};
+        District[] authored = SiteCatalog.expansion(plan,city,hamlet);
+        if (authored != null) {
+            program = authored;
+            // An industrial request must reserve its works in the first four addresses.
+            if (plan.requested == INDUSTRIAL_CITY) {
+                for (int i = 4; i < program.length; i++) if (program[i] == District.WORKS) {
+                    program[i] = program[3];
+                    program[3] = District.WORKS;
+                    break;
+                }
+            }
+            if (plan.requested == FARM_TOWN && !hamlet) program[2] = District.FARMS;
+        }
         int target = city ? Math.min(program.length, 4 + (MilitaryConfig.modularCityMax + MilitaryConfig.modularCityMin) / 5)
                 : program.length;
         int firstDirection = random.nextInt(4);
         for (int n = 0; n < target; n++) {
-            if (!annex(world, program[n], half, extent, firstDirection, city, n)) break;
+            if (!annex(world, program[n], annexHalf, extent, firstDirection, city, n)) break;
         }
         for (Area area : plan.districts) neighborhood(area, city, false);
     }
@@ -365,11 +385,11 @@ final class DistrictPlanner {
         boolean trench = plan.requested == TRENCH_POSITION || large && plan.grammar != Grammar.BASTION;
         if (small) {
             boolean checkpoint = plan.requested == ROAD_CHECKPOINT || plan.requested == BORDER_CHECKPOINT;
-            int half = checkpoint || trench ? 13 : 10;
+            int half = checkpoint || trench || SiteCatalog.founded(plan) ? 13 : 10;
             Area area = new Area(new Box(-half, -half, 2 * half, 2 * half), District.FORT, -1, checkpoint ? 5 : 0);
             plan.districts.add(area);
-            addSurface(area, checkpoint ? Use.LOCAL : Use.WALK, -2, checkpoint ? -half : -4, 5,
-                    checkpoint ? 2 * half : half + 4, checkpoint);
+            addSurface(area, checkpoint ? Use.LOCAL : Use.WALK, -2, checkpoint || SiteCatalog.founded(plan) ? -half : -4, 5,
+                    checkpoint || SiteCatalog.founded(plan) ? 2 * half : half + 4, checkpoint || SiteCatalog.founded(plan));
             Family duty;
             switch (plan.requested) {
                 case ROAD_CHECKPOINT: case BORDER_CHECKPOINT: duty = CHECKPOINT; break;
@@ -380,6 +400,11 @@ final class DistrictPlanner {
                 case BUNKER_POST: duty = BUNKER; break;
                 case TRENCH_POSITION: duty = TRENCH; break;
                 default: duty = GUARDHOUSE;
+            }
+            if (SiteCatalog.founded(plan)) {
+                assign(area,new Box(3,-half+1,half-3,2*half-2),3,duty,true);
+                if (checkpoint || trench) assign(area,new Box(-half+1,-half+1,half-3,2*half-2),1,GUARD_TOWER,false);
+                return;
             }
             Box position = checkpoint ? new Box(3, -7, 9, 13) : new Box(-9, -half + 1, 18, half - 1);
             assign(area, position, checkpoint ? 3 : 2, duty, true);
@@ -395,8 +420,13 @@ final class DistrictPlanner {
         }
         boolean camp = plan.requested == ENCAMPMENT || "insurgency".equals(plan.homeland);
         int half = camp ? 22 : large || plan.grammar == Grammar.BASTION ? 30 : Math.min(32, Math.max(24, definition.width / 2 + 10));
+        half=Math.max(half,SiteCatalog.minimumRadius(plan,true));
         Area area = new Area(new Box(-half, -half, 2 * half, 2 * half), trench ? District.FORT : District.ADMIN, -1, 5);
         plan.districts.add(area);
+        if (SiteCatalog.founded(plan)) {
+            neighborhood(area, false, true);
+            return;
+        }
         selectMilitaryFacilities(area, half, trench, camp);
     }
 
@@ -440,11 +470,17 @@ final class DistrictPlanner {
         boolean urban = city || a.district == District.MARKET || a.district == District.COURTS;
         boolean work = a.district == District.WORKS || a.district == District.MOTOR || a.district == District.FREIGHT;
         int halfRoad = work ? 5 : city ? 4 : 3;
-        int end = urban ? half - 4 : half - 2;
+        int radius = SiteCatalog.streetRadius(plan,a,city);
+        if (radius > 0) halfRoad = Math.min(radius, half - 10);
+        int end = radius > 0 ? half - 1 : urban ? half - 4 : half - 2;
+        int setback = halfRoad + 1;
+        int span = half - (radius > 0 ? (fortified ? 5 : 1) : urban ? 7 : 3) - setback;
+        span = Math.max(span,8);
+        int arms = radius > 0 ? SiteCatalog.armMask(plan,a,span) : 0;
         for (int d = 0; d < 4; d++) {
             boolean linked = (a.links & 1 << d) != 0;
             boolean exteriorAccess = a.parent == -1 && (d == 0 || d == 2);
-            if (linked || exteriorAccess || urban) {
+            if (linked || exteriorAccess || (radius>0 ? (arms & 1 << d)!=0 : urban)) {
                 int length = linked || exteriorAccess ? half : end;
                 int min = d == 0 || d == 3 ? -length : 0;
                 addSurface(a, d % 2 == 0 || work ? Use.STREET : Use.LOCAL, x + (d % 2 == 0 ? -halfRoad : min),
@@ -453,25 +489,35 @@ final class DistrictPlanner {
                         a.access != null ? d == a.accessSide : exteriorAccess && (d == 2 || plan.preview) || linked && (a.parent >= 0 || plan.preview || plan.coast()));
             }
         }
-        if (!urban && (a.links & 10) == 0) {
+        if (radius == 0 && !urban && (a.links & 10) == 0) {
             addSurface(a, Use.LOCAL, x - end, z - halfRoad, 2 * end + 1, 2 * halfRoad + 1, true);
         }
 
-        if (urban) {
+        if (urban && radius == 0) {
             int edge = half - 4;
             addSurface(a, Use.LOCAL, x - edge, z - edge - 1, edge * 2 + 1, 3, false);
             addSurface(a, Use.SERVICE, x - edge, z + edge - 1, edge * 2 + 1, 3, false);
             addSurface(a, Use.LOCAL, x - edge - 1, z - edge, 3, edge * 2 + 1, false);
             addSurface(a, Use.SERVICE, x + edge - 1, z - edge, 3, edge * 2 + 1, false);
         }
-        int setback = halfRoad + 1;
-        int span = half - (urban ? 7 : 3) - setback;
-        if (span < 8) span = 8;
         Box nw = new Box(x - setback - span, z - setback - span, span, span);
         Box ne = new Box(x + setback, z - setback - span, span, span);
         Box sw = new Box(x - setback - span, z + setback, span, span);
         Box se = new Box(x + setback, z + setback, span, span);
         boolean root = a.parent == -1;
+        if (SiteCatalog.planLots(plan, a, x, z, setback, span)) {
+            if (fortified && plan.defenses && (plan.grammar==Grammar.BASTION || plan.grammar==Grammar.IMPERIAL))
+                defensiveFront(a,x,z,half);
+            return;
+        }
+        if (SiteCatalog.founded(plan)) {
+            // A failed founding order must stay visible to terrain resolution.
+            Piece missing=new Piece(Use.BUILDING,nw,null,2,0,0,true,false);
+            missing.request=new String[]{"unavailable."+a.district.name().toLowerCase(java.util.Locale.ROOT)};
+            missing.site=nw;
+            a.pieces.add(missing);
+            return;
+        }
         switch (a.district) {
             case CIVIC:
                 assign(a, nw, 2, TOWN_HALL, root);
@@ -615,6 +661,12 @@ final class DistrictPlanner {
 
     private void assign(Area a, Box b, int face, Family f, boolean required) {
         if (!required && (profile.family(f) == 0 || random.nextInt(100) >= MilitaryConfig.modularDensity)) return;
+        String[] request = plan.version >= DistrictPlan.VERSION ? SiteCatalog.capabilities(plan,f) : null;
+        if (request != null) {
+            // Keep the surveyed frontage available until a compatible address is pinned.
+            building(a, f, b, face, 1, required, false);
+            return;
+        }
         int size = b.w >= 20 && b.d >= 20 && random.nextInt(100) < SettlementDevelopment.exceptions ? 2
                 : b.w >= 14 && b.d >= 14 ? 1 : 0;
         int[] dims = BuildingProgram.dimensions(f, size);
@@ -651,8 +703,16 @@ final class DistrictPlanner {
     }
 
     private void building(Area a, Family f, Box b, int face, int size, boolean required, boolean joined) {
-        a.pieces.add(new Piece(Use.BUILDING, b, f, face, MilitaryConfig.modularVariation ? random.nextInt(256) : 0,
-                size, required, joined));
+        Piece piece = new Piece(Use.BUILDING, b, f, face, MilitaryConfig.modularVariation ? random.nextInt(256) : 0,
+                size, required, joined);
+        if (plan.version >= DistrictPlan.VERSION) {
+            String[] needs = SiteCatalog.capabilities(plan,f);
+            if (needs != null) {
+                piece.request = needs.clone();
+                piece.site = b;
+            }
+        }
+        a.pieces.add(piece);
     }
 
     static void addSurface(Area a, Use use, int x, int z, int w, int d, boolean required) {

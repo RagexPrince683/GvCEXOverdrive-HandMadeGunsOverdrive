@@ -14,6 +14,7 @@ import net.minecraft.world.chunk.storage.AnvilChunkLoader;
 import net.minecraft.world.gen.ChunkProviderServer;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -210,7 +211,7 @@ final class DistrictConstruction {
         if (plan.change != 0 || plan.settlement != null && !plan.staffed) return true;
         for (Area a : plan.districts) if (a.status != OMITTED && !a.done.contains(key) && a.chunks.contains(key)) return true;
         if (plan.vehicles > 0) for (Area a : plan.districts) {
-            if (a.complete() && !a.vehicle && a.pieces.stream().anyMatch(p -> !p.omitted && p.family != null && p.family.parking())) return true;
+            if (a.complete() && !a.vehicle && a.pieces.stream().anyMatch(p -> !p.omitted && p.supplies("ground"))) return true;
         }
         return false;
     }
@@ -350,6 +351,7 @@ final class DistrictConstruction {
     }
 
     private int construct(World world, DistrictPlan plan, MilitarySites.Definition definition, int budget, int[] reloads) {
+        if (!SiteCatalog.available(plan)) return 0;
         int built = 0;
         for (Area area : plan.districts) {
             if (area.status != READY || area.complete()) continue;
@@ -412,6 +414,7 @@ final class DistrictConstruction {
     }
 
     private void finish(World world, DistrictPlan plan, MilitarySites.Definition definition, int[] reloads) {
+        if (!SiteCatalog.available(plan)) return;
         Area root = plan.districts.get(0);
         if (!root.complete()) return;
         if (plan.version >= 3 && plan.settlement == null) {
@@ -505,12 +508,12 @@ final class DistrictConstruction {
         boolean commerce = false, housing = false, pendingCommerce = false, pendingHousing = false;
         for (Area area : plan.districts) {
             if (area.status == OMITTED) continue;
-            boolean market = area.district == SettlementDevelopment.District.MARKET;
-            boolean homes = area.district == SettlementDevelopment.District.ROWS || area.district == SettlementDevelopment.District.COURTS;
+            boolean market = plan.version >= VERSION || area.district == SettlementDevelopment.District.MARKET;
+            boolean homes = plan.version >= VERSION || area.district == SettlementDevelopment.District.ROWS || area.district == SettlementDevelopment.District.COURTS;
             if (!market && !homes) continue;
             if (area.complete()) {
-                if (market) commerce |= area.pieces.stream().anyMatch(p -> !p.omitted && p.family == Family.MARKET);
-                if (homes) housing |= area.pieces.stream().anyMatch(p -> !p.omitted && p.family != null && p.family.residential());
+                if (market) commerce |= area.pieces.stream().anyMatch(p -> !p.omitted && p.supplies("commerce"));
+                if (homes) housing |= area.pieces.stream().anyMatch(p -> !p.omitted && p.supplies("housing"));
             } else {
                 pendingCommerce |= market;
                 pendingHousing |= homes;
@@ -562,16 +565,53 @@ final class DistrictConstruction {
             for (int n = 0; n < a.pieces.size(); n++) {
                 Piece p = a.pieces.get(n);
                 Family f = p.family;
-                if (f == null || !complete(plan, a, p)) continue;
+                if (!complete(plan, a, p)) continue;
+                SiteDesign design = p.asset();
+                if (design != null && design.schema == 2) {
+                    housing += design.housing;
+                    for (SiteDesign.Socket socket : design.sockets) {
+                        int[] at = p.location(plan, socket);
+                        switch (socket.kind) {
+                            case "shelter": residences.add(at); break;
+                            case "activity": activities.add(at); break;
+                            case "guard":
+                                if (post.initialDefensivePosts.size() < 32) post.initialDefensivePosts.add(at);
+                                break;
+                            case "ground": if (plan.vehicles > 0) post.modularParking = true; break;
+                            case "service":
+                                String key = "district_" + i + "_" + n + "_" + socket.role;
+                                for (SiteDesign.Socket first : design.sockets) if ("service".equals(first.kind)) {
+                                    if (first == socket && i == 0 && a.core() == p) key = "main";
+                                    break;
+                                }
+                                String role = SiteCatalog.instance().program.services.get(socket.role);
+                                if (role == null || post.trader(key) != null || post.traders().size() >= 8 || plan.homeland.isEmpty()
+                                        || MilitaryRelations.permanentlyHostile(plan.homeland)
+                                        || MilitaryRelations.permanentlyHostile(post.faction())) break;
+                                Occupation.TraderLocation location = new Occupation.TraderLocation(key, role);
+                                location.position(at);
+                                post.addTrader(location);
+                                break;
+                            default: break;
+                        }
+                    }
+                    continue;
+                }
+                if (f == null) continue;
                 int entryY = p.elevation + 1;
                 int[] entry = p.point(plan, p.width() / 2, entryY, 0);
                 int[] station = p.point(plan, p.width() / 2, entryY, 2);
+                if (design != null) for (SiteDesign.Socket socket : design.sockets) {
+                    if ("entry".equals(socket.kind)) entry = p.location(plan, socket);
+                    if ("npc".equals(socket.kind)) station = p.location(plan, socket);
+                    if ("trader".equals(socket.kind) && !f.service().isEmpty()) station = p.location(plan, socket);
+                }
                 if (f == Family.TRENCH || f == Family.COVERED_TRENCH) station[1]--;
                 if (f.parking() && plan.vehicles > 0) post.modularParking = true;
                 if (f.guard() && post.initialDefensivePosts.size() < 32) post.initialDefensivePosts.add(station);
                 if (f.residential()) {
                     residences.add(station);
-                    housing += DistrictBlocks.design(plan, a, p, null).housing();
+                    housing += design == null ? DistrictBlocks.design(plan, a, p, null).housing() : design.housing;
                 }
                 if (f == Family.PARK || f == Family.MARKET || f == Family.SQUARE || f.residential())
                     activities.add(p.use == Use.BUILDING ? entry : p.point(plan, p.width() / 2, entryY, 1));
@@ -605,7 +645,7 @@ final class DistrictConstruction {
         if (plan.vehicles == 0 || post.attacked) return;
         int slots = 0;
         for (Area area : plan.districts) for (Piece p : area.pieces) {
-            if (p.family == null || !p.family.parking() || !complete(plan, area, p)) continue;
+            if (!p.supplies("ground") || !complete(plan, area, p)) continue;
             if (++slots > plan.vehicles) return;
             if (area.vehicle) break;
             Box b = plan.world(p.box);
@@ -614,6 +654,10 @@ final class DistrictConstruction {
                 if (MilitarySites.loadedChunk(world, cx, cz) == null) loaded = false;
             if (!loaded) continue;
             int[] origin = p.point(plan, 0, p.elevation + 1, 0);
+            if (p.asset() != null) for (SiteDesign.Socket socket : p.asset().sockets) {
+                if ("ground".equals(socket.kind)) origin = p.point(plan, socket.at[0]-p.width()/2,
+                        p.elevation + socket.at[1], socket.at[2]-p.depth()/2);
+            }
             MilitaryVehicles.placeModular(world, post, new ModularBuildings.Placement(origin[0], origin[1], origin[2],
                     (p.face + plan.turn) & 3, p.width(), p.depth(), p.family, p.variant));
             area.vehicle = true;
@@ -628,7 +672,9 @@ final class DistrictConstruction {
             if (p.omitted) continue;
             Box b = plan.world(p.box);
             int y = Math.max(0, p.elevation - plan.gradeLimit - 4);
-            int height = p.use == Use.BUILDING ? DistrictBlocks.design(plan, a, p, null).height() : 8;
+            SiteDesign asset = p.asset();
+            int height = asset != null ? asset.height : p.use == Use.BUILDING ? DistrictBlocks.design(plan, a, p, null).height() : 8;
+            if (asset != null) y = Math.max(0, Math.min(y, p.elevation + asset.min_y));
             int top = Math.min(255, p.elevation + height);
             if (complete(plan, a, p)) {
                 bounds.add(new SettlementFootprint(b.x, y, b.z, b.endX() - 1, top, b.endZ() - 1));
@@ -654,7 +700,7 @@ final class DistrictConstruction {
         if (plan == null) return null;
         if (plan.archetype.id().equals(filter)) return true;
         for (Area a : plan.districts) for (Piece p : a.pieces)
-            if (p.family != null && p.family.id().equals(filter) && complete(plan, a, p)) return true;
+            if ((p.supplies(filter) || p.asset() != null && p.asset().typology.equals(filter) || (p.assetId.isEmpty() || plan.version < VERSION) && p.family != null && p.family.id().equals(filter)) && complete(plan, a, p)) return true;
         return false;
     }
 
@@ -663,8 +709,9 @@ final class DistrictConstruction {
         if (plan == null) return null;
         Set<String> result = new LinkedHashSet<>();
         for (Area a : plan.districts) for (Piece p : a.pieces) if (complete(plan, a, p)) {
-            if (p.family != null && p.family.parking()) result.add("ground");
-            if (p.family == Family.NAVAL_DOCK) result.add("naval");
+            if (p.supplies("ground")) result.add("ground");
+            if (p.asset() != null) result.addAll(Arrays.asList(p.asset().capabilities));
+            if (p.supplies("naval")) result.add("naval");
             if (p.use == Use.RUNWAY && a.complete()) result.add("aircraft");
             if (p.use == Use.HELIPAD && a.complete()) result.add("helicopter");
         }
@@ -707,7 +754,7 @@ final class DistrictConstruction {
             Box b = plan.world(a.box);
             lines.add(a.district.name().toLowerCase(Locale.ROOT) + " at " + b.midX() + ", " + b.midZ() + " | "
                     + b.w + " x " + b.d + " | " + a.done.size() + "/" + a.chunks.size() + " chunks, "
-                    + a.pieces.stream().filter(p -> p.family != null && !p.omitted).count() + " facilities | "
+                    + a.pieces.stream().filter(p -> (p.family != null || !p.assetId.isEmpty()) && !p.omitted).count() + " facilities | "
                     + (a.status == OMITTED ? a.reason : a.status == READY ? "grade " + a.level
                     + (a.reason.isEmpty() ? "" : ", " + a.reason) : "awaiting survey"));
         }

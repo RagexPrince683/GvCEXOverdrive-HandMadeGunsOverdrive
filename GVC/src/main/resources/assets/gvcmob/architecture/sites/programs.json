@@ -1,0 +1,195 @@
+{
+  "demands": {
+    "TOWN_HALL": [
+      "administration"
+    ],
+    "HEADQUARTERS": [
+      "administration",
+      "defense"
+    ],
+    "OFFICE_OF_RECRUITMENT": [
+      "recruitment"
+    ],
+    "HOUSE": [
+      "housing"
+    ],
+    "COTTAGE": [
+      "housing"
+    ],
+    "TOWNHOUSE": [
+      "housing"
+    ],
+    "MIXED_USE": [
+      "commerce",
+      "housing"
+    ],
+    "STORE": [
+      "commerce"
+    ],
+    "MARKET": [
+      "commerce"
+    ],
+    "BARRACKS": [
+      "defense",
+      "lodging"
+    ],
+    "FIELD_BARRACKS": [
+      "defense",
+      "lodging"
+    ],
+    "WORKSHOP": [
+      "manufacturing"
+    ],
+    "WAREHOUSE": [
+      "storage"
+    ]
+  },
+  "services": {
+    "administration": "quartermaster",
+    "commerce": "general",
+    "recruitment": "recruitment",
+    "weapons": "weapons"
+  },
+  "layouts": [
+    {
+      "homeland": "northline",
+      "district": "GARDENS",
+      "lots": [
+        {
+          "box": [
+            -14,
+            -16,
+            10,
+            11
+          ],
+          "face": 2,
+          "needs": [
+            "housing"
+          ],
+          "required": true
+        },
+        {
+          "box": [
+            5,
+            -15,
+            7,
+            10
+          ],
+          "face": 2,
+          "needs": [
+            "housing",
+            "commerce"
+          ],
+          "required": false,
+          "joined": true
+        },
+        {
+          "box": [
+            -13,
+            5,
+            9,
+            12
+          ],
+          "face": 0,
+          "needs": [
+            "recruitment",
+            "worship"
+          ],
+          "required": false
+        },
+        {
+          "box": [
+            5,
+            5,
+            9,
+            10
+          ],
+          "face": 0,
+          "needs": [
+            "public_space",
+            "footpath"
+          ],
+          "required": false
+        }
+      ]
+    },
+    {
+      "homeland": "*",
+      "district": "CIVIC",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "administration"
+          ],
+          "required": true
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "housing"
+          ],
+          "required": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "recruitment"
+          ],
+          "required": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "public_space",
+            "footpath"
+          ],
+          "required": false
+        }
+      ]
+    },
+    {
+      "homeland": "*",
+      "district": "MARKET",
+      "lots": [
+        {
+          "quadrant": "nw",
+          "face": 2,
+          "needs": [
+            "commerce"
+          ],
+          "required": true
+        },
+        {
+          "quadrant": "ne",
+          "face": 2,
+          "needs": [
+            "housing"
+          ],
+          "required": false
+        },
+        {
+          "quadrant": "sw",
+          "face": 0,
+          "needs": [
+            "commerce"
+          ],
+          "required": false
+        },
+        {
+          "quadrant": "se",
+          "face": 0,
+          "needs": [
+            "public_space",
+            "footpath"
+          ],
+          "required": false
+        }
+      ]
+    }
+  ]
+}

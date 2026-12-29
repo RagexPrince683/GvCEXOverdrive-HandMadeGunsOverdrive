@@ -7,8 +7,12 @@ Use the [procedural architecture standard and staged implementation plan](archit
 GVC Overdrive 1.6.0 generates new regional settlements as districts connected by streets and paths. A district can contain attached street fronts, apartment courts, institutions and public space, industrial bays, farmyards, military accommodation, or a waterfront or aviation facility. Districts share one settlement identity and occupation record.
 
 [Native parts, measured street sections and offline inspection](../../tools/architecture-preview/README.md)
-cover the version 6 district generator. New plans use a shared architectural finish catalog, recessed glazing,
+cover the version 6 district generator. Version 6 plans use a shared architectural finish catalog, recessed glazing,
 roof components and measured infill sections. Existing plan records keep their generation version.
+
+## District generation 9
+
+See the [site authoring and placement guide](architecture-sites.md) for current compiled parcels, the capability schedule, protected space and old saves. The procedural building descriptions below apply to retained programs and historical records. The catalog examples exercise the backend and are temporary content for new districts.
 
 ## Geography and settlement programs
 
@@ -64,3 +68,9 @@ Unfinished legacy plans use their recorded component library. Existing occupatio
 The ordinary paved runway reserves 27 × 104 blocks. The fixed-wing hangar opening provides 22 clear blocks across and nine high in the standard design. Those dimensions reflect the installed MCHeli J-11B bounding boxes. Ground bay dimensions and service-road widths account for the Stryker and HEMTT hull references. Actual movement depends on the vehicle and local terrain. Berths fit small boats first, with deeper water required for naval and industrial programs. Site deployment uses native vehicle collision checks.
 
 See the [generation settings and preview commands](military.md#generation-settings-and-diagnostics).
+
+## Entrance bays and neighboring openings
+
+Design the entrance with the room, threshold, upper axes, neighboring openings and public approach. Establish the role from the settlement's own references. A ceremonial approach can support a deep arch and a tall glazed head over paired leaves. A residential hall needs an address and a readable landing. Let a shop share its timber fascia with the display and keep the court entrance subordinate. Preserve deliberate irregularity.
+
+A two-block Minecraft leaf fixes the moving part. Choose the visible head height and depth from the complete bay. Budget jambs, the intervening wall, glass, window hood, sign, string course and canopy as a group. Move or reduce neighboring lights before the room plan is sealed when trim cannot return cleanly. Use a flush stop, thin leaf or half course where another full block would crowd the path. Check both the straight and turning approach with street equipment in place. Compare matched player-height frontal and oblique views with the entire elevation at mid-building height. Reject a merged surround even when both openings pass clearance. Apply the Structure Kit entrance standard and GVC adaptation chapter to offline exemplars before approval.

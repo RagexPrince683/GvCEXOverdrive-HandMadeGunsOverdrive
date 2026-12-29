@@ -88,7 +88,7 @@ final class BuildingProgram {
     }
     private final int w, d, mid, variant, turn, detail, furnishing;
     private final boolean attached, wet, cold, military, civic, commerce, bay, dwelling;
-    private final Form form;
+    private Form form;
     private final Roof roof;
     private final int floors, stride;
     private final int frontLeft, frontRight;
@@ -163,6 +163,25 @@ final class BuildingProgram {
         }
         stair = culture == Grammar.BASTION ? Blocks.nether_brick_stairs : dwelling ? shade : Blocks.stone_brick_stairs;
     }
+
+    // Only new plans may change geometry. Earlier saves must finish their original slices.
+    void reserveProgram() {
+        if (street != null || !designed() || bay) return;
+        if (!dwelling && family != BARRACKS && family != FIELD_BARRACKS) return;
+        for (int floor = 0; floor < floors; floor++) {
+            if (!planLevel(floor).rooms.isEmpty()) continue;
+            // A five-cell wing cannot carry both a two-cell hall and a dormitory.
+            // First free the side lanes, then try a simpler connected mass.
+            reducedHall = true;
+            if (planLevel(floor).rooms.isEmpty()) form = Form.BAR;
+        }
+        for (int floor = 0; floor < floors; floor++) {
+            if (planLevel(floor).rooms.isEmpty())
+                throw new IllegalArgumentException("empty occupied floor " + family + " " + w + "x" + d);
+        }
+    }
+
+    private boolean reducedHall;
 
     private boolean designed() {
         return tradition != Tradition.LEGACY && !family.name().endsWith("_TENT") && family != GREENHOUSE
@@ -380,7 +399,7 @@ final class BuildingProgram {
             if (!openFloor(x, z, n)) continue;
             boolean spine = Math.abs(x - mid) <= 1;
             boolean lobby = z == 1 || z == 6 && floors > 1;
-            boolean wings = form == Form.U || form == Form.H || form == Form.COURT;
+            boolean wings = !reducedHall && (form == Form.U || form == Form.H || form == Form.COURT);
             boolean sideHall = wings && (x == lane || x == lane - 1 || x == w - lane - 1 || x == w - lane);
             boolean crossHall = wings && (z == 2 || z == 3
                     || form == Form.H && (z == d / 2 || z == d / 2 + 1)

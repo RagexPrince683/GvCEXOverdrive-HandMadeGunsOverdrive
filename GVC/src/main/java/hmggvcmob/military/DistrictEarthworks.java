@@ -29,7 +29,7 @@ final class DistrictEarthworks {
             case STREET: case LOCAL: case SERVICE: case WALK:
                 return Math.min(width, 4);
             case BUILDING:
-                return Math.min(width, p.family.aircraft() ? width : 5);
+                return !p.assetId.isEmpty() ? 0 : Math.min(width, p.family.aircraft() ? width : 5);
             case FIELD: case GREEN:
                 return Math.min(width, 3);
             default:
@@ -54,7 +54,7 @@ final class DistrictEarthworks {
         Piece reference = null;
         int nearest = Integer.MAX_VALUE, edgeX = 0, edgeZ = 0, extent = 0;
         for (Piece p : nearby) {
-            if (p.box.contains(u, v)) return;
+            if (p.box.contains(u, v) || !p.assetId.isEmpty() && p.site != null && p.site.contains(u, v)) return;
             int radius = radius(plan, p);
             if (radius == 0) continue;
             int x = Math.max(p.box.x, Math.min(p.box.endX() - 1, u));

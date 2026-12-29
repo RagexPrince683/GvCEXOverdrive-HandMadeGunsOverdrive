@@ -16,6 +16,7 @@ parser.add_argument('--bounds',nargs=6,type=int,metavar=('X0','Y0','Z0','X1','Y1
 parser.add_argument('--ground',type=int,default=0)
 parser.add_argument('--components',type=Path,help='Generate all component inspection sheets')
 parser.add_argument('--match',default='*')
+parser.add_argument('--changed',action='store_true',help='Only render new or modified captures with the same assets and cameras')
 parser.add_argument('--views',nargs='+',default=['oblique'])
 args=parser.parse_args()
 sys.path.insert(0,str(args.kit.resolve()))
@@ -61,6 +62,11 @@ with tempfile.TemporaryDirectory() as cache:
         name=record['id']
         if not Path(name).match(args.match):
             continue
+        if args.changed and args.views != ['all'] and not args.world and all(
+                (root/(name+'-'+view+'.jpg')).is_file() and
+                (root/(name+'-'+view+'.jpg')).stat().st_mtime_ns >= (root/(name+'.json')).stat().st_mtime_ns
+                for view in args.views):
+            continue
         if args.world:
             scene=world_scene
         else:
@@ -75,6 +81,14 @@ with tempfile.TemporaryDirectory() as cache:
                  'roof':((x,h+r,z-.1),(x,0,z)),'approach':((x,2.62,-7),(x,3,0)),
                  'interior':((x,2.62,1.5),(x,2.62,d-2)),
                  'detail':((1,3,-4),(3,3,0)),'cut':((x,1.4*r,z-.1),(x,0,z))}
+        if not args.world and 'viewpoint' in row:
+            u,y,v=row['viewpoint']
+            eye=(u+.5,y+1.62,v+.45)
+            cameras['interior']=(eye,(eye[0]+.55,eye[1]-.38,v+4))
+        if not args.world and '.district-' in name:
+            cameras['approach']=((x+.5,2.62,z+.5),(x-8,3,z-6))
+        if not args.world:
+            cameras.update(row.get('cameras', {}))
         if args.world:
             ox,_,oz=scene.origin
             def shift(point):
@@ -85,9 +99,13 @@ with tempfile.TemporaryDirectory() as cache:
         if pack.unmapped:
             report[name].extend(dict(state=k,count=v,reason='unmapped legacy material') for k,v in pack.unmapped.items())
             pack.unmapped.clear()
-        for key in args.views:
+        for key in (cameras if args.views == ['all'] else args.views):
             eye,aim=cameras[key]
-            cam=Camera.aim(eye,aim,resolution=(480,360),fov=55,clip_y=(args.ground+3 if args.world else 3) if key=='cut' else None)
+            plane = args.ground+3 if args.world else row.get('cuts', {}).get(key, 3)
+            cut = key == 'cut' or (not args.world and key in row.get('cuts', {}))
+            fov = 55 if args.world else row.get('fov', {}).get(key, 55)
+            size = (480,360) if args.world else tuple(row.get('resolution', (480,360)))
+            cam=Camera.aim(eye,aim,resolution=size,fov=fov,clip_y=plane if cut else None)
             gpu.image(view,cam).save(root/(name+'-'+key+'.jpg'),quality=93)
         view.close()
     diagnostics=root/'diagnostics.json'

@@ -94,11 +94,31 @@ final class DistrictTerrain {
             return;
         }
 
+        List<Piece> approaches = new ArrayList<>();
         for (Piece piece : area.pieces) {
             if (piece.omitted || piece.use == Use.PIER || piece.use == Use.QUAY || piece.use == Use.BERTH) continue;
+            if (piece.use == Use.BED) {
+                piece.elevation = bedGrade(plan,piece,world.getActualHeight());
+                piece.omitted = piece.elevation == 0;
+                continue;
+            }
+            if (piece.request.length > 0) {
+                if (!SiteCatalog.fit(plan, area, piece, world.getActualHeight())) {
+                    area.reason = "No architecture for " + String.join("+", piece.request) + " on " + piece.site.w + "x" + piece.site.d;
+                    if (piece.required) { omit(area, area.reason); return; }
+                    piece.omitted = true;
+                    continue;
+                }
+                piece.bind(piece.selected, piece.fitted);
+                piece.elevation = DistrictPlanner.streetLevel(plan, area,
+                        piece.u(piece.selected.entry[0], 0), piece.v(piece.selected.entry[0], 0));
+                SiteCatalog.connect(plan, area, piece, approaches);
+                continue;
+            }
             piece.elevation = level(plan, area, piece, piece.box.midX(), piece.box.midZ());
             if (!piece.required && !fits(plan, area, piece)) piece.omitted = true;
         }
+        area.pieces.addAll(approaches);
         if (area.core() == null && area.pieces.stream().noneMatch(p -> !p.omitted
                 && (plan.version < 5 ? p.use == Use.STREET : index == plan.special))) {
             omit(area, "no usable parcels or streets");
@@ -159,6 +179,7 @@ final class DistrictTerrain {
 
     private static Piece compactBuilding(DistrictPlan plan, Area area, Piece original) {
         Box b = original.box;
+        if (original.request.length != 0) return null;
         if (original.family.guard() || original.width() < 10 || original.depth() < 10) return null;
         // Keep the facade on its surveyed frontage. Shorten the building from the back.
         for (int inset = 2; inset <= 6; inset += 2) {
@@ -276,7 +297,7 @@ final class DistrictTerrain {
 
     private static boolean adaptCivicCore(DistrictPlan plan, Area area) {
         Piece hall = area.core();
-        if (hall == null || hall.family != TOWN_HALL || hall.face % 2 != 0) return false;
+        if (hall == null || hall.request.length != 0 || hall.family != TOWN_HALL || hall.face % 2 != 0) return false;
         // Keep the public address when fitting a smaller program onto its surveyed terrace.
         for (int width : new int[]{15, 13, 11}) {
             int w = Math.min(width, hall.box.w), d = Math.min(width, hall.box.d);
@@ -344,7 +365,55 @@ final class DistrictTerrain {
         return values[count / 2];
     }
 
+
+    /**
+     * Layouts reserve an agricultural margin. Subdivide in plan coordinates before any
+     * chunk is written. The last band absorbs a short remainder; all plots retain a dry rim.
+     * The crop code lives in Piece.variant so a schedule change cannot replant a saved farm.
+     */
+    static void beds(Area area, Box parcel, int across, int along, int crop) {
+        for (int v = parcel.z; v < parcel.endZ();) {
+            int depth = module(parcel.endZ()-v, along);
+            for (int u = parcel.x; u < parcel.endX();) {
+                int width = module(parcel.endX()-u, across);
+                Box b = new Box(u, v, width, depth);
+                area.pieces.add(new Piece(Use.BED, b, null, 0, crop, 0, false, false));
+                u += width;
+            }
+            v += depth;
+        }
+    }
+
+    private static int module(int available, int target) {
+        if (available <= target) return available;
+        // Spread a small tail over the final two plots. Never exceed nine across;
+        // a single center source hydrates the interior within four in each axis.
+        if (available-target < 5) return available <= 9 ? available : available/2;
+        return target;
+    }
+
+    static int bedGrade(DistrictPlan plan, Piece bed, int top) {
+        Box plot = bed.box;
+        int low=255, high=0, total=0;
+        for (int z=plot.z; z<plot.endZ(); z++) {
+            for (int x=plot.x; x<plot.endX(); x++) {
+                int sample=plan.terrain(x,z);
+                if (sample==0 || water(sample)>0) return 0;
+                int y=ground(sample);
+                low=Math.min(low,y);
+                high=Math.max(high,y);
+                total+=y;
+            }
+        }
+        int budget=Math.min(3,Math.max(0,plan.gradeLimit));
+        int base=Math.max(2,high-budget);
+        int cap=Math.min(top-4,low+budget);
+        if (base>cap) return 0;
+        return Math.max(base,Math.min(cap,Math.round((float)total/(plot.w*plot.d))));
+    }
+
     private static boolean fits(DistrictPlan plan, Area a, Piece p) {
+        if (p.request.length > 0) return SiteCatalog.fit(plan, a, p, 256);
         if (p.use == Use.PIER || p.use == Use.QUAY || p.use == Use.BERTH) return true;
         int budget = plan.gradeLimit;
         boolean lane = road(p.use);
@@ -353,7 +422,7 @@ final class DistrictTerrain {
         boolean soil = p.use == Use.FIELD || p.use == Use.GREEN;
         int maxWater = lane ? 2 : pavement || soil ? 0 : 1;
         if (lane) budget += 3;
-        if (p.use == Use.WALL || p.use == Use.TERRACE || p.use == Use.BUILDING && p.family.guard()) budget += 3;
+        if (p.use == Use.WALL || p.use == Use.TERRACE || p.use == Use.BUILDING && p.family != null && p.family.guard()) budget += 3;
         if (plan.earthworkWidth > 0) {
             if (air) {
                 budget = Math.max(budget, plan.earthworkLimit);
@@ -413,6 +482,7 @@ final class DistrictTerrain {
             return DistrictPlanner.streetLevel(plan, a, grade.box.midX(), z);
         }
         if (p.use == Use.BUILDING) {
+            if (!p.assetId.isEmpty()) return p.elevation;
             int v = p.family == TRENCH || p.family == COVERED_TRENCH ? 1 : 0;
             return DistrictPlanner.streetLevel(plan, a, p.u(p.width() / 2, v), p.v(p.width() / 2, v));
         }

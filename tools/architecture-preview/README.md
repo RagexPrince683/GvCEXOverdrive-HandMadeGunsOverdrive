@@ -1,5 +1,17 @@
 # Native construction and offline inspection
 
+## District site compiler and offline tests
+
+See the [schema 2 authoring guide](../../docs/gvc/architecture-sites.md). The source fixtures are in site_examples.py. Run offline_sites.py after compiling GVC to exercise the district class files, generate Catalog.md, and record placements.tsv. The test harness runs outside the game process and its bindings stay in a temporary directory.
+
+## Settlement review
+
+Keep unapproved packages in a dedicated directory outside the mod and the game configuration. Run `offline_sites.py KIT PACKAGE_DIRECTORY OUTPUT --reviews ID@REVISION ...` with the kit interpreter. Supply the exact identities without file extensions. This mode binds each requested design directly. The placement rows cover four turns, required air, reversed chunk order, plan reload, digest mismatch and facility application. District selection and grading require separate evidence.
+
+Pass `--views all` to inspect_parcels.py to render the built-in and custom cameras for each parcel. A capture can specify `resolution` as [width,height], `cameras` as a mapping of names to [eyeXYZ,aimXYZ], `fov` as a mapping of names to degrees and `cuts` as a mapping of names to clipping heights. Use scene coordinates including the parcel origin's Y offset of -1. Place street cameras 1.62 above the walkable surface.
+
+The withdrawn library and its package compiler are in the external comparison archive. Keep the review studies and reference volumes separate from the game resources. The offline catalog distinguishes schema 2 pins by address, revision and turn.
+
 ## Building by hand
 
 The architecture creative tab contains GVCO stock blocks, shaped components and existing furniture. Placing a part faces its finished side toward you. Sneak on a side face to align static trim to that face. Right-click a door, roller, gate or trapdoor to open or close it. Stack the same closed door or roller vertically with matching metadata for a linked column. Breaking a part retains its finish.
@@ -19,6 +31,12 @@ In Military.SettlementGeneration, nativeArchitecture controls the use of compone
 The district designer passes family, local extent, total turn, stored variant, attachment, homeland, grammar, climate and detail to BuildingProgram. The Fabric surface writes inside the district clip. Setting a render flag in a separate authoring tool cannot install a building in the planner. Versions 1-5 select legacy geometry. Only new plans use version 6.
 
 Street sections are measured inputs to attached houses, shops, cafes and mixed-use buildings, plus selected Northline and Meridian lots. The generator uses the street-facing wall, threshold, sill, opening spans and floor pitch. The RefKit frontage range and eave projection are applied within the same lot. The source hashes let authors compare archived revisions. A copy of the geometry is unnecessary on the game server. The 254-entry source catalog, images and world saves remain authoring inputs. The in-game compiler consumes a small profile and section library.
+
+## Settlement schedules under review
+
+After compiling GVC, run `offline_sites.py KIT EMPTY_DIRECTORY OUTPUT --production --candidate RESOURCE_ROOT` with the kit interpreter. RESOURCE_ROOT contains the staged assets directory, including architecture/sites/programs.json, manifest.txt and the referenced packages under the mod domain. Use a separate empty directory for external packages. The temporary Java harness reads the staged resource tree ahead of bundled resources. This exercises district orders, field grading and rotated writes without installing a schedule. Omit --candidate for the bundled production catalog once it has active schedules. Use --reviews for individual unscheduled sites.
+
+The individual review run also calls the production site cost calculation for schema 2 review sites with frontage as their only requirement, zero foundation datum and at least two blocks of cut and relief. Each district turn gets a clear street, a survey rising two blocks across the parcel, then one submerged cell immediately outside the entry. The rise must fit and the water must veto placement. The pinned write comparison uses a separate survey. This check exercises fitting after parcel selection, independent of settlement frequencies.
 
 ## Reproduction
 

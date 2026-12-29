@@ -25,6 +25,7 @@ final class DistrictBlocks {
     }
 
     void build() {
+        if (!SiteCatalog.available(plan)) throw new IllegalStateException("missing pinned design");
         DistrictEarthworks.build(plan, area, clip, this);
         for (Piece p : area.pieces) if (!p.omitted && p.box.intersects(clip) && p.use != Use.BUILDING) surface(p);
         for (Piece p : area.pieces) if (!p.omitted && p.box.intersects(clip) && p.use == Use.BUILDING) building(p);
@@ -40,7 +41,7 @@ final class DistrictBlocks {
         Box buildingClip = new Box(Math.min(MilitarySiteLayout.rotateX(u, v, inverse), MilitarySiteLayout.rotateX(uEnd, vEnd, inverse)),
                 Math.min(MilitarySiteLayout.rotateZ(u, v, inverse), MilitarySiteLayout.rotateZ(uEnd, vEnd, inverse)), 16, 16);
         boolean objective = area.parent == -1 && area.core() == p;
-        design(plan, area, p, new BuildingProgram.Fabric() {
+        BuildingProgram.Fabric writer = new BuildingProgram.Fabric() {
             @Override public void put(int x, int y, int z, Block block, int meta) {
                 set(p.u(x, z), p.elevation + y, p.v(x, z), block, meta);
             }
@@ -60,19 +61,27 @@ final class DistrictBlocks {
                 if (storage instanceof IInventory) stock.fill((IInventory) storage, role, objective,
                         MilitarySites.random(world, wx, wz, 0x35F53934ACAA132FL));
             }
-        }).build(buildingClip, objective);
+        };
+        if (p.assetId.isEmpty()) {
+            // Unmigrated specialties and frozen old parcels retain their original contract.
+            design(plan, area, p, writer).build(buildingClip, objective);
+        }
+        else SiteBlocks.place(plan, p, buildingClip, writer);
     }
 
     static BuildingProgram design(DistrictPlan plan, Area area, Piece p, BuildingProgram.Fabric sink) {
-        return new BuildingProgram(p.family, p.width(), p.depth(), (plan.turn + p.face) & 3, p.variant, p.joined,
+        BuildingProgram result = new BuildingProgram(p.family, p.width(), p.depth(), (plan.turn + p.face) & 3, p.variant, p.joined,
                 plan.grammar, area.climate.isEmpty() ? plan.climate : area.climate, plan.exterior, plan.furnishing, sink,
-                plan.version >= 6 ? plan.homeland : null, plan.x * 31 + plan.z + area.box.x * 17 + area.box.z, plan.excludedFinishes);
+                plan.version == 6 || plan.version >= DistrictPlan.VERSION ? plan.homeland : null, plan.x * 31 + plan.z + area.box.x * 17 + area.box.z, plan.excludedFinishes);
+        if (plan.version >= DistrictPlan.VERSION) result.reserveProgram();
+        return result;
     }
 
     private void surface(Piece p) {
         Box b = p.box;
         for (int v = Math.max(b.z, clip.z); v < Math.min(b.endZ(), clip.endZ()); v++) {
             for (int u = Math.max(b.x, clip.x); u < Math.min(b.endX(), clip.endX()); u++) {
+                if (plan.version >= VERSION && SiteCatalog.reserved(area, u, v)) continue;
                 int y = DistrictTerrain.surfaceLevel(plan, area, p, u, v);
                 boolean roadAlongX = plan.version >= 4 && DistrictTerrain.road(p.use) ? p.roadAlongX() : b.w >= b.d;
                 int offset = roadAlongX ? v - b.z : u - b.x;
@@ -90,7 +99,7 @@ final class DistrictBlocks {
                     case QUAY: case PIER:
                         waterfront(p, u, y, v);
                         break;
-                    case FIELD: case GREEN:
+                    case BED: case FIELD: case GREEN:
                         landscape(p, u, y, v);
                         break;
                     case SQUARE:
@@ -232,6 +241,28 @@ final class DistrictBlocks {
     private void landscape(Piece p, int u, int y, int v) {
         Box b = p.box;
         if (plan.version >= 5 && p.use == Use.GREEN && water(plan.terrain(u, v)) > 0) return;
+
+        if (p.use == Use.BED) {
+            // An enclosed source never depends on an adjacent bed or its chunk order.
+            boolean rim = u == b.x || v == b.z || u == b.endX()-1 || v == b.endZ()-1;
+            if (rim) {
+                grade(u, v, y, 2, p.variant==3 ? Blocks.sandstone : Blocks.cobblestone, 0, false);
+            } else if (p.variant == 4) {
+                grade(u, v, y, 2, Blocks.soul_sand, 0, false);
+                set(u, y+1, v, Blocks.nether_wart, Math.floorMod(u+v, 4));
+            } else if (p.variant == 5) {
+                grade(u, v, y, 2, Blocks.grass, 0, false);
+            } else if (u == b.midX() && v == b.midZ()) {
+                grade(u, v, y, 3, Blocks.water, 0, false);
+                set(u, y-1, v, Blocks.cobblestone, 0);
+            } else {
+                grade(u, v, y, 3, Blocks.farmland, 7, false);
+                Block plant = p.variant==1 ? Blocks.carrots : p.variant==2 ? Blocks.potatoes
+                        : p.variant==3 && (u+v)%3==0 ? Blocks.carrots : Blocks.wheat;
+                set(u, y+1, v, plant, 4 + Math.floorMod(u+v, 4));
+            }
+            return;
+        }
         if (p.use == Use.FIELD) {
             boolean edge = u <= b.x + 1 || v <= b.z + 1 || u >= b.endX() - 2 || v >= b.endZ() - 2;
             int x = u - b.x;

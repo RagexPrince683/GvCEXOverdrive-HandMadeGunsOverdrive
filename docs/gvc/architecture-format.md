@@ -1,4 +1,6 @@
-# Architecture v1
+# Architecture v1 (archived pilot)
+
+For production authoring use [schema 2](architecture-sites.md). The automatic family selection and preview descriptions here document the archived pilot. The current loader only resolves v1 by saved identity.
 
 StructureKit authoring and RefKit inspection exchange an immutable gzip-compressed UTF-8 JSON document. GVCO uses the same file for Forge 1.7.10 material resolution, terrain fitting, and placement. Name each file `<id>@<revision>.gvca.json.gz`. An ID contains lowercase ASCII letters, numbers, periods, hyphens or underscores. Change the positive integer revision whenever you change a published document.
 
