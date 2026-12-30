@@ -195,8 +195,8 @@ final class HMGVboMeshGroup {
                 HMGTextureCoordinate tex = face.HMGTextureCoordinates[i];
                 float offsetU = tex.u > averageU ? -0.0005F : 0.0005F;
                 float offsetV = tex.v > averageV ? -0.0005F : 0.0005F;
-                u = tex.u + offsetU;
-                v = tex.v + offsetV;
+                u = face.authoredMesh ? tex.u : tex.u + offsetU;
+                v = face.authoredMesh ? tex.v : tex.v + offsetV;
             }
 
             data.put(vertex.x).put(vertex.y).put(vertex.z);

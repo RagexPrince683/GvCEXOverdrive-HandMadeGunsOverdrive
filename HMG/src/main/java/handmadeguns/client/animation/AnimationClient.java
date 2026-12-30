@@ -262,7 +262,8 @@ public final class AnimationClient {
         boolean tacz = imported != null && imported.isTaCZPresentation();
         if (tacz) entry.controller.useTaCZConstraints(imported.animationKey("constraint", entry.definition.partNames),
                 imported.project.bedrock);
-        AnimationPose legacy = LegacyMotionAdapter.sample(renderer.partslist, entry.definition.partNames, states, legacyTime);
+        AnimationPose legacy = imported != null && imported.ownsViewModel()
+                ? AnimationPose.EMPTY : LegacyMotionAdapter.sample(renderer.partslist, entry.definition.partNames, states, legacyTime);
         if(handmadeguns.client.render.HMGInventoryIconManager.isCapturing()) {
             // Sample directly: no fade-in, world clock, action playback or event dispatch.
             java.util.Map<String, AnimationPose.Transform> parts =

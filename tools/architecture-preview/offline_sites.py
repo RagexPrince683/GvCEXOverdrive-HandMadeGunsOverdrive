@@ -215,11 +215,25 @@ if __name__=='__main__':
     parser.add_argument('out',type=Path)
     parser.add_argument('--reviews',nargs='+',default=[],metavar='ID@REVISION',
                         help='Only check these external revisions against the compiled site writer')
+    parser.add_argument('--archive',action='store_true',help='Verify a withdrawn release, including save pin replay')
+    parser.add_argument('--scene',metavar='ID@REVISION',help='Resolve and export an archived or staged civic address offline')
     parser.add_argument('--production',action='store_true',
                         help='Use the bundled catalog and check settlement schedules and production revisions')
     parser.add_argument('--candidate',type=Path,
                         help='Stage a complete resources root for offline schedule checks only')
+    # Scene selection is confined to the harness. It cannot publish an address.
     args=parser.parse_args()
+    if args.scene or args.archive:
+        if args.candidate or args.production or args.reviews or args.archive and args.scene:
+            parser.error("Use one distinct catalog mode")
+        args.out.mkdir(parents=True,exist_ok=True)
+        args.out=args.out.resolve()
+        args.pilot=args.pilot.resolve()
+        args.pilot.mkdir(parents=True,exist_ok=True)
+        args.reviews=["--scene",args.scene] if args.scene else ["--archive"]
+        with tempfile.TemporaryDirectory() as work:
+            java(args,Path(work))
+        sys.exit(0)
     if args.candidate:
         staged=args.candidate/'assets'/ASSETS.parent.name/'architecture'/'sites'
         if not args.production or not all((staged/name).is_file() for name in ('manifest.txt','programs.json')):

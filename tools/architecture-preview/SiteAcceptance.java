@@ -215,6 +215,18 @@ public final class SiteAcceptance {
             Arrays.fill(samples,p.datum);
             p.survey.put(k,samples);
         }
+        String scene=System.getProperty("gvco.review.scenes");
+        if (scene!=null) {
+            try (Scanner levels=new Scanner(new File(scene,"relief.tsv"),"UTF-8")) {
+                for (int v=a.box.z;v<a.box.endZ();v++) for (int u=a.box.x;u<a.box.endX();u++) {
+                    int x=p.wx(u,v),z=p.wz(u,v);
+                    int height=levels.nextInt();
+                    require(height>=10 && height<=200,"unsafe terrain fixture");
+                    p.survey.get(key(x>>4,z>>4))[(z&15)*16+(x&15)]=height;
+                }
+                require(!levels.hasNext(),"terrain fixture oversize");
+            }
+        }
         Constructor<?> maker=DistrictPlanner.class.getDeclaredConstructors()[0];
         for (Constructor<?> c:DistrictPlanner.class.getDeclaredConstructors()) if (c.getParameterCount()==3) maker=c;
         maker.setAccessible(true);
@@ -244,6 +256,7 @@ public final class SiteAcceptance {
             }
         }
         if (a.district==District.GARDENS) require(a.core().supplies("housing"),"residential allocation");
+        if (System.getProperty("gvco.review.scenes")!=null) capture(p,a,survey);
         int resolved=0;
         for (Piece q:a.pieces) if (q.request.length>0) {
             require(q.asset()==catalogue().active.get(q.assetId),"inactive address "+q.assetId);
@@ -254,7 +267,8 @@ public final class SiteAcceptance {
                     +q.box.x+"\t"+q.box.z+"\t"+q.face+"\t"+q.elevation);
             resolved++;
         }
-        require(resolved==schedule.lots.length,schedule.homeland+" "+schedule.district+" incomplete allocation");
+        if (System.getProperty("gvco.review.scenes")==null)
+            require(resolved==schedule.lots.length,schedule.homeland+" "+schedule.district+" incomplete allocation");
         Piece core=a.core();
         Piece unknown=new Piece(Use.BUILDING,core.site,null,core.face,0,0,true,false);
         unknown.site=core.site;
@@ -357,8 +371,52 @@ public final class SiteAcceptance {
         System.out.println("Rotated fields: 5 surveyed terraces, 1 flooded corner left intact");
     }
 
+    /** Context is a complete resolved district. Capture the final writes in plan-local axes.
+     * Turn zero avoids applying registry metadata twice in a local camera. */
+    static void capture(DistrictPlan p,Area a,PrintWriter survey) throws Exception {
+        File out=new File(System.getProperty("gvco.review.scenes"));
+        World full=sliced(p,new Piece(Use.YARD,a.box,null,0,0,0,true,false),true);
+        try (PrintWriter stream=new PrintWriter(new File(out,"context.tsv"),"UTF-8")) {
+            stream.println(a.box.x+" "+a.box.z+" "+a.box.w+" "+a.box.d+" "+a.level);
+            for (int v=a.box.z;v<a.box.endZ();v++) for (int u=a.box.x;u<a.box.endX();u++)
+                stream.println(u+" "+v+" "+ground(p.terrain(u,v)));
+            for (Map.Entry<String,String> row:full.cells.entrySet()) {
+                String[] xyz=row.getKey().split(",");
+                int wx=Integer.parseInt(xyz[0]), wz=Integer.parseInt(xyz[2]);
+                stream.println(p.u(wx,wz)+" "+xyz[1]+" "+p.v(wx,wz)+" "+row.getValue());
+            }
+        }
+        try (PrintWriter lots=new PrintWriter(new File(out,"neighbors.tsv"),"UTF-8")) {
+            for (Piece lot:a.pieces) if (!lot.omitted && !lot.assetId.isEmpty())
+                lots.println(lot.assetId+"@"+lot.revision+" "+lot.pinned+" "+lot.box.x+" "+lot.box.z+" "
+                        +lot.face+" "+lot.elevation);
+        }
+    }
+
+    /** Test-process-only address, isolated from normal release selection and personal saves. */
+    static void context(SiteCatalog catalog,File out,String address) throws Exception {
+        SiteDesign candidate=catalog.revisions.get(address);
+        require(candidate!=null,"unregistered review address "+address);
+        String home=candidate.site.homelands[0];
+        for (SiteDesign a:catalog.revisions.values()) if (a.schema==2 && a.id.startsWith(home+".")) {
+            SiteDesign older=catalog.active.get(a.id);
+            if (older==null || older.revision<a.revision) catalog.active.put(a.id,a);
+        }
+        catalog.active.put(candidate.id,candidate);
+        SiteCatalog.Layout order=Arrays.stream(catalog.program.layouts)
+                .filter(x->x.homeland.equals(home) && x.district.equals("ADMIN"))
+                .findFirst().get();
+        System.setProperty("gvco.review.scenes",out.getAbsolutePath());
+        try (PrintWriter survey=new PrintWriter(new File(out,"allocation.tsv"),"UTF-8")) {
+            neighborhood(0,order,survey);
+        }
+        require(new String(java.nio.file.Files.readAllBytes(new File(out,"neighbors.tsv").toPath()),
+                StandardCharsets.UTF_8).contains(address+" "+candidate.digest+" "),"review identity did not place");
+    }
+
     private static void production(SiteCatalog catalog,File output) throws Exception {
         require(!catalog.program.streets.isEmpty(),"empty production");
+        require(!catalog.active.isEmpty(),"production is suspended: no approved releases");
         Set<String> selected=new HashSet<>();
         try (PrintWriter survey=new PrintWriter(new File(output,"districts.tsv"),"UTF-8")) {
             survey.println("homeland\tdistrict\tturn\tid\tx\tz\tface\televation");
@@ -380,6 +438,19 @@ public final class SiteAcceptance {
         java.util.logging.Logger.getLogger("GVCO").setLevel(args.length>1
                 ? java.util.logging.Level.WARNING : java.util.logging.Level.SEVERE);
         SiteCatalog catalog=SiteCatalog.instance();
+        if (args.length==3 && "--scene".equals(args[1])) {
+            context(catalog,new File(args[0]),args[2]);
+            return;
+        }
+        if (args.length==2 && "--archive".equals(args[1])) {
+            require(catalog.active.isEmpty(),"quarantined design selected");
+            for (String home:catalog.program.streets.keySet()) require(SiteCatalog.held(home),"unreviewed program");
+            try (PrintWriter report=new PrintWriter(new File(args[0],"archive.tsv"),"UTF-8")) {
+                for (SiteDesign design:catalog.revisions.values()) if (!design.id.startsWith("proof."))
+                    sample(design,0,report);
+            }
+            return;
+        }
         // Limit a review run to explicitly requested, externally staged revisions.
         if (args.length > 1) {
             try (PrintWriter report=new PrintWriter(new File(args[0],"placements.tsv"),"UTF-8")) {
@@ -409,13 +480,13 @@ public final class SiteAcceptance {
                 for (int turn=0;turn<4;turn++) sample(asset,turn,out);
             }
             require(catalog.active.keySet().stream().noneMatch(key->key.startsWith("proof.")),"active fixture");
-            try (PrintWriter survey=new PrintWriter(new File(args[0],"districts.tsv"),"UTF-8")) {
+            if (!catalog.active.isEmpty()) try (PrintWriter survey=new PrintWriter(new File(args[0],"districts.tsv"),"UTF-8")) {
                 survey.println("homeland\tdistrict\tturn\tid\tx\tz\tface\televation");
                 int sequence=0;
                 for (SiteCatalog.Layout layout:catalog.program.layouts)
                     neighborhood(sequence++ & 3,layout,survey);
             }
-            environment(catalog);
+            if (!catalog.active.isEmpty()) environment(catalog);
         }
         regression();
         System.out.println("Production parcel checks completed");

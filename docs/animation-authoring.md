@@ -31,6 +31,8 @@ The reader accepts the audited TaCZ Bedrock geometry versions 1.12.0 and 1.21.0 
 
 ## Native Blockbench Projects
 
+Native free-format mesh elements use local coordinates relative to their pivot, triangle or quad rings and vertex-keyed face UVs. Shared keys receive corner-angle weighted normals with a 50 degree crease by default. Split topology for intentional hard borders. An optional element hmg_crease in degrees sets the smoothing cutoff from 0 inclusive to 180 exclusive. Both VBO and display-list paths use the authored UVs without the legacy inset. Existing cube and Bedrock handling stays separate. Follow WeaponKit's real-photo requirement for all HMG geometry and material authoring.
+
 For a unified gun, place the native project inside the pack and add this before `Unified_guns,...`:
 
 ```text
@@ -151,7 +153,7 @@ The AK uses position/rotation/scale channels, linear/Catmull–Rom interpolation
 
 ### Imported-Model Limits
 
-Bedrock `poly_mesh`, texture meshes, locator objects, bone bindings, multiple geometry entries, and geometry versions outside the audited 1.12.0/1.21.0 pair are rejected. glTF, mesh/armature/billboard geometry, `.bbmodel` cube rescale/stretch, bone bindings/reset, multi-file rigs, global/quaternion interpolation, plugin easing, and non-numeric Molang/timing expressions remain unsupported. Animation controllers/Lua, particle playback, unregistered or unnamespaced external sounds, animated textures/PBR and TaCZ animated-camera/attachment/ammunition logic are not implemented. Static `idle_view`, `iron_view`, `camera` and `thirdperson_hand` positioning paths are supported. The animation `override` flag follows HMG's layer precedence rather than resetting a Blockbench preview animation stack. Unsupported geometry/transform input fails the import instead of silently producing a partial weapon.
+Bedrock `poly_mesh`, texture meshes, locator objects, bone bindings, multiple geometry entries, and geometry versions outside the audited 1.12.0/1.21.0 pair are rejected. glTF, armature/billboard geometry, `.bbmodel` cube rescale/stretch, bone bindings/reset, multi-file rigs, global/quaternion interpolation, plugin easing, and non-numeric Molang/timing expressions remain unsupported. Animation controllers/Lua, particle playback, unregistered or unnamespaced external sounds, animated textures/PBR and TaCZ animated-camera/attachment/ammunition logic are not implemented. Static `idle_view`, `iron_view`, `camera` and `thirdperson_hand` positioning paths are supported. The animation `override` flag follows HMG's layer precedence rather than resetting a Blockbench preview animation stack. Unsupported geometry/transform input fails the import instead of silently producing a partial weapon.
 
 Compilation and CPU audits do not prove visual acceptance. First-person fire/reload/inspect comparisons, UV orientation, player arms, hidden magazine variants, inventory/third-person views, resource reload, VBO/display-list/Angelica rendering and dedicated-server startup still require runtime validation.
 
@@ -329,3 +331,7 @@ When the reference model argument is supplied by `:HMG:animationTest`, focused s
 Implementation validation on 2026-09-09: Java 8 `:HMG:compileJava` and `:HMG:animationTest` passed; the suite reported 74 checks. The first offline build could not resolve three existing dependencies; the unchanged online build fetched them and succeeded. The standalone Java 8/Gson run also passed. No dependency or toolchain versions were changed. The common animation classes compile and execute without Minecraft client or OpenGL classes on the classpath; this checks their dependency boundary, not dedicated-server startup.
 
 In-game verification is still required: old guns without JSON; first/third person; NPC; inventory and attachment preview; nested under-guns; mounted/placed guns; ADS/fire/reload/cock; rapid switches; inspect interrupted by fire/reload; 30/240 FPS and stalls; F3+T/model reload; dedicated-server startup. Source inspection or compilation alone does not establish those results.
+
+## HMG authored viewmodels
+
+Apply the [WeaponKit benchmark gate](../tools/weaponkit/README.md#weaponkit-benchmark-gate) before extending the three preview entries. Start from reference inspection, author realistic shaped geometry and material-specific surfaces, and put grip-relative camera placement and motion under Blockbench control. Require matched first- and third-person live Minecraft recordings before acceptance.

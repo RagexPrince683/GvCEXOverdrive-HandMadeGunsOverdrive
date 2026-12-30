@@ -659,31 +659,43 @@ public class HMGRenderItemGun_U_NEW implements IItemRenderer {
 						onads_modelRotationZ = onads_modelRotationZ_Scope;
 					}
 
-					setUp3DView(mc, smoothing);
+					boolean authored = blockbenchPresentation &&
+							((handmadeguns.client.modelLoader.blockbench.BlockbenchModel)model).ownsViewModel();
+					if (authored)
+						handmadeguns.event.HMGEventZoom.setUpProjection(mc, 70F);
+					else
+						setUp3DView(mc, smoothing);
 
 					GL11.glScalef(0.1F, 0.1F, 0.1F);
 					GL11.glClearDepth(0);
 
-					EntityPlayer entityplayer = mc.thePlayer;
-					float f1 = entityplayer.distanceWalkedModified - entityplayer.prevDistanceWalkedModified;
-					float f2 = -(entityplayer.distanceWalkedModified + f1 * smoothing);
-					float f3 = entityplayer.prevCameraYaw + (entityplayer.cameraYaw - entityplayer.prevCameraYaw) * smoothing;
-					float f4 = entityplayer.prevCameraPitch + (entityplayer.cameraPitch - entityplayer.prevCameraPitch) * smoothing;
+					if (!authored) {
+						EntityPlayer entityplayer = mc.thePlayer;
+						float f1 = entityplayer.distanceWalkedModified - entityplayer.prevDistanceWalkedModified;
+						float f2 = -(entityplayer.distanceWalkedModified + f1 * smoothing);
+						float f3 = entityplayer.prevCameraYaw + (entityplayer.cameraYaw - entityplayer.prevCameraYaw) * smoothing;
+						float f4 = entityplayer.prevCameraPitch + (entityplayer.cameraPitch - entityplayer.prevCameraPitch) * smoothing;
 
-					GL11.glTranslatef(MathHelper.sin(f2 * (float) Math.PI) * f3 * 0.5F,
-							-Math.abs(MathHelper.cos(f2 * (float) Math.PI) * f3),
-							0.0F);
-					GL11.glRotatef(MathHelper.sin(f2 * (float) Math.PI) * f3 * 3.0F, 0.0F, 0.0F, 1.0F);
-					GL11.glRotatef(Math.abs(MathHelper.cos(f2 * (float) Math.PI - 0.2F) * f3) * 5.0F, 1.0F, 0.0F, 0.0F);
-					GL11.glRotatef(f4, 1.0F, 0.0F, 0.0F);
-
+						GL11.glTranslatef(MathHelper.sin(f2 * (float) Math.PI) * f3 * 0.5F,
+								-Math.abs(MathHelper.cos(f2 * (float) Math.PI) * f3),
+								0.0F);
+						GL11.glRotatef(MathHelper.sin(f2 * (float) Math.PI) * f3 * 3.0F, 0.0F, 0.0F, 1.0F);
+						GL11.glRotatef(Math.abs(MathHelper.cos(f2 * (float) Math.PI - 0.2F) * f3) * 5.0F, 1.0F, 0.0F, 0.0F);
+						GL11.glRotatef(f4, 1.0F, 0.0F, 0.0F);
+					}
 					//boolean isreloading = this.getbooleanfromnbt("IsReloading");
 					//ununused?
 					// Both imported-model passes must consume the same presentation pose.
-					if (pass == 0 || !(model instanceof handmadeguns.client.modelLoader.blockbench.BlockbenchModel))
+					if (!authored && (pass == 0 || !blockbenchPresentation))
 						updateADSProgress(firstPerson_ADSState, firstPerson_SprintState, currentReloadState);
 					float adsBlend = getADSBlend(adsTransition);
-					partsRender_gun.firstPersonADSBlend = currentReloadState ? 0 : adsBlend;
+					if (authored) {
+						if (pass == 0) updateViewAim(mc.thePlayer, firstPerson_ADSState && !firstPerson_SprintState && !currentReloadState);
+						adsBlend = viewAim * viewAim * (3F - 2F * viewAim);
+					} else if (currentReloadState) {
+						adsBlend = 0;
+					}
+					partsRender_gun.firstPersonADSBlend = adsBlend;
 					float sprintBlend = getADSBlend(sprintTransition);
 					if (blockbenchPresentation)
 					{
@@ -715,7 +727,7 @@ public class HMGRenderItemGun_U_NEW implements IItemRenderer {
 					GL11.glScalef(this.modelscala, this.modelscala, this.modelscala);
 					if (blockbenchPresentation)
 						((handmadeguns.client.modelLoader.blockbench.BlockbenchModel)model)
-								.applyFirstPersonPosition(currentReloadState ? 0 : adsBlend, partsRender_gun.gunPartsScale);
+								.applyFirstPersonPosition(partsRender_gun.firstPersonADSBlend, partsRender_gun.gunPartsScale);
 					rendering_situation(gunstack, entity, currentReloadState, reloadTag);
 
 					} finally { GL11.glPopMatrix(); }
@@ -970,6 +982,23 @@ public class HMGRenderItemGun_U_NEW implements IItemRenderer {
 	private static float getADSBlend(float progress){
 		float clamped = MathHelper.clamp_float(progress, 0.0F, 1.0F);
 		return clamped * clamped * (3.0F - 2.0F * clamped);
+	}
+
+	private float viewAim;
+	private int viewSlot = -1;
+	private double viewTick;
+
+	private void updateViewAim(EntityPlayer player, boolean aimed) {
+		double now = player.ticksExisted + (double)smoothing;
+		double elapsed = now - viewTick;
+		if (viewSlot != player.inventory.currentItem || elapsed < 0 || elapsed > 5) {
+			viewSlot = player.inventory.currentItem;
+			viewAim = 0;
+		} else {
+			float delta = (float)elapsed / (aimed ? 4.5F : 3.6F);
+			viewAim = MathHelper.clamp_float(viewAim + (aimed ? delta : -delta), 0F, 1F);
+		}
+		viewTick = now;
 	}
 
 	private static void updateADSProgress(boolean adsActive, boolean sprintActive, boolean reloadActive){

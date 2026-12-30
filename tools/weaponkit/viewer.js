@@ -47,8 +47,8 @@ function drawFace([points,uv]){
   ctx.save()
   ctx.clip()
   const [x,y]=points[0], [u,v]=uv[0]
-  const [dx,dy]=sub(points[1],points[0]),[ex,ey]=sub(points[3],points[0])
-  const [du,dv]=sub(uv[1],uv[0]),[eu,ev]=sub(uv[3],uv[0])
+  const [dx,dy]=sub(points[1],points[0]),[ex,ey]=sub(points[points.length-1],points[0])
+  const [du,dv]=sub(uv[1],uv[0]),[eu,ev]=sub(uv[uv.length-1],uv[0])
   const det=(du*ev-dv*eu)*atlas.width
   if(det){
     const a=(dx*ev-ex*dv)/det, b=(dy*ev-ey*dv)/det
@@ -58,13 +58,40 @@ function drawFace([points,uv]){
   }
   ctx.restore()
 }
+let renderer, currentProject
+function paintSurface(mode){
+  const screen=el('gpu')
+  if(currentProject!==rig){
+    renderer?.dispose()
+    renderer=viewRig(screen,rig,atlas)
+    currentProject=rig
+  }
+  const high=window.devicePixelRatio||1
+  const w=Math.round(screen.clientWidth*high)
+  const h=Math.round(screen.clientHeight*high)
+  if(w!==screen.width||h!==screen.height){
+    screen.width=w
+    screen.height=h
+  }
+  renderer.paint({action:clip.value,frame:tick,view:mode==='First person'?'Hip':mode,
+                  yaw,tilt,zoom,lines:el('edges').checked})
+}
 function render(){
-  const w=canvas.width,h=canvas.height
+  const w=Math.round(canvas.parentElement.clientWidth),h=Math.round(window.innerHeight*.59)
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
   ctx.fillStyle='#a6a599'
   ctx.fillRect(0,0,w,h)
   ctx.imageSmoothingEnabled=false
   if(!row)return
   const mode=view.value
+  const active=!!row.project && !!rig && !el('bones').checked && !el('mount').checked &&
+      ['Profile','First person','ADS','Third person'].includes(mode)
+  el('gpu').hidden=!active
+  canvas.hidden=active
+  if(active){
+    try{paintSurface(mode);return}
+    catch(err){el('status').textContent=String(err);canvas.hidden=false;el('gpu').hidden=true}
+  }
   if(mode==='Texture' && atlas){
     const size=Math.min(w,h)*zoom
     ctx.drawImage(atlas,(w-size)/2,(h-size)/2,size,size)
@@ -99,7 +126,7 @@ function render(){
   const camera=point=>project([-point[0],-point[1],point[2]].map(x=>x*16/3))
   const queue=faces.map(([vertices,uv])=>{
     const points=vertices.map(camera)
-    return [points,uv,points.reduce((sum,p)=>sum+p[2],0)/4]
+    return [points,uv,points.reduce((sum,p)=>sum+p[2],0)/points.length]
   })
   queue.sort((a,b)=>a[2]-b[2]).forEach(drawFace)
   for(const [name,pivot] of pivots){
@@ -137,7 +164,7 @@ function describe(){
 }
 function reset(){
   zoom=1
-  tilt=view.value==='Third person'?.4:.12
+  tilt=view.value==='Third person'?.28:0
   yaw=view.value==='Third person'?.77:0
   render()
 }
@@ -153,6 +180,8 @@ async function load(){
   clip.replaceChildren()
   el('status').textContent='Loading '+item.id
   el('project').hidden=!item.project
+  el('live').hidden=!item.project
+  if(item.project)el('live').href='Review.html#'+encodeURIComponent(item.id)
   try{
     const wire=item.wire?await fetchData(item.wire):null
     let sampled=null, image=null
@@ -219,18 +248,21 @@ slider.oninput=()=>{pause(); tick=Number(slider.value); render()}
 for(const [id,delta] of [['prev',-1],['next',1]]){
   el(id).onclick=()=>{slider.value=Number(slider.value)+delta;slider.oninput()}
 }
-canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId)
-canvas.onpointermove=e=>{
-  if(!canvas.hasPointerCapture(e.pointerId))return
+for(const target of [canvas,el('gpu')]){
+target.onpointerdown=e=>target.setPointerCapture(e.pointerId)
+target.onpointermove=e=>{
+  if(!target.hasPointerCapture(e.pointerId))return
   yaw+=e.movementX/150
   tilt+=e.movementY/150
   render()
 }
-canvas.onwheel=e=>{
+target.onwheel=e=>{
   e.preventDefault()
   zoom=Math.max(.15,Math.min(8,zoom*Math.exp(-e.deltaY/800)))
   render()
 }
+}
+el('edges').onchange=render
 window.onresize=()=>{
   canvas.width=canvas.clientWidth
   canvas.height=canvas.clientHeight

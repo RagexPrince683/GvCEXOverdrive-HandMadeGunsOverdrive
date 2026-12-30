@@ -1162,9 +1162,13 @@ public class HMGEventZoom {
 	}
 
 	public static void setUp3DView(Minecraft minecraft,float partialTicks){
+		setUpProjection(minecraft, HMG_proxy.getFOVModifier(minecraft,partialTicks,true));
+	}
+
+	public static void setUpProjection(Minecraft minecraft, float verticalFov){
 		GL11.glMatrixMode(GL11.GL_PROJECTION);
 		GL11.glLoadIdentity();
-		Project.gluPerspective(HMG_proxy.getFOVModifier(minecraft,partialTicks,true), (float)minecraft.displayWidth / (float)minecraft.displayHeight, 0.01F, FMLClientHandler.instance().getClient().gameSettings.renderDistanceChunks * 16 * 2.0F);
+		Project.gluPerspective(verticalFov, (float)minecraft.displayWidth / (float)minecraft.displayHeight, 0.01F, FMLClientHandler.instance().getClient().gameSettings.renderDistanceChunks * 16 * 2.0F);
 		GL11.glMatrixMode(GL11.GL_MODELVIEW);
 		GL11.glLoadIdentity();
 	}

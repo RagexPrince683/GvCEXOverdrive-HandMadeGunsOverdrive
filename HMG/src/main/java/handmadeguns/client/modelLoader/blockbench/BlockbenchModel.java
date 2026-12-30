@@ -83,16 +83,26 @@ public final class BlockbenchModel implements IModelCustom_HMG {
             super(node.uuid);
             handPlaceholder = "lefthand_pos".equals(node.name) || "righthand_pos".equals(node.name);
             for (BlockbenchProject.Face face : node.faces) {
-                HMGGroupObject batch = batches.get(face.texture);
+                boolean mesh = face.normals != null;
+                int key = mesh ? ~face.texture : face.texture;
+                HMGGroupObject batch = batches.get(key);
                 if (batch == null) {
-                    batch = new HMGGroupObject(node.uuid + "/" + face.texture, GL11.GL_QUADS);
-                    batch.setModelKey(project.file.toString()); batches.put(face.texture,batch);
+                    batch = new HMGGroupObject(node.uuid + "/" + key, mesh ? GL11.GL_TRIANGLES : GL11.GL_QUADS);
+                    batch.setModelKey(project.file.toString()); batches.put(key,batch);
                 }
                 HMGFace polygon = new HMGFace();
-                polygon.vertices = new HMGVertex[4]; polygon.HMGTextureCoordinates = new HMGTextureCoordinate[4];
-                for (int i=0;i<4;i++) {
+                polygon.authoredMesh = mesh;
+                int count = face.vertices.length;
+                polygon.vertices = new HMGVertex[count];
+                polygon.HMGTextureCoordinates = new HMGTextureCoordinate[count];
+                if (mesh) polygon.HMGVertexNormals = new HMGVertex[count];
+                for (int i=0;i<count;i++) {
                     // Project faces are a screen-space clockwise UV ring; GL needs outward winding.
-                    int corner = (4-i)%4;
+                    int corner = mesh ? i : (4-i)%4;
+                    if (mesh) {
+                        float[] n = face.normals[i];
+                        polygon.HMGVertexNormals[i] = new HMGVertex(n[0],n[1],n[2]);
+                    }
                     float[] p = face.vertices[corner], uv = face.uv[corner];
                     polygon.vertices[i] = new HMGVertex(p[0],p[1],p[2]);
                     polygon.HMGTextureCoordinates[i] = new HMGTextureCoordinate(uv[0],uv[1]);
@@ -108,14 +118,17 @@ public final class BlockbenchModel implements IModelCustom_HMG {
             // Blend/alpha/depth/lighting/material state belongs to the render pass.
             int previousTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
             boolean normalize = GL11.glIsEnabled(GL11.GL_NORMALIZE);
+            int shading = GL11.glGetInteger(GL11.GL_SHADE_MODEL);
             try {
                 GL11.glEnable(GL11.GL_NORMALIZE);
                 for (Map.Entry<Integer,HMGGroupObject> entry : batches.entrySet()) {
-                    Minecraft.getMinecraft().getTextureManager().bindTexture(override == null ? texture(entry.getKey()) : override);
+                    Minecraft.getMinecraft().getTextureManager().bindTexture(override == null ? texture(entry.getKey()<0 ? ~entry.getKey() : entry.getKey()) : override);
+                    GL11.glShadeModel(entry.getKey()<0 ? GL11.GL_SMOOTH : shading);
                     entry.getValue().render();
                 }
             } finally {
                 GL11.glBindTexture(GL11.GL_TEXTURE_2D, previousTexture);
+                GL11.glShadeModel(shading);
                 if (!normalize) GL11.glDisable(GL11.GL_NORMALIZE);
             }
         }
@@ -157,6 +170,11 @@ public final class BlockbenchModel implements IModelCustom_HMG {
         return false;
     }
     /** Exported bbmodel projects retain the same named TaCZ placement/constraint groups. */
+    public boolean ownsViewModel() {
+        return byName.containsKey("hmg_viewmodel") && byName.containsKey("idle_view")
+                && byName.containsKey("iron_view");
+    }
+
     public boolean isTaCZPresentation() {
         return project.bedrock || (byName.containsKey("root") && byName.containsKey("camera")
                 && byName.containsKey("constraint") && byName.containsKey("idle_view"));

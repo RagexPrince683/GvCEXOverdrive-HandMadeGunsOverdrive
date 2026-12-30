@@ -1,5 +1,20 @@
 # Changelog
 
+2026-12-30 - WeaponKit editable meshes and real-photo production requirement
+
+- Load textured Blockbench mesh triangles and quads with crease-aware normals in the HMG client and offline sampler.
+- Retire the procedural AK-47 authoring path, preserve editable assets during inventory refresh and require photographic evidence for production review.
+- Add matched material comparisons, topology views and local playback of exported animation channels.
+
+2026-12-29 - WeaponKit benchmark rigs and view control
+
+- Add wrist pivots, editable camera nodes, continuous Bezier tracks, shaped metalwork and material-specific surface detail to the three opt-in projects.
+- Use the authored viewmodel marker to isolate walking, aim transitions and part animation from legacy presentation.
+
+2026-12-29 - WeaponKit preview facing and first-person placement
+
+- Corrected the hip, sight and hand frames for all three preview items. Anchored the player arms at the grips and fore-ends using the vanilla wrist offsets.
+
 2026-12-29 - Temporary HMG creative preview
 
 - Added an isolated WeaponKit build for the New-HMG Assets tab. It bundles the three review projects with separate item IDs, embedded animations and first-person view locators.

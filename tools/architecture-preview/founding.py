@@ -1,4 +1,4 @@
-"""Publish approved StructureKit exchange files and the schedules that own them."""
+"""Reconstitute the withdrawn 2026-12-29 baseline in a separate empty review directory."""
 import gzip
 import hashlib
 import json
@@ -6,12 +6,23 @@ import sys
 from earthworks import excavate
 from pathlib import Path
 
+if len(sys.argv) != 3:
+    sys.exit("Usage: founding.py EXPANSION EMPTY_REVIEW_DIRECTORY")
 source = Path(sys.argv[1])
-root = next(Path("GVC/src/main/resources/assets").glob("*/architecture/sites"))
+root = Path(sys.argv[2]).resolve()
+if Path.cwd().resolve() in (root, *root.parents) or root.exists():
+    sys.exit("Supply a new location outside the repository")
+root.mkdir(parents=True)
+archive = next(Path("GVC/src/main/resources/assets").glob("*/architecture/sites"))
 candidate = next((source / "Candidate/assets").glob("*/architecture/sites"))
 program = json.loads((candidate / "programs.json").read_bytes())
-manifest = [line for line in (root / "manifest.txt").read_text().splitlines() if line.startswith("proof.")]
+manifest = [line for line in (archive / "manifest.txt").read_text().splitlines() if line.startswith("proof.")]
 
+
+for fixture in manifest:
+    filename = fixture.split()[0]
+    (root/filename).write_bytes((archive/filename).read_bytes())
+(root/"admissions.json").write_text("{}\n",encoding="ascii")
 
 def publish(doc):
     name = doc["id"] + "@" + str(doc["revision"]) + ".gvca.json.gz"

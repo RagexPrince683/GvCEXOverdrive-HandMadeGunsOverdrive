@@ -4,7 +4,6 @@ import re
 import shutil
 import sys
 import tempfile
-import uuid
 from pathlib import Path
 from catalog import PACKS, ROOT, read
 
@@ -24,23 +23,10 @@ def replace_once(path, old, new):
 
 
 def oriented(source):
-    # HMG equipped and biped previews expect the muzzle along -Z. Keep authored
-    # pivots and animation UUIDs together under a single rigid presentation frame.
-    project = json.loads(source.read_text(encoding='utf-8-sig'))
-    root, = project['outliner']
-    bones = {b['name']:b for b in root['children'] if isinstance(b,dict)}
-    hand = bones['righthand_pos']['origin']
-    aim = bones['sightline']['origin']
-    rear = min(part['from'][2] for part in project['elements'])
-    distance = 8 if 'slide' in bones else 5
-    nodes = [root]
-    for label,point in [('idle_view',[2.8,aim[1]+2.6,rear-distance]),
-                        ('iron_view',[0,aim[1],rear-distance]),
-                        ('thirdperson_hand',hand)]:
-        nodes.append(dict(name=label,uuid=str(uuid.uuid5(uuid.NAMESPACE_URL,source.stem+'/'+label)),
-                          origin=point,rotation=[0,0,0],children=[]))
-    project['outliner'] = [dict(name='presentation',uuid=str(uuid.uuid5(uuid.NAMESPACE_URL,source.stem+'/frame')),
-                                origin=[0,0,0],rotation=[0,180,0],children=nodes)]
+    # Editable files must already contain the accepted rig, including the camera.
+    from profiles import validate
+    project=json.loads(source.read_text(encoding='utf-8-sig'))
+    validate(project)
     return project
 
 
@@ -74,6 +60,9 @@ def stage(review):
     targets = {row['id']:row for row in rows if row.get('project')}
     if set(targets)!=set(NAMES) or any(r['id'].startswith(PREFIX) for r in rows):
         raise ValueError('Unexpected review IDs or a collision with a shipped item')
+    from reference_gate import require_photos
+    for item in NAMES:
+        require_photos(item,review/targets[item]['project'])
     directory = Path(tempfile.mkdtemp(prefix='WeaponKit-'))
     java = directory/'java'
     shutil.copytree(JAVA,java)
@@ -104,4 +93,4 @@ def stage(review):
 
 
 if __name__=='__main__':
-    stage(Path(sys.argv[1]))
+    stage(Path(sys.argv[1]))

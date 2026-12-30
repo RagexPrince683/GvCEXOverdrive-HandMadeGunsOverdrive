@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WeaponKit / Mesh review</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:18px 3vw 80px;max-width:1610px;background:#171b1d;color:#e7eae9;font:15px/1.5 "Segoe UI",sans-serif}
+header,nav,.bar,footer{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+header{border-bottom:1px solid #434949;padding-bottom:12px;margin-bottom:14px}
+strong{letter-spacing:.16em;margin-right:22px;font-size:17px}
+a{color:#d3e5e0}header a:first-of-type{margin-left:auto}
+select,button{font:inherit;background:#252a2b;color:#e9ebe9;border:1px solid #485152;padding:6px 12px;border-radius:5px;cursor:pointer}
+button:hover,button.chosen{background:#a5d8cd;color:#121a19}
+.screen{display:grid;margin-top:12px;grid-template-columns:1fr;gap:14px}
+.screen.both{grid-template-columns:1fr 1fr}
+.screen canvas,.screen video{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#20282a;touch-action:none}
+[hidden]{display:none!important}
+.bar{margin-top:12px}
+input{accent-color:#92d0bd}
+input[type=range]{flex:1;min-width:130px}
+output{font-variant-numeric:tabular-nums}
+h1,h2,h3{font-weight:530;line-height:1.2}
+h1{font-size:25px;margin:24px 0 10px}
+h2{margin-top:36px;font-size:22px}
+p,summary{max-width:96ch;color:#bcc8c6}
+figure{margin:0}
+figcaption{color:#e1dec9;font-size:14px;margin:5px 0}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px}
+.tiles img{width:100%;display:block}
+summary{cursor:pointer}small{color:#a5bcb7}
+@media(max-width:780px){.tiles,.screen.both{grid-template-columns:1fr}header a:first-of-type{margin:0}}
+</style>
+<header><strong>WEAPONKIT</strong><small>UNAPPROVED / AK-47 REJECTED</small><select id="weapon" aria-label="Preview item"></select>
+<button id="offline">Offline rig</button><button id="pair">Rig + Minecraft</button><button id="film">Minecraft</button>
+<a href="#compare">Model comparison</a><a href="#close">Details</a><a id="project">Blockbench</a></header>
+<section class="screen both" id="screen">
+<figure id="viewport"><figcaption>HMG pose sampler &middot; WebGL</figcaption><canvas id="stage" width="960" height="540"></canvas></figure>
+<figure id="native"><figcaption>Minecraft 1.7.10 &middot; 70&deg; &middot; 960 &times; 540</figcaption><video id="footage" muted controls playsinline preload="metadata"></video></figure>
+</section>
+<nav class="bar" id="controls">
+<select id="view" aria-label="Camera"><option>Hip</option><option>ADS</option><option>Orbit</option></select>
+<select id="clip" aria-label="Animation"></select>
+<label>Light <input type="range" id="exposure" aria-label="Studio exposure" min=".45" max="1.45" value="1" step=".01" style="width:78px"></label> <label><input id="arms" type="checkbox" checked>Sleeves</label>
+<label><input id="edges" type="checkbox">Wireframe</label>
+<button id="home">Reset view</button>
+</nav>
+<div class="bar"><button id="start">Play</button><button id="back">-1</button>
+<input type="range" min="0" max="100" value="0" step="1" id="seek" aria-label="Timeline">
+<button id="forward">+1</button><select id="speed" aria-label="Speed"><option value=".1">0.1&times;</option><option value=".25">0.25&times;</option><option value=".5">0.5&times;</option><option value="1" selected>1&times;</option><option value="2">2&times;</option></select>
+<label><input id="repeat" type="checkbox" checked>Loop</label><output id="meter"></output></div>
+<div class="bar" id="marks"></div>
+<p id="note" aria-live="polite">Loading the editable rig...</p>
+<p id="quality"></p>
+<h2 id="compare">Matched views</h2>
+<nav id="looks"></nav>
+<p>Same projection and light per column. Side and three-quarter views fit each visible silhouette. The 70&deg; first-person studies register the reference assets by length and upper surface. HMG&#39;s new rig uses its accepted camera directly. Local reference renders can include alternate parts and editor helpers.</p>
+<div id="refs" class="tiles"></div>
+<h2 id="close">Surface and topology</h2>
+<p>Open any image at native resolution. The topology overlay shows the triangles HMG draws, including diagonals across editable quads.</p>
+<div id="gallery" class="tiles"></div>
+<h2>Live review notes</h2>
+<p id="critique"></p>
+<p>Use the game view for arm contact, recoil timing, interrupted reloads and held poses. Offline clips play independently of the inventory and server. The scene lighting and skin are approximations. The first-person projection uses HMG&#39;s inverse camera frame. The original HMG and TaCZ panels are offline studies.</p>
+<footer><a href="Review.md">Review notes</a><a href="Capture.csv">Event samples</a><a href="Similarity.csv">Preview comparison</a><a href="geometry-reference.json">Reference index</a></footer>
+<script src="surface_view.js"></script>
+<script src="models.js"></script>
+<script src="review.js"></script></html>
+

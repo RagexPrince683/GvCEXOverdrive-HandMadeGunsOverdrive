@@ -87,8 +87,14 @@ if __name__ == '__main__':
             if not (out/row['wire']).exists():
                 save(row['wire'],mesh(source))
         if row['config'] in ('GVCguns/guns/AK47.txt','GVCguns/guns/SIG_P226.txt','GVCguns/guns/kar98k.txt'):
-            row['project'] = row['id']+'.bbmodel'
-            author(row['id'],out/row['project'])
+            project = out/(row['id']+'.bbmodel')
+            try:
+                author(row['id'],project)
+            except (ValueError,OSError) as failure:
+                row['work']='Reference hold: '+str(failure)
+                row['issues'].append(row['work'])
+                continue
+            row['project']=project.name
             config = read(PACKS/row['config'])
             candidate = re.sub(r'(?m)^([ \t]*)ObjModel,[^\r\n]+',lambda match:
                                match[1]+'BlockbenchModel,'+row['project'],config,count=1)
@@ -99,6 +105,6 @@ if __name__ == '__main__':
             row['issues'].append('Candidate only: check legacy part directives, attachments, hands and native playback')
     classify(rows)
     save('catalog.json',rows)
-    for file in ('index.html','viewer.js','comparison.js','compare.html'):
+    for file in ('index.html','surface_view.js','viewer.js','comparison.js','compare.html'):
         shutil.copyfile(Path(__file__).with_name(file),out/file)
     print(len(rows),'registrations',sum('project' in r for r in rows),'review projects')

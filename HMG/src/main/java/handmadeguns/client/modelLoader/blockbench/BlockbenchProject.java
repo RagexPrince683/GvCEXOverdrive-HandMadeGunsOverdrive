@@ -40,6 +40,7 @@ public final class BlockbenchProject {
         public final int texture;
         public final float[][] vertices;
         public final float[][] uv;
+        public float[][] normals;
         Face(int texture, float[][] vertices, float[][] uv) { this.texture = texture; this.vertices = vertices; this.uv = uv; }
     }
     public static final class Texture {
@@ -61,7 +62,7 @@ public final class BlockbenchProject {
     private final Map<String, JsonObject> elements = new LinkedHashMap<String, JsonObject>();
     private final Set<String> attached = new HashSet<String>();
     private final boolean boxUV;
-    private int cubes, cameras;
+    private int cubes, meshes, cameras;
 
     public static File resolve(File root, File directory, String reference) throws IOException {
         File path = new File(directory, reference).getCanonicalFile();
@@ -159,13 +160,17 @@ public final class BlockbenchProject {
             if ("camera".equals(type) || "locator".equals(type)) {
                 cameras++; warnings.add("Camera/locator elements are editor helpers; no camera or gameplay transform is applied"); return;
             }
-            if (!"cube".equals(type)) throw new IOException("Unsupported geometry type " + type + " at " + id);
-            cubes++;
+            boolean isMesh = "mesh".equals(type);
+            if (!isMesh && !"cube".equals(type)) throw new IOException("Unsupported geometry type " + type + " at " + id);
+            if (isMesh) meshes++; else cubes++;
             if (parent == null) {
                 JsonObject synthetic = new JsonObject(); synthetic.addProperty("uuid", id); synthetic.addProperty("name", string(element, "name", id));
                 parent = new Node(synthetic, null); nodes.put(id, parent); roots.add(parent);
             }
-            if (bool(element, "visibility", true) && bool(element, "export", true)) cube(element, parent);
+            if (bool(element, "visibility", true) && bool(element, "export", true)) {
+                if (isMesh) mesh(element,parent);
+                else cube(element,parent);
+            }
             return;
         }
         JsonObject entry = value.getAsJsonObject();
@@ -221,6 +226,102 @@ public final class BlockbenchProject {
                 coords[i][0] = (float)(cornerUV[0]/tex.width); coords[i][1] = (float)(cornerUV[1]/tex.height);
             }
             node.faces.add(new Face(texture, vertices, coords));
+        }
+    }
+    // Free-format Blockbench stores vertices relative to the element pivot.
+    // Smooth across shared topology, never across elements or a sharp crease.
+    private static final class CornerFace {
+        final String[] keys;
+        final Face face;
+        final double[] normal;
+        CornerFace(String[] keys, Face face) throws IOException {
+            this.keys = keys;
+            this.face = face;
+            float[][] p = face.vertices;
+            double[] a = edge(p[1],p[0]), b = edge(p[2],p[0]);
+            normal = new double[]{a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]};
+            normalize(normal);
+        }
+        static double[] edge(float[] a, float[] b) {
+            return new double[]{a[0]-b[0],a[1]-b[1],a[2]-b[2]};
+        }
+        static double dot(double[] a, double[] b) {
+            return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+        }
+        static void normalize(double[] v) throws IOException {
+            double length = Math.sqrt(dot(v,v));
+            if (!(length > 1e-12) || !Double.isFinite(length)) throw new IOException("Degenerate mesh triangle");
+            for (int i=0;i<3;i++) v[i] /= length;
+        }
+        double angle(String vertex) throws IOException {
+            int i = Arrays.asList(keys).indexOf(vertex);
+            float[][] p = face.vertices;
+            double[] a = edge(p[(i+1)%3],p[i]), b = edge(p[(i+2)%3],p[i]);
+            normalize(a);
+            normalize(b);
+            return Math.acos(Math.max(-1,Math.min(1,dot(a,b))));
+        }
+    }
+
+    private void mesh(JsonObject element, Node node) throws IOException {
+        String name = string(element,"name","mesh");
+        JsonObject points = element.getAsJsonObject("vertices"), faces = element.getAsJsonObject("faces");
+        if (points == null || faces == null) throw new IOException("Missing mesh data in " + name);
+        double[] pivot = vector(element,"origin",0), angles = vector(element,"rotation",0);
+        Map<String,float[]> positions = new HashMap<>();
+        for (Map.Entry<String,JsonElement> vertex : points.entrySet()) {
+            JsonArray xyz = vertex.getValue().getAsJsonArray();
+            if (xyz.size()!=3) throw new IOException("Invalid mesh position in " + name);
+            double[] p = components(xyz,3,0);
+            for (int i=0;i<3;i++) p[i]+=pivot[i];
+            positions.put(vertex.getKey(),BlockbenchTransform.point(BlockbenchTransform.rotate(p,pivot,angles),node.origin));
+        }
+        List<CornerFace> triangles = new ArrayList<>();
+        Map<String,List<CornerFace>> adjacent = new HashMap<>();
+        double degrees = number(element,"hmg_crease",50);
+        if (!(degrees >= 0 && degrees < 180)) throw new IOException("Invalid mesh crease angle in " + name);
+        for (Map.Entry<String,JsonElement> row : faces.entrySet()) {
+            JsonObject face = row.getValue().getAsJsonObject();
+            JsonArray order = array(face,"vertices");
+            if (order.size()==2 || !face.has("texture") || face.get("texture").isJsonNull()) continue;
+            if (face.get("texture").isJsonPrimitive() && face.get("texture").getAsJsonPrimitive().isBoolean()
+                    && !face.get("texture").getAsBoolean()) continue;
+            if (order.size()!=3 && order.size()!=4) throw new IOException("Expected triangle or quad in " + name);
+            int texture = textureIndex(face.get("texture"));
+            Texture atlas = textures.get(texture);
+            JsonObject uv = face.getAsJsonObject("uv");
+            for (int end=2;end<order.size();end++) {
+                String[] ids = {order.get(0).getAsString(),order.get(end-1).getAsString(),order.get(end).getAsString()};
+                Face triangle = new Face(texture,new float[3][],new float[3][2]);
+                triangle.normals = new float[3][3];
+                for (int j=0;j<3;j++) {
+                    String id = ids[j];
+                    if (!positions.containsKey(id) || uv==null || !uv.has(id) || !uv.get(id).isJsonArray() || uv.getAsJsonArray(id).size()!=2)
+                        throw new IOException("Invalid vertex or UV " + id + " in " + name);
+                    triangle.vertices[j] = positions.get(id);
+                    double[] pair = components(uv.getAsJsonArray(id),2,0);
+                    triangle.uv[j][0]=(float)(pair[0]/atlas.width);
+                    triangle.uv[j][1]=(float)(pair[1]/atlas.height);
+                }
+                CornerFace polygon = new CornerFace(ids,triangle);
+                triangles.add(polygon);
+                for (String id : ids) adjacent.computeIfAbsent(id, k -> new ArrayList<>()).add(polygon);
+            }
+        }
+        // Angle weighting avoids a diagonal seam where a quad was triangulated.
+        double crease = Math.cos(Math.toRadians(degrees));
+        for (CornerFace triangle : triangles) {
+            for (int i=0;i<3;i++) {
+                double[] n = new double[3];
+                for (CornerFace other : adjacent.get(triangle.keys[i])) {
+                    if (other!=triangle && CornerFace.dot(other.normal,triangle.normal)<crease) continue;
+                    double weight = other.angle(triangle.keys[i]);
+                    for (int j=0;j<3;j++) n[j]+=other.normal[j]*weight;
+                }
+                CornerFace.normalize(n);
+                for (int j=0;j<3;j++) triangle.face.normals[i][j]=(float)n[j];
+            }
+            node.faces.add(triangle.face);
         }
     }
     private int textureIndex(JsonElement ref) throws IOException {
@@ -282,8 +383,10 @@ public final class BlockbenchProject {
             }
             // A zero-length looping static pose is a hold, not a cursor that repeatedly wraps at zero.
             if (duration == 0 && loop == AnimationClip.Loop.LOOP) loop = AnimationClip.Loop.HOLD;
-            double fireFade = 0;
-            if (clips.put(name, new AnimationClip(name, duration, loop, tracks, events, fireFade, fireFade, 0, true)) != null)
+            // Optional authored handoff for actions, locomotion and interruptions.
+            double fade = number(animation, "hmg_fade", 0);
+            if (!(fade >= 0 && fade <= duration)) throw new IOException("Invalid handoff duration for " + name);
+            if (clips.put(name, new AnimationClip(name, duration, loop, tracks, events, fade, fade, 0, true)) != null)
                 throw new IOException("Duplicate animation name " + name);
         }
         alias(clips, "idle", "static_idle", false);
@@ -337,7 +440,7 @@ public final class BlockbenchProject {
     }
     /** Pack-author audit entry point; requires no Minecraft instance or OpenGL context. */
     public void audit(PrintStream out) {
-        out.println(file + " | bones=" + nodes.size() + " cubes=" + cubes + " helpers=" + cameras);
+        out.println(file + " | bones=" + nodes.size() + " cubes=" + cubes + " meshes=" + meshes + " helpers=" + cameras);
         for (Node root : roots) auditNode(out, root, "");
         for (Texture texture : textures) out.println("texture " + texture.name + " " + texture.image.getWidth() + "x" + texture.image.getHeight()
                 + " UV=" + texture.width + "x" + texture.height);

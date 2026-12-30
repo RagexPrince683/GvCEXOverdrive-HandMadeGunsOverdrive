@@ -14,13 +14,14 @@ public class HMGFace
 {
 	public HMGVertex[] vertices;
 	public HMGVertex[] HMGVertexNormals;
+	public boolean authoredMesh;
 	public HMGVertex faceNormal;
 	public HMGTextureCoordinate[] HMGTextureCoordinates;
 
 	@SideOnly(Side.CLIENT)
 	public void addFaceForRender(Tessellator tessellator)
 	{
-		addFaceForRender(tessellator, 0.0005F);
+		addFaceForRender(tessellator, authoredMesh ? 0F : 0.0005F);
 	}
 
 	@SideOnly(Side.CLIENT)
@@ -53,6 +54,10 @@ public class HMGFace
 		for (int i = 0; i < vertices.length; ++i)
 		{
 
+			if (authoredMesh) {
+				HMGVertex n = HMGVertexNormals[i];
+				tessellator.setNormal(n.x, n.y, n.z);
+			}
 			if ((HMGTextureCoordinates != null) && (HMGTextureCoordinates.length > 0))
 			{
 				offsetU = textureOffset;
